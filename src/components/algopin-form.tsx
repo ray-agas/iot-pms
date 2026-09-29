@@ -397,11 +397,18 @@ export function DateHour({
   hourLocked,
   timeZone,
   defaultMonth,
+  minute,
+  onMinute,
+  minuteDisabled,
 }: {
   date: string;
   hour: number;
   onDate: (d: string) => void;
   onHour: (h: number) => void;
+  /** Custom PINs only (job 4 takes minutes; algoPINs are whole hours). */
+  minute?: number;
+  onMinute?: (m: number) => void;
+  minuteDisabled?: (m: number) => boolean;
   disabled: React.ComponentProps<typeof Calendar>["disabled"];
   hourDisabled: (h: number) => boolean;
   hourLocked?: boolean;
@@ -441,10 +448,24 @@ export function DateHour({
       >
         {Array.from({ length: 24 }, (_, h) => (
           <option key={h} value={h} disabled={!hourLocked && hourDisabled(h)}>
-            {pad(h)}:00
+            {onMinute ? pad(h) : `${pad(h)}:00`}
           </option>
         ))}
       </select>
+      {onMinute && (
+        <select
+          aria-label={`Minute (${timeZone})`}
+          value={minute ?? 0}
+          onChange={(e) => onMinute(Number(e.target.value))}
+          className={cn(inputClass, "w-20 font-mono")}
+        >
+          {Array.from({ length: 60 }, (_, m) => (
+            <option key={m} value={m} disabled={minuteDisabled?.(m)}>
+              :{pad(m)}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

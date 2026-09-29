@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, gt, inArray, max } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, max } from "drizzle-orm";
 import { cache } from "react";
 
 import { getIgloohomeConfig } from "../config";
@@ -8,15 +8,17 @@ import type { ConnectionStatus, DeviceSnapshot, Evidence } from "../domain/model
 import { CATALOG_BY_ID, decodeStatus } from "../igloohome/catalog";
 import { IgloohomeClient, type ApiCallRecord } from "../igloohome/client";
 import type { VendorDevice } from "../igloohome/schemas";
-import { JOB_STATUS_WEBHOOK, LOG_TYPES, type LogTone, type LogTypeInfo } from "../igloohome/codes";
+import { JOB_STATUS_WEBHOOK, LOCK_STATE_OF_LOG, LOG_TYPES, type LogTone, type LogTypeInfo } from "../igloohome/codes";
 import { ProviderError } from "../igloohome/errors";
 import { toConnectionStatus, toDeviceSnapshot } from "../igloohome/mapping";
 import { redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
 import { eventOf } from "../igloohome/webhooks";
+import { latestLockEvidence } from "../storage/events";
 import { TokenProvider } from "../igloohome/token";
 import { listApiCalls, recordApiCall, type ApiCallView, type CallSource } from "../storage/api-calls";
 import { getDb, type Db } from "../storage/db";
-import { deviceState, webhookEvents } from "../storage/schema";
+import { deviceState, providerJobs, webhookEvents } from "../storage/schema";
+import { newestBridgeSignals, SIGNAL_NOTE, type BridgeSignalRow } from "@/lib/bridge-status";
 import { backfillFromAccount, listManaged, listSpaces, type DeviceRole, type SpaceKind } from "./device-registry";
 import { READ_SCOPES, tokenScopes } from "@/lib/scopes";
 
@@ -162,7 +164,7 @@ export const getConnection = cache(async (): Promise<{ data?: ConnectionView; er
 
 // --- Site: properties, devices, Bridges ----------------------------------------------
 
-export type BridgeStatus = { online: boolean; since: string; evidence: Evidence } | undefined;
+export type BridgeStatus = { online: boolean; since: string; evidence: Evidence; note: string } | undefined;
 
 // Views are sent to the browser, so they carry display IDs only (CLAUDE.md §11). `id` = redacted device ID.
 // ponytail: display IDs could collide (same prefix + last 2 chars); switch to an opaque server-side key if they ever do.
@@ -172,7 +174,7 @@ type PublicSnapshot = Omit<DeviceSnapshot, "providerDeviceId" | "linkedDeviceIds
  * Where lock state and last sync come from: `live` = GET /devices/{id} just now (watched cabins only),
  * `last_known` = the stored result of an earlier detail call (`stateAt`), `list` = the device list only (no lock state).
  */
-type Freshness = { freshness: "live" | "last_known" | "list"; stateAt?: string };
+type Freshness = { freshness: "live" | "last_known" | "list"; stateAt?: string; lockStateBy?: string; lockStateAt?: string };
 
 /** Registry entry (plan F7); undefined = on the igloohome account but not managed by iot-pms. */
 export type ManagedInfo = { status: "enabled" | "disabled"; role?: DeviceRole } | undefined;
@@ -213,20 +215,33 @@ export interface SiteView {
 
 async function latestBridgeStatus(): Promise<Map<string, BridgeStatus>> {
   const db = await getDb();
+  const signals: BridgeSignalRow[] = [];
   // Latest connection event (type 10) per Bridge.
   const latest = db.select({ id: max(webhookEvents.id) }).from(webhookEvents).where(eq(webhookEvents.eventType, 10)).groupBy(webhookEvents.productId);
-  const rows = await db.select().from(webhookEvents).where(and(eq(webhookEvents.eventType, 10), inArray(webhookEvents.id, latest)));
-  const map = new Map<string, BridgeStatus>();
-  for (const row of rows) {
+  for (const row of await db.select().from(webhookEvents).where(and(eq(webhookEvents.eventType, 10), inArray(webhookEvents.id, latest)))) {
     const online = eventOf(row.body)?.data?.isOnline;
-    if (typeof online === "boolean" && row.productId) {
-      map.set(row.productId, {
-        online,
-        since: row.receivedAt.toISOString(),
-        evidence: row.verification === "valid" ? "API" : "UNVERIFIED",
-      });
-    }
+    if (typeof online === "boolean" && row.productId)
+      signals.push({ bridgeId: row.productId, online, at: row.receivedAt, signal: "connection_event", verified: row.verification === "valid" });
   }
+  // Latest lock-log upload (type 5) per Bridge: proof it was online.
+  const latestLogs = db
+    .select({ id: max(webhookEvents.id) })
+    .from(webhookEvents)
+    .where(and(eq(webhookEvents.eventType, 5), isNotNull(webhookEvents.bridgeId)))
+    .groupBy(webhookEvents.bridgeId);
+  for (const row of await db.select().from(webhookEvents).where(inArray(webhookEvents.id, latestLogs)))
+    if (row.bridgeId) signals.push({ bridgeId: row.bridgeId, online: true, at: row.receivedAt, signal: "lock_logs", verified: row.verification === "valid" });
+  // Latest 406 "Bridge offline" refusal per Bridge.
+  const refused = await db
+    .select({ bridgeId: providerJobs.bridgeId, at: max(providerJobs.createdAt) })
+    .from(providerJobs)
+    .where(eq(providerJobs.errorCode, "bridge_offline"))
+    .groupBy(providerJobs.bridgeId);
+  for (const row of refused) if (row.at) signals.push({ bridgeId: row.bridgeId, online: false, at: row.at, signal: "rejected_offline", verified: true });
+
+  const map = new Map<string, BridgeStatus>();
+  for (const [id, s] of newestBridgeSignals(signals))
+    map.set(id, { online: s.online, since: s.at.toISOString(), evidence: s.verified ? "API" : "UNVERIFIED", note: SIGNAL_NOTE[s.signal] });
   return map;
 }
 
@@ -296,7 +311,17 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
       [...registry.values()].filter((m) => m.spaceId !== null && watched.has(m.spaceId)).map((m) => m.deviceId),
     );
     const known = new Map(states.map((row) => [row.deviceId, row]));
-    const snapshots = list.map((device): DeviceSnapshot & Freshness => {
+    // The devices' own reports (lock logs, status checks) beat igloohome's lockStatus, which can lag behind.
+    const hasLock = (d: VendorDevice) => ["lock", "switch"].includes(toDeviceSnapshot(d, "").kind);
+    const evidence = await latestLockEvidence(await getDb(), list.filter(hasLock).map((d) => d.deviceId), LOCK_STATE_OF_LOG);
+    const reported = (s: DeviceSnapshot & Freshness): DeviceSnapshot & Freshness => {
+      const e = evidence.get(s.providerDeviceId);
+      if (!e) return s;
+      const by = e.logType === undefined ? "Status check (lockOpen)" : `${LOG_TYPES[e.logType]?.label ?? "Lock log"} (log ${e.logType})`;
+      return { ...s, lockState: e.locked ? "locked" : "unlocked", lockStateBy: by, lockStateAt: e.at.toISOString() };
+    };
+    const snapshots = list.map((device): DeviceSnapshot & Freshness => reported(snapshotOf(device)));
+    function snapshotOf(device: VendorDevice): DeviceSnapshot & Freshness {
       const live = details.get(device.deviceId);
       if (live) return { ...toDeviceSnapshot(live, fetchedAt), freshness: "live" };
       const s = toDeviceSnapshot(device, fetchedAt);
@@ -309,7 +334,7 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
         freshness: "last_known",
         stateAt: last.fetchedAt.toISOString(),
       };
-    });
+    }
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars -- dropped on purpose: full IDs stay on the server
     const toPublic = ({ providerDeviceId, linkedDeviceIds, ...rest }: DeviceSnapshot & Freshness): PublicSnapshot => ({

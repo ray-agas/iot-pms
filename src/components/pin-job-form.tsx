@@ -66,8 +66,10 @@ export function PinJobForm({
   const [startNow, setStartNow] = useState(true);
   const [startDate, setStartDate] = useState(today.date);
   const [startHour, setStartHour] = useState(Math.min(today.hour + 1, 23));
+  const [startMinute, setStartMinute] = useState(0);
   const [endDate, setEndDate] = useState(today.date);
   const [endHour, setEndHour] = useState(Math.min(today.hour + 2, 23));
+  const [endMinute, setEndMinute] = useState(0);
 
   const [confirming, setConfirming] = useState(false);
   const [typed, setTyped] = useState("");
@@ -78,7 +80,8 @@ export function PinJobForm({
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | undefined>();
 
-  const draft: CustomPinDraft = { accessName, pin, pinType, startNow, startDate, startHour, endDate, endHour };
+  const draft: CustomPinDraft = { accessName, pin, pinType, startNow, startDate, startHour, startMinute, endDate, endHour, endMinute };
+  const at = (date: string, h: number, m: number) => epochOf(date, h, tz) + m * 60_000;
   const create_ = checkCustomPin(draft, { now, timeZone: tz });
   const delete_ = checkDeletePin(pin);
   const valid = mode === "create" ? !!create_.jobData : !delete_.error;
@@ -192,7 +195,10 @@ export function PinJobForm({
                   onDate={setStartDate}
                   onHour={setStartHour}
                   disabled={{ before: toDate(today.date) }}
-                  hourDisabled={(h) => epochOf(startDate, h, tz) < now}
+                  hourDisabled={(h) => at(startDate, h, 59) < now}
+                  minute={startMinute}
+                  onMinute={setStartMinute}
+                  minuteDisabled={(m) => at(startDate, startHour, m) < now}
                   timeZone={tz}
                 />
               )}
@@ -206,7 +212,10 @@ export function PinJobForm({
                 onDate={setEndDate}
                 onHour={setEndHour}
                 disabled={{ before: toDate(startDate) }}
-                hourDisabled={(h) => epochOf(endDate, h, tz) <= create_.startMs}
+                hourDisabled={(h) => at(endDate, h, 59) <= create_.startMs}
+                minute={endMinute}
+                onMinute={setEndMinute}
+                minuteDisabled={(m) => at(endDate, endHour, m) <= create_.startMs}
                 timeZone={tz}
               />
             </Field>

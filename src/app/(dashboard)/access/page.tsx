@@ -81,7 +81,8 @@ export default async function AccessPage() {
           <TabsContent value="delete">
             <PinJobForm mode="delete" targets={pinTargets} create={createCustomPinAction} remove={deletePinAction} hiddenNote={switchNote} />
           </TabsContent>
-          <TabsContent value="vault">
+          {/* Kept mounted while hidden: its polling must see a revoke finish and refresh the other tabs. */}
+          <TabsContent value="vault" forceMount className="data-[state=inactive]:hidden">
             <PinVaultList
               entries={vault}
               names={names}

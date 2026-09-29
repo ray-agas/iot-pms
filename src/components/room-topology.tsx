@@ -203,8 +203,7 @@ function BridgeNode({ bridge, checks, timezone }: { bridge: BridgeView; checks: 
                 </span>
               </TooltipTrigger>
               <TooltipContent className="max-w-64">
-                From the last Bridge connection webhook (event type 10, isOnline: {String(online)}). Not a live ping: it changes when
-                igloohome sends the next connection event.
+                {bridge.status.note} Not a live ping: the newest of the connection event, lock-log uploads and 406 offline refusals.
               </TooltipContent>
             </Tooltip>
             <span className="text-xs text-muted-foreground">
@@ -224,7 +223,7 @@ function BridgeNode({ bridge, checks, timezone }: { bridge: BridgeView; checks: 
           </TooltipTrigger>
           <TooltipContent className="max-w-64">
             A Bridge&apos;s lastSync equals its pairing time, so it is not a health signal. Online/offline comes from
-            Bridge webhook events.
+            Bridge webhook events and 406 offline refusals.
           </TooltipContent>
         </Tooltip>
       </div>
@@ -325,7 +324,23 @@ function DeviceNode({
               <Detail label="API type" value={device.providerType} mono />
               <Detail label="Model" value={<Code kind="model" value={device.modelPrefix} />} />
               <Detail label="Battery" value={device.batteryPercent === undefined ? "Not reported" : `${device.batteryPercent}%`} />
-              <Detail label="Lock state" value={device.lockState ? device.lockState[0].toUpperCase() + device.lockState.slice(1) : "Not reported"} />
+              <Detail
+                label="Lock state"
+                value={
+                  device.lockState ? (
+                    <>
+                      {device.lockState[0].toUpperCase() + device.lockState.slice(1)}
+                      {device.lockStateBy && device.lockStateAt && (
+                        <span className="block text-xs text-muted-foreground">
+                          {device.lockStateBy}, <RelativeTime iso={device.lockStateAt} timeZone={timezone} />
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    "Not reported"
+                  )
+                }
+              />
               <Detail
                 label="Last sync"
                 value={

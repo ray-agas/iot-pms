@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Eye, EyeOff, LoaderCircle, LockKeyhole, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, LoaderCircle, LockKeyhole, RotateCw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -68,6 +68,8 @@ export function PinVaultList({
   const [entries, setEntries] = useState(initial);
   const [pollSince, setPollSince] = useState<number | undefined>();
   const waiting = entries.some((e) => WAITING.includes(e.status));
+  const router = useRouter();
+  const [refreshing, startRefresh] = useTransition();
 
   // New server data (e.g. after router.refresh) replaces the local copy.
   const [seen, setSeen] = useState(initial);
@@ -82,14 +84,17 @@ export function PinVaultList({
     if (Date.now() - started > POLL_FOR_MS) return;
     const t = setTimeout(async () => {
       try {
-        setEntries(await poll());
+        const next = await poll();
+        setEntries(next);
+        // The wait is over: re-render the page so the forms see the device as free again.
+        if (!next.some((e) => WAITING.includes(e.status))) router.refresh();
       } catch {
         // offline for a moment: the next tick tries again
       }
       setPollSince(started);
     }, POLL_MS);
     return () => clearTimeout(t);
-  }, [entries, waiting, poll, pollSince]);
+  }, [entries, waiting, poll, pollSince, router]);
   const [q, setQ] = useState("");
   // Filters (built for many PINs): status chip ("live" = still valid), device, text.
   const [statusFilter, setStatusFilter] = useState<"" | "live" | VaultStatus>("");
@@ -100,7 +105,6 @@ export function PinVaultList({
   const [password, setPassword] = useState("");
   const [dialogError, setDialogError] = useState<string | undefined>();
   const [pending, start] = useTransition();
-  const router = useRouter();
 
   const name = (e: VaultEntry) => names[e.deviceRef]?.name ?? e.deviceRef;
   const counts = entries.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.status]: (acc[e.status] ?? 0) + 1 }), {});
@@ -131,6 +135,9 @@ export function PinVaultList({
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <Button variant="outline" size="sm" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+            <RotateCw className={cn(refreshing && "animate-spin")} aria-hidden /> Refresh
+          </Button>
           <label className="relative min-w-0 flex-1 sm:flex-none">
             <span className="sr-only">Search the vault</span>
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />

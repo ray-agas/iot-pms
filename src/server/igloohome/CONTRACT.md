@@ -34,7 +34,7 @@ Selected 2026-09-25 (implementation plan §6). Update this file whenever an expe
 | ID | Effect | Where handled |
 |---|---|---|
 | D23 | ~~`jobResponse.jobStatus` meaning differs between docs~~ **Resolved 2026-09-26** (EXP-20260926-01): polled = state, webhook = result | `mapping.ts#toJobStatus` shows the state reading, `verified` for 0/1 |
-| D24 | `doorOpen`: docs boolean, API sent number `1` | Job page shows the raw value with the note "docs say true/false"; not interpreted until E8b |
+| D24 | `doorOpen`: docs boolean, API sends a number | **Resolved (HW, 2026-09-29):** 0 = closed (sensor magnets together), 1 = open or no sensor. The job page shows Door open / closed |
 | D12 | `opResult` is `{result}` or a number | `schemas.ts#jobStatusSchema` accepts both |
 | D27 | `lockStatus` casing | `mapping.ts#lockState` normalises |
 | — | `linkedDevices` marked required but missing in a Stoplight example | `schemas.ts` defaults to `[]` |

@@ -286,13 +286,21 @@ function Result({ job, names }: { job: JobView; names: Names }) {
     );
   }
   if (r?.doorOpen !== undefined) {
-    const door = r.doorOpen;
+    // D24: docs say boolean; the API sends a number. HW (user, 2026-09-29, magnetic door sensor fitted): 0 = the two
+    // magnets touch (door closed), 1 = apart (door open, and also the reading with no sensor fitted).
+    const raw = r.doorOpen;
+    const door = raw === true || raw === 1 ? true : raw === false || raw === 0 ? false : undefined;
     badges.push(
-      typeof door === "boolean" ? (
-        <Badge key="door" icon={door ? DoorOpen : DoorClosed} label={door ? "Door open" : "Door closed"} tone={door ? "warning" : "success"} raw={`doorOpen: ${door}`} />
+      door === undefined ? (
+        <Badge key="door" icon={DoorOpen} label="Door: unknown value" tone="muted" raw={`doorOpen: ${String(raw)} · seen so far: 0 closed, 1 open (D24)`} />
       ) : (
-        // D24: docs define a boolean; the API sent a number that stayed 1 while the lock was not on a door.
-        <Badge key="door" icon={DoorOpen} label="Door: not verified" tone="muted" raw={`doorOpen: ${String(door)} · docs say true/false (D24) · lock not mounted on a door yet`} />
+        <Badge
+          key="door"
+          icon={door ? DoorOpen : DoorClosed}
+          label={door ? "Door open" : "Door closed"}
+          tone={door ? "warning" : "success"}
+          raw={`doorOpen: ${String(raw)} · 0 = magnets together (closed), 1 = apart or no sensor (D24, HW)`}
+        />
       ),
     );
   }

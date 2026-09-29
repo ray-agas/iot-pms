@@ -17,8 +17,11 @@ export interface CustomPinDraft {
   startNow: boolean; // "now" = current time + 1 min (the lock needs "now or after"; minutes are allowed for job 4)
   startDate: string;
   startHour: number;
+  /** 0–59; job 4 takes minutes (EXP-20260929-01: 11:19, 11:22, 11:31, 11:38 all worked). */
+  startMinute?: number;
   endDate?: string;
   endHour?: number;
+  endMinute?: number;
 }
 
 export interface CustomPinJobData {
@@ -30,6 +33,8 @@ export interface CustomPinJobData {
 }
 
 const HOUR = 3_600_000;
+const MINUTE = 60_000;
+const minuteOk = (m?: number) => m === undefined || (Number.isInteger(m) && m >= 0 && m < 60);
 
 /** `YYYY-MM-DDTHH:mm:ss+hh:mm` for an instant, in `timeZone` (job 4 accepts minutes, unlike algoPIN). */
 export function isoInZone(ms: number, timeZone: string): string {
@@ -53,15 +58,19 @@ export function checkCustomPin(draft: CustomPinDraft, opts: { now: number; timeZ
   if (!accessName) errors.accessName = "Name is required";
   if (!/^\d{4,6}$/.test(draft.pin)) errors.pin = "4 to 6 digits, 0–9 only";
 
-  const startMs = draft.startNow ? Math.ceil((now + 60_000) / 60_000) * 60_000 : epochOf(draft.startDate, draft.startHour, timeZone);
-  if (!draft.startNow && startMs < now) errors.start = "Start must be now or later";
+  const startMs = draft.startNow
+    ? Math.ceil((now + MINUTE) / MINUTE) * MINUTE
+    : epochOf(draft.startDate, draft.startHour, timeZone) + (draft.startMinute ?? 0) * MINUTE;
+  if (!draft.startNow && !minuteOk(draft.startMinute)) errors.start = "Minute must be 0–59";
+  else if (!draft.startNow && startMs < now) errors.start = "Start must be now or later";
 
   let endMs: number | undefined;
   if (type?.needsEnd) {
     if (!draft.endDate || draft.endHour === undefined) errors.end = "Pick an end";
     else {
-      endMs = epochOf(draft.endDate, draft.endHour, timeZone);
-      if (endMs <= startMs) errors.end = "End must be after start";
+      endMs = epochOf(draft.endDate, draft.endHour, timeZone) + (draft.endMinute ?? 0) * MINUTE;
+      if (!minuteOk(draft.endMinute)) errors.end = "Minute must be 0–59";
+      else if (endMs <= startMs) errors.end = "End must be after start";
     }
   }
   if (draft.pinType === 1) endMs = startMs + 24 * HOUR;

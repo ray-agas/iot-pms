@@ -142,6 +142,13 @@ export const LOG_TYPES: Record<number, LogTypeInfo> = {
   57: { label: "Invalid key card", tone: "denied", method: "card" },
 };
 
+/** Activity logs that tell the lock state: locked (by any means, or auto-relocked) or unlocked (by any means). */
+export const LOCK_STATE_OF_LOG: Record<number, "locked" | "unlocked"> = Object.fromEntries(
+  Object.entries(LOG_TYPES).flatMap(([type, { label }]): [string, "locked" | "unlocked"][] =>
+    /^(Locked|Auto-relocked)/.test(label) ? [[type, "locked"]] : /^Unlocked|PIN used/.test(label) ? [[type, "unlocked"]] : [],
+  ),
+);
+
 // Slice 1 only allows read-type health-check jobs. Everything else is rejected by the client.
 export const HEALTH_CHECK_JOB_TYPES = { lockBattery: 9, lockStatus: 10 } as const;
 /** Plan G1: job 15 (get activity logs). Destructive read: the lock deletes the logs it hands over. Super-admin only. */

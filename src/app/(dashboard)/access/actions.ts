@@ -1,5 +1,7 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
+
 import { actorOf, auth } from "@/auth";
 import type { AlgoPinDraft, AlgoPinType } from "@/lib/algopin-rules";
 import type { CustomPinDraft, CustomPinType } from "@/lib/pin-job-rules";
@@ -16,6 +18,11 @@ const TYPES: AlgoPinType[] = ["onetime", "hourly", "daily", "permanent"];
 const int = (v: unknown) => (typeof v === "number" && Number.isInteger(v) ? v : NaN);
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 /** G1: reason + password for experiments; rebuilt from primitives. */
+/** A PIN change makes the cached Access page stale (vault list, device availability). */
+const fresh = <T extends { ok: boolean }>(result: T): T => {
+  if (result.ok) revalidatePath("/access");
+  return result;
+};
 const confirmOf = (c: unknown) => (c && typeof c === "object" ? { reason: str((c as { reason?: unknown }).reason), password: str((c as { password?: unknown }).password) } : undefined);
 
 /** Operator only; flag, allowlist, algoPIN capability, scope and every algoPIN rule are re-checked in issueAlgoPin. */
@@ -34,7 +41,7 @@ export async function createAlgoPinAction(deviceRef: string, raw: AlgoPinDraft):
     endDate: type === "hourly" || type === "daily" ? str(raw.endDate) : undefined,
     endHour: type === "hourly" ? int(raw.endHour) : undefined,
   };
-  return issueAlgoPin({ deviceRef: str(deviceRef), draft, caller: await callerOf(session.user.role, session.user.uid), actor: session.user.email ?? session.user.name ?? "unknown" });
+  return fresh(await issueAlgoPin({ deviceRef: str(deviceRef), draft, caller: await callerOf(session.user.role, session.user.uid), actor: session.user.email ?? session.user.name ?? "unknown" }));
 }
 
 
@@ -53,31 +60,33 @@ export async function createCustomPinAction(deviceRef: string, raw: CustomPinDra
     startNow: raw.startNow === true,
     startDate: str(raw.startDate),
     startHour: int(raw.startHour),
+    startMinute: raw.startMinute === undefined ? undefined : int(raw.startMinute),
     endDate: pinType === 4 ? str(raw.endDate) : undefined,
     endHour: pinType === 4 ? int(raw.endHour) : undefined,
+    endMinute: pinType === 4 && raw.endMinute !== undefined ? int(raw.endMinute) : undefined,
   };
-  return createCustomPin({
+  return fresh(await createCustomPin({
     deviceRef: str(deviceRef),
     draft,
     caller: await callerOf(session.user.role, session.user.uid),
     actor: session.user.email ?? session.user.name ?? "unknown",
     confirm: confirmOf(confirm),
     uid: session.user.uid,
-  });
+  }));
 }
 
 /** Bridge job 5. The PIN is typed by the operator (iot-pms never stores PINs). */
 export async function deletePinAction(deviceRef: string, pin: string, confirm?: { reason: string; password: string }): Promise<PinJobResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, reason: "Not signed in" };
-  return deletePin({
+  return fresh(await deletePin({
     deviceRef: str(deviceRef),
     pin: str(pin),
     caller: await callerOf(session.user.role, session.user.uid),
     actor: session.user.email ?? session.user.name ?? "unknown",
     confirm: confirmOf(confirm),
     uid: session.user.uid,
-  });
+  }));
 }
 
 // --- PIN vault (plan F4): super-admin only; every reveal and revoke is audited ------------------------
@@ -118,7 +127,7 @@ export async function revokePinAction(id: number, rawConfirm?: { reason: string;
     redactDeviceId(stored.row.deviceId),
     `vault #${stored.row.id}${result.ok ? ` · job #${result.id}` : ` · refused: ${result.reason}`} · ${confirm!.reason.trim()}`,
   );
-  return result;
+  return fresh(result);
 }
 
 

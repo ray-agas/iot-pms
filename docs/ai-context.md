@@ -116,10 +116,13 @@ flowchart LR
 ### 5.2 Viewing devices (built for many devices)
 - `getSite(watch)` (`dashboard.ts`) builds the site from:
   - the device and property lists (**cached 60 s** in-process);
-  - the registry, Bridge status from stored webhooks (type 10), and the last-known state (`device_state`).
+  - the registry, Bridge status (the newest of: type 10 connection event, type 5 lock-log upload = online, a job refused with 406 = offline; `src/lib/bridge-status.ts`), and the last-known state (`device_state`).
 - **No per-device igloohome call** happens in an ordinary render.
 - `/devices` shows **compact cabin/room rows** with URL filters and paging. **Watching** up to `IOT_PMS_MONITOR_MAX` (default 3) cabins loads live detail (`GET /devices/{id}`, reused 30 s unless the device sent an event) and the full topology panel.
 - Live updates: `LiveRefresh` polls `/api/activity?after=` every 4 s (database only). It re-renders at once for watched devices; other events refresh at most every 30 s.
+- Lock state on Devices (`getSite`): for locks and switches, the newest report from the device itself wins, from a lock log that locks or unlocks (type 5, `LOCK_STATE_OF_LOG`) or a status check's `lockOpen` (type 3), over the last 7 days (`latestLockEvidence`, `storage/events.ts`). igloohome's `lockStatus` is the fallback, because it lags (the switch's auto-relock never reached it). The detail says which report set it.
+- Custom PIN form: start and end have a minute field (job 4 takes minutes; algoPINs stay whole hours).
+- Access page: PIN actions call `revalidatePath("/access")`. The PIN vault tab stays mounted while hidden, so its 4 s status poll keeps running; when nothing waits for the lock any more it calls `router.refresh()`, which re-enables devices in the other tabs. The vault also has a Refresh button.
 - `/activity` filters by Bridge (`?bridge=`), then by a device seen through it (`?device=`), then by event group. `/people` account activity filters by person (actor or target), type and date; `/access` Issued list by text, device, status and created date; PIN pickers are searchable and show what a keypad opens (`opensOf`).
 
 ### 5.3 Bridge job (health check, PIN job, lock/unlock, pull logs)
@@ -206,7 +209,7 @@ The PIN is shown once to the creator. Status comes from logs: first use (log 19�
 - **Job types:** only 1, 2, 4, 5, 9, 10 and 15 are ever sent, each through its own client method. The documented "Not supported" types (3, 14, 16, 18, 19, 24, 29) have no code path.
 - **Important quirks (all evidenced):**
   - Polled `GET /jobs` `jobStatus` = **state** (1 pending, 0 completed); webhook `jobStatus` = **result** (0 success) (D23).
-  - `doorOpen` reads 1 without a door sensor.
+  - `doorOpen` is a number: 0 = door closed (sensor magnets together), 1 = open or no sensor (HW, 2026-09-29). The job page shows it as Door open / closed.
   - Job-complete webhooks arrive 4–38 s after the POST.
   - Remote actions are logged by the device as **Bluetooth** actions (11 / 37), followed by a clock sync (13).
   - A Bridge reconnect re-delivers logs with new event IDs (the feed de-duplicates by content).
@@ -224,7 +227,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
   → INSERT webhook_events (dedupe by event id or sha256 of the body; duplicates → 200 duplicate:true)
   → 200 (storage failure → 500 so a retrying sender can retry)
 ```
-- **Store first, process later:** nothing is processed at intake. Readers use the stored events for the activity feed, Bridge online status (type 10), job results (type 3) and PIN first-use (type 5).
+- **Store first, process later:** nothing is processed at intake. Readers use the stored events for the activity feed, Bridge online status (types 10 and 5, plus 406 refusals), job results (type 3) and PIN first-use (type 5).
 - **Verification today:** no public key has been received from igloohome, so events are stored as `no_key` and shown as UNVERIFIED. Strict mode stays off until one real event verifies `valid` (dropping real events would lose activity logs for good).
 
 ## 9. Persistence (Postgres, Drizzle)
@@ -328,7 +331,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 | Emergency reasons are visible to everyone | By design, the Overview banner shows every emergency action and its free-text reason to all signed-in users, viewers included. Do not type guest names or other personal data in the reason |
 | Delete PIN has no step-up | Job 5 from Access → Delete PIN needs the operator role, the PIN and the typed device name, but no password. Vault revoke always needs step-up. Intended; revisit if operators should need step-up too |
 | Access page scale | The Issued list loads 100 codes and filters in the browser; per-code log lookups (`firstUse`, `deletesOf`) become heavy past a few hundred |
-| Door sensor | Auto-relock with the magnetic door sensor is a user report (L4b), not yet tested on a mounted lock (E8b) |
+| Door sensor | Fitted 2026-09-29 (user, HW): `doorOpen` 0/1 confirmed; the lock re-locks about 30 s after an unlock with the door closed, and when the door closes (set in the igloohome app, delay down to 1 s; the bench lock uses 3 s). Whether 30 s is configurable: unknown |
 | Not yet tried | Deleting an algoPIN from the keypad **before** first use; keypad PIN capacity; wrong-PIN lockout |
 | Naming | "Operator (admin)" and the Access vocabulary wait for Bobobox AU's DDD context map (X3 contract) |
 | Trial | The igloohome trial ends **2026-10-17** |

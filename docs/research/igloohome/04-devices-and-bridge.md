@@ -65,7 +65,12 @@ G2 and G3 exist (DOC, SDK pairing + iglooworks admin-key). G3 uses certificate-b
 | Live battery | Bridge job 9 webhook `batteryLevel` 0–100 | **Live** | DOC |
 | Live `lockOpen`, `doorOpen` | Bridge job 10 webhook | **Live** | DOC |
 
-`doorOpen` requires a door sensor; which models have one: NF.
+`doorOpen` requires a door sensor; which models have one: NF. **Resolved (HW, user, 2026-09-29):** `doorOpen` is a **number**: `0` = the magnetic sensor's two parts touch (door closed), `1` = apart (door open; also the reading with no sensor fitted: 1 in all 43 checks before the sensor was fitted, 0 from 15:23 after). Only 0 and 1 seen.
+
+**Door sensor and auto-lock (user, HW, 2026-09-29):**
+- Unlocked while the door stays closed (magnets together): the lock **re-locks after about 30 s** (timed several times; whether 30 s is configurable is unknown).
+- Door opened and then closed (magnets meet again): the lock **re-locks when it closes**. This is set in the igloohome mobile app, with a delay that can go down to **1 s**; the bench Doorlock is set to **3 s**.
+- So `doorOpen: 0` usually comes with `lockOpen: false`.
 
 ## 3. Bridge (EB1X)
 

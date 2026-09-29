@@ -39,6 +39,16 @@ describe("custom PIN (job 4)", () => {
     expect(check({ endHour: 11 }).errors.end).toBe("End must be after start");
     expect(check({ accessName: " " }).errors.accessName).toBeDefined();
   });
+  test("minutes: start and end to the minute; the start minute must still be ahead; 0–59 only", () => {
+    expect(check({ startHour: 10, startMinute: 45, endHour: 12, endMinute: 15 }).jobData).toMatchObject({
+      startDate: "2026-09-26T10:45:00+07:00",
+      endDate: "2026-09-26T12:15:00+07:00",
+    });
+    expect(check({ startHour: 10, startMinute: 19 }).errors.start).toBe("Start must be now or later"); // 10:19 < 10:20
+    expect(check({ startHour: 10, startMinute: 20 }).errors.start).toBeUndefined();
+    expect(check({ startMinute: 60 }).errors.start).toBe("Minute must be 0–59");
+    expect(check({ endMinute: NaN }).errors.end).toBe("Minute must be 0–59");
+  });
 });
 
 test("easy-PIN warning only for a full PIN", () => {
