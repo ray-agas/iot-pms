@@ -125,6 +125,23 @@ describe("health-check guards", () => {
   });
 });
 
+describe("the Bridge's 2 jobs per minute (igloohome support, DOC; decision 2026-09-30)", () => {
+  const started = (msAgo: number, over: Partial<HealthCheckInput["recentJobs"][number]> = {}) =>
+    ({ deviceId: "EK2X01keypad", bridgeId: BRIDGE, kind: "pin_create", state: "completed", createdAt: ago(msAgo), ...over }) as HealthCheckInput["recentJobs"][number];
+
+  test("a third job start on the same Bridge within 60 s waits until the older of the two is a minute old", () => {
+    expect(reason(input({ recentJobs: [started(50_000)] }))).toBe("allowed");
+    const third = checkHealthCheck(input({ recentJobs: [started(50_000), started(20_000)] }));
+    expect(third).toEqual({ allowed: false, reason: "This Bridge takes 2 jobs a minute; the next one can start in a moment", retryAt: "2026-09-26T10:00:10.000Z" });
+  });
+
+  test("jobs a minute old, refused jobs (they never ran) and other Bridges don't count", () => {
+    expect(reason(input({ recentJobs: [started(60_000), started(20_000)] }))).toBe("allowed");
+    expect(reason(input({ recentJobs: [started(50_000, { state: "rejected" }), started(20_000)] }))).toBe("allowed");
+    expect(reason(input({ recentJobs: [started(50_000, { bridgeId: "EB1X01other" }), started(20_000)] }))).toBe("allowed");
+  });
+});
+
 describe("algoPIN issue guard (M5)", () => {
   const base = {
     role: "operator" as const,

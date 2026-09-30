@@ -152,6 +152,36 @@ describe("PUT /credentials/{id}/window (§4.5)", () => {
   });
 });
 
+describe("the Bridge's 2 jobs per minute", () => {
+  test("an extend with the bed (4 jobs) keeps each lock's delete and rewrite together, 2 per minute", async () => {
+    const db = await x3Cabin();
+    const { calls, api } = fakeIgloohome();
+    const id = await installedDoor(db, api); // job-1 at 0 s
+    await bed(db, id, later(30));
+    await tick(db, api, later(30)); // job-2: the bed
+    await lockAnswers(db, "job-2", 0);
+    await tick(db, api, later(40));
+
+    await extend(db, id, "2026-10-05T11:15:00+11:00", later(100));
+    const answerAll = async (at: number) => {
+      for (let n = 1; n <= calls.length; n++) await lockAnswers(db, `job-${n}`, 0).catch(() => undefined); // already answered: same dedupe key
+      await tick(db, api, later(at));
+    };
+    for (const at of [100, 110, 120, 150, 160, 170, 180]) await answerAll(at);
+
+    const jobs = await db.select().from(providerJobs).orderBy(providerJobs.id);
+    expect(jobs.map((j) => [(j.createdAt.getTime() - NOW.getTime()) / 1000, j.kind, j.deviceId])).toEqual([
+      [0, "pin_create", DOOR],
+      [30, "pin_create", KEYPAD],
+      [100, "pin_delete", DOOR],
+      [110, "pin_create", DOOR], // the door's gap stays one job
+      [160, "pin_delete", KEYPAD], // the Bridge's third start waits until the 100 s job is a minute old
+      [170, "pin_create", KEYPAD],
+    ]);
+    expect((await view(db, id)).status).toBe("installed");
+  });
+});
+
 describe("POST /credentials/{id}/revoke (§4.6)", () => {
   test("now: every lock that holds it deletes it; then credential.revoked (removed), the vault released, the cabin free", async () => {
     const db = await x3Cabin();
