@@ -1,0 +1,159 @@
+# X3 v1 implementation plan (iot-pms as Bobobox AU's lock platform)
+
+> **Status:** DRAFT for approval (2026-09-30). No code yet.
+> **Implements:** [`docs/contracts/x3-v1.md`](../contracts/x3-v1.md) (the AU ↔ iot-pms contract, agreed 2026-09-30).
+> **Builds on:** [`docs/ai-context.md`](../ai-context.md) (the current system), [`bobobox-au-x3-lock-platform-draft.md`](bobobox-au-x3-lock-platform-draft.md) §3–§8 (constraints, bench results, D1–D5), and the experiment records EXP-20260926-04, EXP-20260928-01, EXP-20260929-01.
+> **AU side:** already built and tested against a fake X3 (`../bobobox-au`, steps 0–8). This plan makes the real one.
+> **Evidence labels:** DOC · API · HW · INF (see ai-context).
+
+## 0. Words and codes
+
+| Term | Meaning |
+|---|---|
+| **X3** | AU's name for the lock platform; this plan makes iot-pms that platform |
+| **AU** | Bobobox Australia's app, the only X3 client in v1 |
+| **Credential** | One stay's PIN, on one or more access points of one cabin (contract §0) |
+| **Access point** | `door` (the door lock) or `bed` (the bed keypad, which opens the bedlock switch; HW, EXP-20260928-01) |
+| **Journal** | An append-only event table; AU reads it through `GET /events` |
+| **Job 4 / job 5** | igloohome Bridge jobs: create custom PIN / delete PIN |
+| **algoPIN** | A vendor-computed PIN, checked offline by the lock; the contract's "offline PIN" (§4.9) |
+| **Rule N** | The business rules in ai-context §13 |
+
+## 1. What exists and what is missing
+
+| Contract needs | iot-pms today | Gap |
+|---|---|---|
+| Machine sign-in (§2) | Staff sessions only; `proxy.ts` sends every other route to login | Client keys, scopes, a proxy exclusion for `/api/x3`, Bearer checks in route handlers |
+| `cabinRef` (§0) | `spaces` has only a serial id and a free-text name | A stable, unique `spaces.ref` |
+| Access points | Roles `door_lock`, `keypad`, `switch`, `bed_lock`; `opensOf` is derived live | Rule: `door` = the space's `door_lock`; `bed` = the space's `keypad` that opens a switch |
+| Credentials + states (§4.8) | `pins` vault (ciphertext per device, status derived), `provider_jobs` | Credential and access-point tables with their own states |
+| Issue, bed, window, revoke (§4.3–4.6) | `send()` in `pin-jobs.ts` does jobs 4/5, but it needs a staff `Caller`, a redacted ref, live topology and one-shot POSTs | A machine entry point keyed by full device id, and a queue |
+| "Keeps retrying", offline fallback, `at_end` (§4.3, §4.6, §4.9) | **No background worker at all**; jobs settle only when a browser looks (`refreshJob`) | `bun run worker`: a per-Bridge queue, settling, retries, timers |
+| Events feed (§5) | Webhooks are stored and never processed (rule 12); no journal | A journal table, a worker step that reads new webhooks, `GET /events` |
+| `credential.used` (§5.2) | `firstUse` matches lock logs by fingerprint, per device (rule 10) | Reuse it per access point |
+| Connectivity (§6) | `latestBridgeStatus` / `newestBridgeSignals` (webhook types 10 and 5, 406 offline) | Turn changes into `cabin.connectivity_changed` |
+| Offline PIN (§4.9) | `issueAlgoPin` (needs a `Caller`), hour rules in `algopin-rules.ts` | A machine entry point + inward whole-hour rounding (no helper exists yet) |
+
+## 2. Decisions for approval
+
+| # | Decision | Recommendation | Why |
+|---|---|---|---|
+| X1 | **Rule 1** ("no job POST is ever retried") vs the contract's "keeps retrying" | Reword rule 1 to **"a POST is never repeated blindly."** A new attempt is a **new job row**, made only after the previous job is known to have failed or not run (offline 406, busy, or expired and confirmed absent). An unknown outcome is checked first, never guessed. | Keeps the reason for rule 1 (no double PINs, no hidden retries) and still lets X3 keep its promise |
+| X2 | Where background work runs | **`bun run worker`**, a separate process from the same code (draft §7). Next.js serves requests only; `instrumentation.ts` stays startup-only. | Next can't run loops; this is the same pattern as AU |
+| X3 | The bed access point | **`bed` = the space's `keypad` whose `opensOf` includes a `switch`.** PINs go to the keypad (HW). A space without one has no `bed` (→ `ACCESS_POINT_MISSING`). | Matches how the bench cabin is wired |
+| X4 | Client keys, first version | **A CLI** (`bun run x3:client create --name au --scopes …`) that prints the key once; only its hash is stored. A super-admin page comes later. | Smallest safe start; nothing on screen to leak |
+| X5 | Queue grain | **One job in flight per Bridge** (= per cabin, draft §3a). Urgent work (revoke now, window change) goes before routine installs. | Simpler than per-device, and within the Bridge's reported 2 jobs/min (DOC, unverified) |
+| X6 | Which cabins a key sees | **v1: every space that has a `ref`** (AU is the only client). Per-client scoping comes with a second client. | YAGNI |
+| X7 | ai-context §12 says "no public API" | **Amend:** one versioned machine API under `/api/x3/v1`; the staff dashboard stays on server actions | X3 is the first outside client |
+
+## 3. Data (new tables; the next migration after 0005)
+
+- **`spaces.ref`**: text, unique, nullable (only X3 cabins carry one), e.g. `SYD01-C07`. Set on Devices → Manage (a new, audited update-space action). A space with a `ref` **must** have `spaces.time_zone`: X3 windows use the cabin's zone, not the property's Asia/Jakarta fallback.
+- **`x3_clients`**: id, name, key hash (two active keys for rotation), scopes, status, created/revoked by and at.
+- **`x3_credentials`**: `id` (AU's credentialId, the primary key, so every call is idempotent on it), `space_id`, `holder_ref`, `label`, `valid_from`, `valid_until`, `revoke_reason`, `revoke_when` (`now`/`at_end`), `request_hash` (a repeat vs a conflict, §4.3), `client_id`, timestamps. Status is derived from its access points (§4.8).
+- **`x3_access_points`**: `credential_id`, `access_point` (`door`/`bed`), `device_id` (full), `method` (`standard`/`offline`), `pin_id` → `pins` (the vault keeps the ciphertext, bound to that device; rule 9), `status` (§4.8), `effective_from/until`, `attempts`, `last_job_id` → `provider_jobs`, `next_try_at`.
+- **`x3_tasks`**: the queue. `access_point_id`, `action` (`install` / `delete` / `reinstall` for a window change), `priority`, `not_before`, `state`, `job_id`. One row per wanted lock change; the worker turns it into jobs.
+- **`x3_events`**: the journal. `seq` (identity), `id` (`evt_…`), `type`, `credential_id`, `cabin_ref`, `data` (jsonb, **never a PIN value**), `occurred_at`. A trigger refuses UPDATE/DELETE. Writers take `pg_advisory_xact_lock` so `seq` is in commit order (the technique AU's journal uses, proven there on real Postgres).
+- **`x3_cursor`**: the worker's read position in `webhook_events`.
+
+## 4. API (`src/app/api/x3/v1/**`, route handlers)
+
+- **Auth.** `proxy.ts` excludes `api/x3` (as it does `api/webhooks`). Each handler calls one `x3Auth(request, scope)`:
+  - Bearer key → hash lookup → scope check → actor `client:<name>` + `X-Actor`;
+  - `401 UNAUTHENTICATED`, `403 SCOPE_MISSING`;
+  - `X-Request-Id` echoed;
+  - a per-key rate limit (`429 RATE_LIMITED`, in memory, like the other per-process state in ai-context §15).
+- **Routes, in the contract's order:**
+  - `GET /cabins`, `GET /cabins/{ref}` (§4.1–4.2; connectivity from `newestBridgeSignals`);
+  - `PUT /credentials/{id}` (§4.3), `PUT …/access-points/{ap}` (§4.4), `PUT …/window` (§4.5), `POST …/revoke` (§4.6);
+  - `GET …/secret` (§4.7: a vault reveal, audited `x3.reveal` with the actor, `no-store`, 409 before install, 410 after revoke);
+  - `GET /credentials/{id}` (§4.8), `GET /events?after=&limit=` (§5.1).
+- **Handlers only validate and write intent** (credential, access points, tasks and events) in one transaction, then answer `202`. They never call igloohome; that is the worker's job.
+- **Validation** (contract §3): whole minutes; a past start → the current minute; a window of at least 5 minutes; one non-revoked credential per cabin per overlapping window (`409 CABIN_HAS_ACTIVE_CREDENTIAL`); a disabled cabin → `422 CABIN_DISABLED`.
+- **PIN value (D5, iot-pms generates PINs):** `crypto.randomInt`, 6 digits. Easy PINs are refused (the `checkCustomPin` warnings become refusals). The value must not be live on any device of the cabin (vault fingerprints), so adding the bed later cannot collide (§4.3).
+
+## 5. The worker (`bun run worker`, `src/worker/`)
+
+Each tick (about 1 s):
+
+1. **Settle.** Every open X3 job gets its result from a type-3 webhook or from `GET /jobs` (`refreshJob`).
+   - `0` → the access point is `installed` (or deleted).
+   - `3` on a delete → counts as deleted (EXP-20260926-04).
+   - `9` (duplicate) → a new value and a new task; allowed only before install (the value isn't final yet, §4.7).
+   - `12` (storage full) → `failed LOCK_STORAGE_FULL`.
+   - Expired with no result → **check before any retry** (X1).
+2. **Pick and send.** Per Bridge, when nothing is in flight: take the highest-priority due task → pass `checkHealthCheck` with a **machine Caller** (operator role, only the PIN and job-status scopes, the synced ceiling, no experiments) → write the job row before the POST (rule 1) → POST.
+   - A 406 offline → the Bridge is marked offline (the existing signal), `next_try_at` backs off, and the task stays.
+   - Refactor: the core of `pin-jobs.ts send()` becomes `submitPinJob({ deviceId, bridgeId, jobType, jobData, actor, caller })`, keyed by the full device id. The staff UI keeps calling it through `send()`. This also removes one of the three copies of the `provider_jobs` lifecycle.
+3. **Offline fallback (§4.9).** A door install still not done 30 min before `valid_from` (or already inside the window) with the cabin offline → the core of `issueAlgoPin` (hourly type, window rounded **inward** to whole hours; a new helper with its own tests) → `method: offline`, and the vault stores the value.
+   - A window with no whole hour inside → `failed OFFLINE_WINDOW_TOO_SHORT`.
+   - One access point never has both methods.
+4. **Window change (§4.5).**
+   - A standard PIN = delete + create **the same value** on each access point (HW, EXP-20260929-01: about 12–15 s gap).
+   - An offline PIN = a new algoPIN from the old end → `credential.value_changed`.
+5. **Revoke.**
+   - `now` → job 5 per access point.
+   - `at_end` → no job. When `valid_until` passes, emit `credential.revoked how:end_enforced_by_lock` (HW: the lock refuses after the end, even offline).
+   - A `now` within 1 minute of the end is treated as `at_end`.
+6. **Read new webhooks.** Rule 12 still holds: intake only stores. The worker reads from `x3_cursor`:
+   - **type 5**: a lock log whose fingerprint matches an access point's PIN on the same device, after issue (rule 10) → `credential.used` (per access point, `verified` = the stored signature result);
+   - **types 10/5 and 406 refusals**: a change in `newestBridgeSignals` for a cabin → `cabin.connectivity_changed`.
+7. **Journal.** Every state change above appends its event in the same transaction (the contract's §5.2 types).
+
+Retries stop after a bounded number, with backoff (30 s … 5 min). Then `credential.failed` with the contract's reason (`LOCK_UNREACHABLE`, `UNCONFIRMED`, `PROVIDER_ERROR`) and an audit row for staff. X3 never touches lock/unlock (rules 2 and 6 unchanged).
+
+## 6. Build steps (each test-first, `bun run check` green, ai-context updated in the same change)
+
+| # | Step | Proof |
+|---|---|---|
+| 1 | `spaces.ref` + a required time zone for X3 cabins; the update-space action; a Manage UI field | Unit + PGlite tests |
+| 2 | `x3_clients` + CLI + `x3Auth` + the proxy exclusion + `GET /cabins` | Route tests: 401/403/scopes; the key is never stored in plain text; cabins match the registry |
+| 3 | Credentials, access points, tasks, journal + `PUT /credentials`, `GET` status, `GET /events` (no worker yet) | The contract's §4.3/§4.8/§5 examples as tests: idempotency, conflict, overlap refusal, feed order, and a real-Postgres "no gap" test as in AU |
+| 4 | The `submitPinJob` refactor (staff UI unchanged) + the machine Caller | Existing tests stay green; new guard tests with the machine caller |
+| 5 | Worker: settle + pick/send + install → `credential.installed`; the secret endpoint | Tests with the existing igloohome fixtures + a scripted fake client (**no real calls in tests**, as today) |
+| 6 | Bed, window change, revoke now/at_end | Tests per contract §4.4–4.6; one job in flight per Bridge holds |
+| 7 | Webhook reader → `credential.used`, `cabin.connectivity_changed` | Tests from the captured webhook fixtures (types 3, 5, 10) |
+| 8 | Offline PIN fallback + `value_changed` + inward rounding | Unit tests on the rounding; a scripted "Bridge offline" run |
+| 9 | Retry/backoff/`failed` reasons; check-before-retry (X1) | Tests for busy, offline 406, expired without a result, storage full |
+| 10 | **Cross-repo contract test:** AU's `tests/contract/x3-client.test.ts` run against a local iot-pms whose igloohome side is faked | Same suite, real X3 |
+| 11 | **Bench run (the user runs every lock action, §7)**, then AU's showcase end to end on Cabin-01 | An experiment record `EXP-2026MMDD-NN-x3-v1.md` |
+
+## 7. Bench plan (hardware; the user runs it, per CLAUDE.md)
+
+Target: **Cabin-01 only** (its door lock, the bed keypad + switch, its Bridge). No other devices. For each step: confirm the target, write the expected result first, then record the evidence.
+
+| # | Action (through AU's showcase, or `curl` to `/api/x3/v1`) | Expected |
+|---|---|---|
+| B1 | Issue for a 10-minute window starting in 3 min | Installed in seconds; the PIN is refused before the start and opens from the start (HW, bench test 1) |
+| B2 | Add the bed | The keypad opens the switch with the **same** value (HW, user test 2026-09-30) |
+| B3 | Extend by 5 min | Delete + create per access point; measure the gap (expected about 12–15 s) |
+| B4 | Revoke `now` mid-window | Door and bed refuse within seconds |
+| B5 | `at_end` | Refused after the end, even with the Bridge unplugged |
+| B6 | Unplug the Bridge, then issue | Retries, then the offline PIN (whole hours) 30 min before the start; it opens without the Bridge |
+| B7 | Unplug, then replug the Bridge | `cabin.connectivity_changed` offline → online; note the detection delay (contract §6) |
+| B8 | Type the PIN at the door | `credential.used` with `firstUse: true`; measure the delay |
+
+## 8. Risks and open items
+
+| Item | Handling |
+|---|---|
+| Webhook signatures are still unverified (ai-context §15) | `credential.used.verified = false` until the key arrives; strict mode stays off |
+| The Bridge's "2 jobs per minute" (DOC, unverified) | One job per Bridge in the queue; measured in B3 (4 jobs with the bed) |
+| Per-process state (caches, rate limit, tokens) | One worker process in v1; a second needs shared state (§15) |
+| The igloohome trial ends 2026-10-17 | The user extends it if needed (2026-09-30) |
+| A 406 "value already taken" maps to the generic `not_acceptable` | Add a specific mapping in step 5 |
+| `storePin` swallows insert errors | For X3 an insert failure must fail the task (the §4.7 promise); fix in step 5 |
+
+## 9. Docs to update with the code
+
+`docs/ai-context.md`:
+- §3 (new routes, the worker);
+- §5 (X3 flows);
+- §9 (new tables);
+- §10 (machine auth);
+- §11 (a flag `IOT_PMS_ENABLE_X3`, off by default);
+- §12 (X2, X7);
+- §13 (rule 1 as reworded in X1, plus the new X3 rules);
+- §15.
+
+Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
