@@ -838,7 +838,15 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace
                     </label>
                     <label className="flex flex-col gap-1 text-xs font-medium">
                       Time zone (required for X3)
-                      <input list="zones" value={x3.timeZone} onChange={(e) => setX3({ ...x3, timeZone: e.target.value })} placeholder="e.g. Australia/Sydney" className={field} />
+                      {/* A dropdown, not a suggestion list: a filled-in suggestion field only offers zones matching its text. */}
+                      <select value={x3.timeZone} onChange={(e) => setX3({ ...x3, timeZone: e.target.value })} className={field}>
+                        <option value="">None</option>
+                        {[...new Set([...ZONES, ...(x3.timeZone ? [x3.timeZone] : [])])].map((z) => (
+                          <option key={z} value={z}>
+                            {z}
+                          </option>
+                        ))}
+                      </select>
                     </label>
                     <Button type="submit" size="sm" disabled={pending}>
                       Save
