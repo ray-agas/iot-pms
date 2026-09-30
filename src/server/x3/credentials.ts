@@ -7,9 +7,11 @@ import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
 import { isEasyPin } from "@/lib/pin-job-rules";
 
 import { getPinKey } from "../config";
+import { decryptPin } from "../crypto/pin-cipher";
 import { vaultFingerprint, vaultRow } from "../application/pin-vault";
 import { isUniqueViolation, type Db } from "../storage/db";
 import { managedDevices, pins, spaces, x3AccessPoints, x3Credentials, type X3AccessPointName, type X3Status } from "../storage/schema";
+import { audit } from "../users";
 import { x3Error, type X3Reply } from "./http";
 
 // PUT /credentials/{id} and GET /credentials/{id} (docs/contracts/x3-v1.md §3, §4.3, §4.8). Accepting a credential
@@ -106,6 +108,30 @@ export async function issueCredential(db: Db, input: { id: string; body: unknown
 export async function getCredential(db: Db, id: string): Promise<X3Reply> {
   const found = UUID.test(id) ? await view(db, id.toLowerCase()) : null;
   return found ? { status: 200, body: found } : x3Error(404, "CREDENTIAL_NOT_FOUND", "No such credential");
+}
+
+/**
+ * GET /credentials/{id}/secret (§4.7): the PIN of every access point the lock confirmed. Scope credentials:reveal;
+ * every call is audited with the actor (never the value). AU reads it once, after credential.installed.
+ */
+export async function revealCredential(db: Db, id: string, actor: string): Promise<X3Reply> {
+  const [c] = UUID.test(id)
+    ? await db.select({ credential: x3Credentials, cabinRef: spaces.ref }).from(x3Credentials).innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId)).where(eq(x3Credentials.id, id.toLowerCase()))
+    : [];
+  if (!c) return x3Error(404, "CREDENTIAL_NOT_FOUND", "No such credential");
+  if (c.credential.revokedAt) return x3Error(410, "CREDENTIAL_REVOKED", "This credential is revoked");
+  const aps = await db
+    .select({ accessPoint: x3AccessPoints.accessPoint, method: x3AccessPoints.method, ciphertext: pins.ciphertext, deviceId: pins.deviceId })
+    .from(x3AccessPoints)
+    .innerJoin(pins, eq(pins.id, x3AccessPoints.pinId))
+    .where(and(eq(x3AccessPoints.credentialId, c.credential.id), inArray(x3AccessPoints.status, ["installed", "updating"])))
+    .orderBy(asc(x3AccessPoints.id));
+  if (aps.length === 0) return x3Error(409, "NOT_INSTALLED", "No access point has confirmed the PIN yet; wait for credential.installed", true);
+  const key = getPinKey();
+  if (!key) return x3Error(503, "UNAVAILABLE", "The PIN vault is not configured", true);
+  const values = aps.map((a) => ({ accessPoint: a.accessPoint, pin: decryptPin(a.ciphertext, a.deviceId, key), method: a.method }));
+  await audit(actor, "x3.reveal", c.cabinRef ?? undefined, `credential ${c.credential.id}: ${aps.map((a) => a.accessPoint).join(", ")}`, db);
+  return { status: 200, body: { credentialId: c.credential.id, values } };
 }
 
 function parse(body: unknown): IssueRequest | string {

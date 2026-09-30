@@ -277,3 +277,36 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 
 - **Not run on hardware:** the staff PIN forms send real jobs to real locks, so they are not clicked in this step. The refactor keeps their inputs, guard, audit order and results, and the typecheck covers every call site.
 
+### Step 5: the worker's install path and the secret (done 2026-09-30)
+- **What:**
+  - `src/server/x3/worker.ts` `runX3Tick({ db, now, enabled, api })`:
+    - **Settle:** a pending access point whose job the lock confirmed (type-3 webhook, `jobStatus` 0) becomes `installed` with its enforced window, the job `completed`, the vault row linked (`pins.create_job_id`, so the staff vault shows it active), and `credential.installed` in the journal, all in one transaction. It is not filtered on the job's state, because the staff pages may already have settled the same job.
+    - **Send:** due pending access points (never sent, or refused and past `next_try_at`), oldest first, at most one open job per Bridge (staff jobs included).
+      - Each goes through `checkHealthCheck` as `machineCaller`. The door is sent as a lock and the bed as a keypad; the Bridge comes from the registry.
+      - `submitPinJob` sends job 4 (duration) with the vault PIN, the label as access name, and the window in the cabin's time zone. A start already past becomes the current minute.
+      - A refusal waits 30 s, 60 s … 5 min, then goes again as a **new** job. No answer at all is never re-sent (decision X1; the check comes in step 9).
+  - `revealCredential` + `GET /api/x3/v1/credentials/{id}/secret` (scope `credentials:reveal`): 404 unknown, 410 revoked, 409 `NOT_INSTALLED` (retryable) until an access point is installed; otherwise one value per installed access point. Audited `x3.reveal` with the actor, never the value.
+  - `scripts/x3-worker.ts` = `bun run worker`: one tick per second, logs only counts and error names, stops cleanly on Ctrl-C.
+- **RED:** `bun test tests/unit/x3-worker.test.ts` → `Cannot find module '@/server/x3/worker'` (commit `136858a`).
+- **GREEN:** the same file, 9 pass; `bun run check`: typecheck + lint clean, 215 pass (206 + 9).
+- **Found while testing:** Sydney moves to daylight time on 4 October 2026. AU's `validUntil` `2026-10-04T11:15:00+10:00` goes to the lock as `2026-10-04T12:15:00+11:00`, the same instant in the lock's local time. The test first expected `+10:00`; the code was right. A window that crosses the change is worth one bench check (B1 on a Sydney-time cabin).
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | A pending door becomes one job 4 (duration) on the door lock through its Bridge: vault PIN, label, window in the cabin's time zone, actor `x3:worker`; nothing more while it is in flight | `x3-worker.test.ts` "a pending door becomes…" |
+| 2 | A start already past is sent as the current minute | "a start already past…" |
+| 3 | One open job per Bridge: the bed waits for the door, and gets the same value | "one job per Bridge…" |
+| 4 | PIN jobs off, or no igloohome client: nothing is sent and nothing changes | "with PIN jobs off…" |
+| 5 | Result 0 → `installed` with the enforced window, `credential.installed` once, job `completed`, vault linked | "result 0 installs…" |
+| 6 | A 406 refusal waits 30 s, then goes again as a new job; the refused row stays `rejected` | "a refusal (406…)…" |
+| 7 | No answer at all is never sent again | "no answer at all…" |
+| 8 | The secret is 409 until installed, then the value per installed access point; audited with the actor, never the value | "409 until installed…" |
+| 9 | The secret for an unknown credential is 404, for a revoked one 410 | "unknown is 404…" |
+
+- **Live check (2026-09-30, the user's running dev server, real local database; the worker was not run, so no job was sent):** temporary keys #4 (`credentials:write,credentials:reveal`) and #5 (`credentials:read`), never printed; Cabin-Testing named `VERIFY-CT` for the check.
+  - Secret before install → 409 `NOT_INSTALLED`, `retryable: true`, `cache-control: no-store`.
+  - Key #5 → 403 `SCOPE_MISSING`; unknown id → 404.
+  - `provider_jobs` rows by `x3:worker`: 0.
+  - Cleanup: the 3 rows the check made deleted, name cleared, both keys revoked.
+- **Not run yet, on purpose:** `bun run worker` against the real database. With `IGLOOHOME_ENABLE_PIN_JOBS=true` it would write real PINs. That run belongs to steps 10–11, with the bench cabin confirmed first (CLAUDE.md §6).
+

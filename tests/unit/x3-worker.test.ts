@@ -81,8 +81,8 @@ describe("sending (plan §5.2)", () => {
     const { calls, api } = fakeIgloohome();
     await tick(db, api);
     expect(calls).toEqual([
-      [DOOR, BRIDGE, { jobType: 4, jobData: { accessName: "K7M3PQ", pin: await vaultPin(db, DOOR), pinType: 4, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T11:15:00+10:00" } }],
-    ]);
+      [DOOR, BRIDGE, { jobType: 4, jobData: { accessName: "K7M3PQ", pin: await vaultPin(db, DOOR), pinType: 4, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:15:00+11:00" } }],
+    ]); // Sydney moves to daylight time on 4 October 2026: the same instant as AU's 11:15+10:00, in the lock's local time
     const [job] = await db.select().from(providerJobs);
     expect(job).toMatchObject({ actor: "x3:worker", kind: "pin_create", state: "queued", providerJobId: "job-1" });
     const [ap] = await db.select().from(x3AccessPoints).where(eq(x3AccessPoints.credentialId, id));

@@ -57,7 +57,7 @@ flowchart LR
   - `src/server/igloohome/**` is the only code that talks to igloohome.
   - `src/server/storage/**` holds the schema and data access.
   - `src/lib/**` holds pure rules shared with client components.
-- **Runs locally:** `next dev -H 127.0.0.1`. Only the webhook path is exposed to the internet, through a Cloudflare tunnel (per the comment in `src/app/api/webhooks/igloohome/route.ts`).
+- **Runs locally:** `next dev -H 127.0.0.1`, plus `bun run worker` (the X3 worker, a separate process; it writes real PINs when `IGLOOHOME_ENABLE_PIN_JOBS=true`, so it runs only on purpose). Only the webhook path is exposed to the internet, through a Cloudflare tunnel (per the comment in `src/app/api/webhooks/igloohome/route.ts`).
 - **Stack:** Next.js 16.3.6, React 19, TypeScript, **Bun** (install, scripts, tests; Next itself runs on Node), Auth.js v5 beta.32, Drizzle ORM 0.45.3 + postgres.js, PGlite in tests, zod 4, Tailwind 4, shadcn/radix, motion, lucide.
 
 ## 3. Module map (where things live)
@@ -67,7 +67,7 @@ flowchart LR
 | Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
 | Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
 | HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `x3/v1/**` (machine API for Bobobox AU, Bearer key) |
-| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only; the worker does the lock work), `journal.ts` the event journal and `GET /events` |
+| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runX3Tick` (settle confirmed jobs into `credential.installed`; send due access points as PIN jobs, one open job per Bridge, as `machineCaller`) |
 | Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
 | Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
 | Config | [`src/server/config.ts`](../src/server/config.ts), [`.env.example`](../.env.example), [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md) | Every flag and secret |
@@ -83,7 +83,7 @@ flowchart LR
 | Storage | [`src/server/storage/schema.ts`](../src/server/storage/schema.ts), [`db.ts`](../src/server/storage/db.ts), [`db/migrations/`](../db/migrations) | Drizzle schema; migrations run at startup |
 | PIN crypto | [`src/server/crypto/pin-cipher.ts`](../src/server/crypto/pin-cipher.ts) | AES-256-GCM, device ID as additional data |
 | UI components | [`src/components/`](../src/components) | Key ones: `room-topology`, `space-list`, `device-registry-console`, `algopin-form`, `pin-job-form`, `pin-vault-list`, `device-picker`, `emergency-lock`, `job-monitor`, `try-it-console`, `people-console`, `live-refresh` |
-| Scripts | [`scripts/`](../scripts) | `db-migrate`, `db-import-sqlite` (one-time), `events`, `experiment` (read-only phase-A), `hash-password`, `x3-key` (`bun run x3:key create|list|revoke`: X3 machine keys, shown once) |
+| Scripts | [`scripts/`](../scripts) | `db-migrate`, `db-import-sqlite` (one-time), `events`, `experiment` (read-only phase-A), `hash-password`, `x3-key` (`bun run x3:key create|list|revoke`: X3 machine keys, shown once), `x3-worker` (`bun run worker`: one `runX3Tick` per second) |
 | Tests | [`tests/`](../tests) | `bun test`; unit tests on PGlite (`tests/helpers/db.ts`); contract tests against documented and captured examples; never calls igloohome |
 
 ## 4. Domain concepts
@@ -288,6 +288,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 
 | Decision | Why | Source |
 |---|---|---|
+| A separate worker process (`bun run worker`) for X3 lock work; Next.js only answers requests | Next.js cannot run loops; the same pattern as Bobobox AU (plan decision X2) | `scripts/x3-worker.ts`, `src/server/x3/worker.ts` |
 | Server actions + server components for staff; one versioned machine API, `/api/x3/v1`, for Bobobox AU only | Staff guards stay on the server; X3 is the first outside client (plan decision X7) | `src/app`, `src/server/x3` |
 | Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`, integration-architecture §4.2 |
 | Postgres + Drizzle, PGlite for tests | Shared server with Bobobox AU (separate databases); typed queries | plan F1/F1b |

@@ -12,6 +12,7 @@
     "check": "bun run typecheck && bun run lint && bun test",
     "hash-password": "bun scripts/hash-password.ts",
     "x3:key": "bun --conditions=react-server scripts/x3-key.ts",
+    "worker": "bun --conditions=react-server scripts/x3-worker.ts",
     "experiment": "bun --conditions=react-server scripts/experiment.ts",
     "events": "bun --conditions=react-server scripts/events.ts",
     "db:generate": "drizzle-kit generate",
