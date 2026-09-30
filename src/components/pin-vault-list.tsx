@@ -224,7 +224,7 @@ export function PinVaultList({
               </div>
               <div className="flex items-center gap-2">
                 {superAdmin ? <RevealedPin id={e.id} reveal={reveal} /> : <span className="font-mono text-sm tracking-widest text-muted-foreground">••••••</span>}
-                {superAdmin && !e.revokeJobId && e.status !== "failed" && (
+                {superAdmin && (!e.revokeJobId || e.status === "revoke_failed") && e.status !== "failed" && (
                   <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={pending} onClick={() => {
                       setConfirm(e);
                       setReason("");

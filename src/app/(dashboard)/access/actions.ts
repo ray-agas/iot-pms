@@ -7,7 +7,7 @@ import type { AlgoPinDraft, AlgoPinType } from "@/lib/algopin-rules";
 import type { CustomPinDraft, CustomPinType } from "@/lib/pin-job-rules";
 import { issueAlgoPin, type IssueResult } from "@/server/application/access-codes";
 import { createCustomPin, deletePin, type PinJobResult } from "@/server/application/pin-jobs";
-import { listVault, pinForRevoke, revealPin, type VaultEntry } from "@/server/application/pin-vault";
+import { listVault, pinForRevoke, revealPin, revokeBlocked, type VaultEntry } from "@/server/application/pin-vault";
 import { callerOf } from "@/server/application/scopes";
 import { checkConfirmation } from "@/server/application/step-up";
 import { atLeast } from "@/server/domain/models";
@@ -112,7 +112,8 @@ export async function revokePinAction(id: number, rawConfirm?: { reason: string;
   if (refused) return { ok: false, reason: refused };
   const stored = await pinForRevoke(Number(id)).catch(() => undefined);
   if (!stored) return { ok: false, reason: "This PIN is not in the vault or cannot be decrypted" };
-  if (stored.row.revokeJobId) return { ok: false, reason: "A delete was already sent for this PIN" };
+  const blocked = await revokeBlocked(stored.row); // a failed earlier revoke (e.g. the lock was busy) may be tried again
+  if (blocked) return { ok: false, reason: blocked };
   const result = await deletePin({
     deviceRef: redactDeviceId(stored.row.deviceId),
     pin: stored.pin,

@@ -356,3 +356,17 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - Checked paths that write no event, because the journal can't be cleaned: events written 0, worker jobs 0.
   - Cleanup: the 3 rows deleted, name cleared, key revoked.
 
+### Fix before step 7: a vault revoke the lock refused stayed "revoking" forever (done 2026-09-30)
+- **Found by the user:** job 191 (a staff vault revoke: delete PIN on the Cabin-01 door lock, vault row 32, an hourly algoPIN).
+  - igloohome's job status said result **2** ("another operation is in progress on the device"); the job expired after 2 minutes; no webhook came (API).
+  - The vault still showed "Revoking…" and the Revoke button was gone. Nothing was deleted: the algoPIN kept working until its end (15:00 WIB that day; the user let it expire).
+  - It was not the Bridge's 2-jobs-per-minute limit: the Bridge's previous job was 5 minutes earlier. What kept the lock busy is unknown (INF).
+- **Causes and fixes:**
+  1. `listVault` read only the job-complete webhook. It now uses `revokeState`: the webhook's result, else the polled job status. A refusal, another final result, or the job window ending without 0 or 3 is "revoke failed", with the reason: "the lock was busy, nothing was deleted" for result 2, "never confirmed, the PIN may still be on the lock" for no answer.
+  2. The Revoke button was hidden whenever a revoke job existed; it now also shows for "revoke failed".
+  3. `revokePinAction` refused any row with a revoke job; it now uses `revokeBlocked` (only a waiting or confirmed revoke blocks).
+  4. `markRevoking` linked only rows with no revoke job; it now also links rows whose last revoke failed. A confirmed delete stays linked.
+- **RED:** `bun test tests/unit/vault-revoke.test.ts` → `Export named 'revokeBlocked' not found` (commit `6cd0e0e`). **GREEN:** 6 pass; `bun run check` 231 pass, typecheck + lint clean.
+- **Checked on the real data (the user's dev server, super-admin):** vault row 32 now reads "Revoke failed — The lock was busy (another operation in progress, result 2), so nothing was deleted. Revoke again.", with the Revoke button back. It was not clicked.
+- **For X3:** the same "did the job run?" question for the worker is plan step 9. `revokeState` is the rule it will reuse for deletes.
+

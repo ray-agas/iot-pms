@@ -183,7 +183,7 @@ The PIN is shown once to the creator. Status comes from logs: first use (log 19â
 | `pin-jobs.ts` | Custom PIN (job 4) and delete (job 5): targets, guard, step-up for experiments, vault write and revoke-link. `submitPinJob` is the shared core (row before POST, one POST, `queued` / `rejected` / `unknown`), used by the staff forms and the X3 worker |
 | `scopes.ts` | Per-user scopes (`callerOf`) and the X3 worker's `machineCaller`: operator role, only the create/delete-PIN and job-status scopes the ceiling grants, no experiments |
 | `access-codes.ts` | algoPIN targets and issue, status derivation (`statusOf`, `firstUse`, `deletesOf`), notes |
-| `pin-vault.ts` | `storePin`, `markRevoking`, `revealPin`, `pinForRevoke`, `listVault` (status and notes) |
+| `pin-vault.ts` | `storePin`, `markRevoking`, `revealPin`, `pinForRevoke`, `listVault` (status and notes). `revokeState` decides a revoke from the lock's result (webhook, else the polled job status) and the job window: 0 or 3 = revoked; a refusal, another result, or the window ending with no 0/3 (e.g. result 2 "busy") = **revoke failed**, which shows the Revoke button again; `revokeBlocked` is the action's guard; `markRevoking` links a new delete to rows whose last revoke failed |
 | `remote-lock.ts` | Emergency lock/unlock options and run, unlock rate limit, 24 h notices |
 | `device-registry.ts` | Spaces, managed devices, Bridge bundle (`bundleOf`, `adoptBundle`), one-time env import, backfill |
 | `scopes.ts` | Ceiling (sync or env), assigned scopes, `callerOf` (role + scopes + ceiling + experiments, once per request) |

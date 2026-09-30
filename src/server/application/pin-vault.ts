@@ -1,18 +1,20 @@
 import "server-only";
 
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 
 import { ALGOPIN_TYPES, type AlgoPinType } from "@/lib/algopin-rules";
 
 import { getPinKey, getWebhookConfig } from "../config";
 import { decryptPin, encryptPin, KEY_VERSION } from "../crypto/pin-cipher";
 import { redactDeviceId } from "../igloohome/redaction";
-import { pinFingerprint } from "../igloohome/webhooks";
+import { eventOf, pinFingerprint } from "../igloohome/webhooks";
 import { getDb, iso, type Db } from "../storage/db";
-import { pins } from "../storage/schema";
+import { jobCompleteEvent } from "../storage/events";
+import { pins, providerJobs } from "../storage/schema";
 import { audit } from "../users";
 import { firstUse, listAccessCodes } from "./access-codes";
 import { getJob } from "./health-check";
+import { DEFAULT_JOB_WINDOW_MS } from "./safety";
 
 // PIN vault (plan F4). Every PIN iot-pms creates is stored encrypted. Operators see it once, at creation; a
 // super-admin can reveal any stored PIN and revoke it with one click (job 5). Reveals and revokes are audited.
@@ -67,14 +69,60 @@ export async function storePin(input: StoreInput, db?: Db): Promise<number | und
   }
 }
 
-/** A delete job (typed or from the vault) was accepted: link it to every stored, not yet revoked PIN it matches. */
-export async function markRevoking(deviceId: string, pin: string, revokeJobId: number, actor: string, db?: Db) {
+/**
+ * A delete job (typed or from the vault) was accepted: link it to every stored PIN it matches that has no revoke yet,
+ * or whose earlier revoke failed (job 191: refused as "busy", then expired). A confirmed or still waiting revoke stays.
+ */
+export async function markRevoking(deviceId: string, pin: string, revokeJobId: number, actor: string, db?: Db, now = new Date()) {
   if (!vaultEnabled()) return;
+  const d = db ?? (await getDb());
   const fingerprint = pinFingerprint(pin, getWebhookConfig().fingerprintKey);
-  await (db ?? (await getDb()))
-    .update(pins)
-    .set({ revokeJobId, revokedBy: actor, revokedAt: new Date() })
-    .where(and(eq(pins.deviceId, deviceId), eq(pins.fingerprint, fingerprint), isNull(pins.revokeJobId)));
+  const rows = await d.select({ id: pins.id, revokeJobId: pins.revokeJobId }).from(pins).where(and(eq(pins.deviceId, deviceId), eq(pins.fingerprint, fingerprint)));
+  const ids: number[] = [];
+  for (const r of rows) {
+    if (r.revokeJobId === revokeJobId) continue;
+    if (!r.revokeJobId || (await revokeOutcome(d, r.revokeJobId, now)).status === "revoke_failed") ids.push(r.id);
+  }
+  if (ids.length) await d.update(pins).set({ revokeJobId, revokedBy: actor, revokedAt: now }).where(inArray(pins.id, ids));
+}
+
+export interface RevokeJobFacts {
+  state: string; // provider_jobs.state
+  result?: number; // the lock's job result: the job-complete webhook's, else the one GET /jobs reported
+  pollUntil: string; // end of the job window
+  error?: string;
+}
+
+/**
+ * Did a delete job remove the PIN? 0 = deleted; 3 = it was not on the lock (released anyway, EXP-20260926-04 R3).
+ * Result 2 ("another operation is in progress") can still change while the job window is open; once it has ended with
+ * no 0 or 3, nothing was deleted, or it was never confirmed: the revoke failed and may be tried again.
+ */
+export function revokeState(job: RevokeJobFacts, now: number): { status: "revoked" | "revoke_failed" | "revoking"; note?: string } {
+  if (job.result === 0) return { status: "revoked", note: "The lock confirmed the delete (result 0)." };
+  if (job.result === 3) return { status: "revoked", note: "The lock no longer had this PIN; igloohome released it anyway (delete result 3)." };
+  if (job.state === "rejected") return { status: "revoke_failed", note: job.error ?? "igloohome refused the delete." };
+  if (job.result !== undefined && job.result !== 2) return { status: "revoke_failed", note: job.error ?? `The delete did not complete (result ${job.result}).` };
+  if (job.state !== "expired" && now <= Date.parse(job.pollUntil)) return { status: "revoking", note: "Delete sent; waiting for the lock through the Bridge." };
+  if (job.result === 2) return { status: "revoke_failed", note: "The lock was busy (another operation in progress, result 2), so nothing was deleted. Revoke again." };
+  return { status: "revoke_failed", note: "The lock never confirmed the delete; the PIN may still be on the lock. Revoke again." };
+}
+
+async function revokeOutcome(db: Db, jobId: number, now: Date) {
+  const [job] = await db.select().from(providerJobs).where(eq(providerJobs.id, jobId));
+  if (!job) return { status: "revoke_failed" as const, note: "The delete job is missing." };
+  const answer = job.providerJobId ? await jobCompleteEvent(db, job.providerJobId) : undefined;
+  const webhook = eventOf(answer?.body)?.data?.jobStatus;
+  const pollUntil = job.expiresAt ?? new Date(job.createdAt.getTime() + DEFAULT_JOB_WINDOW_MS);
+  return revokeState({ state: job.state, result: typeof webhook === "number" ? webhook : (job.rawJobStatus ?? undefined), pollUntil: pollUntil.toISOString(), error: job.errorMessage ?? undefined }, now.getTime());
+}
+
+/** Why a vault PIN can't be revoked again now (the action's guard); undefined = it can. */
+export async function revokeBlocked(row: typeof pins.$inferSelect, db?: Db, now = new Date()): Promise<string | undefined> {
+  if (!row.revokeJobId) return undefined;
+  const outcome = await revokeOutcome(db ?? (await getDb()), row.revokeJobId, now);
+  if (outcome.status === "revoke_failed") return undefined;
+  return outcome.status === "revoked" ? "This PIN was already deleted from the lock" : "A delete is still waiting for the lock";
 }
 
 /** Decrypts one stored PIN. The caller must be a super-admin (checked in the action). Audited. */
@@ -139,13 +187,12 @@ export async function listVault(limit = 100, db?: Db): Promise<VaultEntry[]> {
       const used = r.kind === "custom" && r.pinType === "1" ? await firstUse(r.fingerprint, { deviceId: r.deviceId, since: r.createdAt }) : undefined;
       if (r.revokeJobId) {
         const job = await getJob(r.revokeJobId);
-        const result = job?.webhook?.jobStatus;
-        // Delete result 3 (PIN not on the lock) still releases the PIN at igloohome (EXP-20260926-04 R3).
-        status = result === 0 || result === 3 ? "revoked" : job?.state === "rejected" || (result !== undefined && result !== 2) ? "revoke_failed" : "revoking";
-        if (result === 3) statusNote = used ? "It had already been used once on the lock; igloohome released it (delete result 3)." : "The lock no longer had this PIN; igloohome released it anyway (delete result 3).";
-        else if (result === 0) statusNote = "The lock confirmed the delete (result 0).";
-        else if (status === "revoke_failed") statusNote = job?.errorMessage ?? job?.webhook?.meaning ?? "The delete did not complete.";
-        else statusNote = "Delete sent; waiting for the lock through the Bridge.";
+        const result = job?.webhook?.jobStatus ?? job?.polledJobStatus;
+        const outcome = job
+          ? revokeState({ state: job.state, result, pollUntil: job.pollUntil, error: job.errorMessage ?? job.webhook?.meaning }, now)
+          : { status: "revoke_failed" as const, note: "The delete job is missing." };
+        status = outcome.status;
+        statusNote = result === 3 && used ? "It had already been used once on the lock; igloohome released it (delete result 3)." : outcome.note;
       } else if (used) {
         status = "used";
         statusNote = `One-time PIN, used on the lock at ${new Date(used.at).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}.`;
