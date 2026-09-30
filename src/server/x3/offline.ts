@@ -191,7 +191,7 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
       if (part === "next") {
         // The previous part stays in the vault as it was: it keeps working until its own end.
         await tx.update(x3AccessPoints).set({ pinId: vault.id, since: now, effectiveUntil }).where(eq(x3AccessPoints.id, r.ap.id));
-        await appendX3Events(tx, [{ type: "credential.value_changed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data: { accessPoint: r.ap.accessPoint, method: "offline" } }], now);
+        await appendX3Events(tx, [{ type: "credential.value_changed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data: { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: new Date(window.startMs).toISOString(), effectiveUntil: effectiveUntil.toISOString() } }], now);
       } else {
         // The standard value never reached the lock (every write was refused, or none was sent): release it.
         await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));

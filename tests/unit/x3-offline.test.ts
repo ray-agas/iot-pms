@@ -197,7 +197,7 @@ describe("the offline PIN's next part", () => {
 
     const after = (await events(db)).filter((e) => e.type !== "cabin.connectivity_changed").map((e) => [e.type, e.data]);
     expect(after.slice(1)).toEqual([
-      ["credential.value_changed", { accessPoint: "door", method: "offline" }],
+      ["credential.value_changed", { accessPoint: "door", method: "offline", effectiveFrom: "2026-10-04T01:00:00.000Z", effectiveUntil: "2026-10-05T01:00:00.000Z" }], // the new value works from the old end
       ["credential.window_changed", { validFrom: "2026-10-02T05:00:00.000Z", validUntil: "2026-10-05T01:15:00.000Z" }],
     ]);
     expect((await doorView(db, id)).accessPoints[0]).toMatchObject({ status: "installed", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-05T01:00:00.000Z" });

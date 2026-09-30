@@ -521,7 +521,7 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 1. **Bench B7** (Bridge offline → online, the detection delays): needs someone to unplug and replug the Bridge.
 2. **Bench B6** (the offline algoPIN from the whole hour, used with the Bridge unplugged): needs the Bridge unplugged, from about hh:25–hh:30, in its own session.
 3. ~~**Hold short Bridge blips**~~ done 2026-10-01, below.
-4. **Bobobox AU: handle `credential.value_changed`** (AU's backlog, before B6 matters for AU): read the secret again and email the new value.
+4. ~~**Bobobox AU: handle `credential.value_changed`**~~ done 2026-10-01 (AU `first-slice-plan.md`); `credential.value_changed` now carries the new value's `effectiveFrom`/`effectiveUntil` (contract §5, `offline.ts`).
 5. **The AU end-to-end showcase on the real X3.**
 
 ### Backlog 3: hold short Bridge blips (done 2026-10-01)
