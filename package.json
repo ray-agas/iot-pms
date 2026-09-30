@@ -14,6 +14,7 @@
     "x3:key": "bun --conditions=react-server scripts/x3-key.ts",
     "worker": "bun --conditions=react-server scripts/x3-worker.ts",
     "x3:harness": "bun --conditions=react-server scripts/x3-harness.ts",
+    "x3:bench": "bun --conditions=react-server scripts/x3-bench.ts",
     "experiment": "bun --conditions=react-server scripts/experiment.ts",
     "events": "bun --conditions=react-server scripts/events.ts",
     "db:generate": "drizzle-kit generate",
