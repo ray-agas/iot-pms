@@ -18,7 +18,7 @@ console.info(`[x3-worker] started; PIN jobs ${enabled ? "ON: pending X3 credenti
 while (!stopping) {
   try {
     const caller = await machineCaller(db);
-    const result = await runX3Tick({ db, now: new Date(), enabled, api: igloohomeAs(caller.scopes) });
+    const result = await runX3Tick({ db, now: new Date(), enabled, algoPin: Boolean(getIgloohomeConfig()?.enableAlgoPin), api: igloohomeAs(caller.scopes) });
     if (Object.values(result).some(Boolean)) console.info(`[x3-worker] ${Object.entries(result).map(([k, n]) => `${k} ${n}`).join(", ")}`);
   } catch (error) {
     console.error("[x3-worker] tick failed:", (error as Error)?.name ?? "error"); // never the message: it may quote vendor text

@@ -10,7 +10,7 @@ import { getIgloohomeConfig, getWebhookConfig } from "../config";
 import { ProviderError } from "../igloohome/errors";
 import { redactDeviceId } from "../igloohome/redaction";
 import { eventOf, pinFingerprint } from "../igloohome/webhooks";
-import { getDb } from "../storage/db";
+import { getDb, type Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
 import { accessCodes, providerJobs, webhookEvents } from "../storage/schema";
 import { getSite, igloohome, igloohomeAs, placesOf } from "./dashboard";
@@ -219,8 +219,8 @@ export const PIN_SUCCESS = new Set([19, 20, 21, 22, 23, 24, 25, 26]);
  * Delete jobs (5) for this PIN on this device. algoPINs are deterministic: the same lock, type, start hour and
  * variance give the same PIN again, so a delete only counts for a code if it came after that code was issued.
  */
-async function deletesOf(fingerprint: string, deviceId: string) {
-  const db = await getDb();
+async function deletesOf(fingerprint: string, deviceId: string, database?: Db) {
+  const db = database ?? (await getDb());
   const jobs = await db
     .select({ id: providerJobs.id, state: providerJobs.state, providerJobId: providerJobs.providerJobId, createdAt: providerJobs.createdAt })
     .from(providerJobs)
@@ -235,9 +235,12 @@ async function deletesOf(fingerprint: string, deviceId: string) {
   );
 }
 
-/** When the same PIN was last deleted from this device before `issuedAt` (result 0 or 3), if ever. */
-async function deletedBeforeOf(fingerprint: string, deviceId: string, issuedAt: Date) {
-  const hit = (await deletesOf(fingerprint, deviceId)).find((d) => d.createdAt < issuedAt && (d.jobStatus === 0 || d.jobStatus === 3));
+/**
+ * When the same PIN was last deleted from this device before `issuedAt` (result 0 or 3), if ever. An algoPIN deleted
+ * once is refused by that device for good (EXP-20260928-01 K8); the X3 offline fallback then takes the next variance.
+ */
+export async function deletedBeforeOf(fingerprint: string, deviceId: string, issuedAt: Date, db?: Db) {
+  const hit = (await deletesOf(fingerprint, deviceId, db)).find((d) => d.createdAt < issuedAt && (d.jobStatus === 0 || d.jobStatus === 3));
   return hit?.createdAt;
 }
 

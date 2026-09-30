@@ -74,6 +74,24 @@ export function nowIn(timeZone: string, now: number): { date: string; hour: numb
   return { date, hour };
 }
 
+/** Epoch ms of the start of the local hour `ms` falls in, in `timeZone` (half-hour zones have their own hours). */
+export function localHourStart(ms: number, timeZone: string): number {
+  const { date, hour } = nowIn(timeZone, ms);
+  return epochOf(date, hour, timeZone);
+}
+
+/**
+ * The whole local hours inside [fromMs, untilMs] (X3 offline PIN, contract §4.9): the start rounds up, the end rounds
+ * down, so the PIN is never valid outside the window asked for. At most HOURLY_MAX_H (a longer stay is covered in
+ * parts); null when no whole hour fits.
+ */
+export function inwardHours(fromMs: number, untilMs: number, timeZone: string): { startMs: number; endMs: number } | null {
+  const floor = localHourStart(fromMs, timeZone);
+  const startMs = floor === fromMs ? floor : localHourStart(floor + HOUR, timeZone);
+  const endMs = Math.min(localHourStart(untilMs, timeZone), startMs + HOURLY_MAX_H * HOUR);
+  return endMs - startMs >= HOUR ? { startMs, endMs } : null;
+}
+
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);

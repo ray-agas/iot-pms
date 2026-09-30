@@ -18,6 +18,7 @@ import { jobCompleteEvent } from "../storage/events";
 import { managedDevices, pins, providerJobs, spaces, x3AccessPoints, x3Credentials } from "../storage/schema";
 import { appendX3Events } from "./journal";
 import { finishRevokeIfDone, windowChangedIfDone } from "./lifecycle";
+import { offlineFallback } from "./offline";
 import { checkConnectivity, readWebhooks } from "./reader";
 
 // The X3 worker (docs/plans/x3-v1-implementation-plan.md §5), one tick about every second (`bun run worker`):
@@ -25,7 +26,9 @@ import { checkConnectivity, readWebhooks } from "./reader";
 //   2. settle: a job the lock answered (type-3 webhook) moves its access point on: a write (job 4, result 0) installs
 //      it, a delete (job 5, result 0 or 3) removes it; events go to the journal in the same transaction;
 //   3. read: stored webhooks become credential.used, and Bridge signals cabin.connectivity_changed (reader.ts);
-//   4. send: every access point with a next action (create = job 4, delete = job 5) and nothing in flight becomes a job,
+//   4. offline: an access point still not written 30 min before the stay, with the cabin offline, gets an offline
+//      PIN (an hourly algoPIN, offline.ts);
+//   5. send: every access point with a next action (create = job 4, delete = job 5) and nothing in flight becomes a job,
 //      through the same guard and core as the staff forms, as the machine caller, at most one open job per Bridge.
 // A window change is delete + write the same value (igloohome can't edit a PIN, HW EXP-20260929-01).
 // Rule 1 (decision X1): a refused job (it did not run) is tried again later as a new job; a job with no answer is
@@ -39,16 +42,18 @@ export interface TickDeps {
   db: Db;
   now: Date;
   enabled: boolean; // IGLOOHOME_ENABLE_PIN_JOBS
-  api?: Pick<IgloohomeClient, "createPinJob">; // a token with the machine caller's scopes; undefined = not configured
+  algoPin?: boolean; // IGLOOHOME_ENABLE_ALGOPIN: the offline PIN fallback (offline.ts)
+  api?: Pick<IgloohomeClient, "createPinJob"> & Partial<Pick<IgloohomeClient, "createAlgoPin">>; // the machine caller's token; undefined = not configured
 }
 
-export async function runX3Tick(deps: TickDeps): Promise<{ ended: number; settled: number; used: number; links: number; sent: number }> {
+export async function runX3Tick(deps: TickDeps): Promise<{ ended: number; settled: number; used: number; links: number; offline: number; sent: number }> {
   const ended = await endAtEnd(deps);
   const settled = await settle(deps);
   const used = await readWebhooks(deps);
   const links = await checkConnectivity(deps);
+  const offline = await offlineFallback({ ...deps, algoPin: Boolean(deps.algoPin) });
   const sent = await send(deps);
-  return { ended, settled, used, links, sent };
+  return { ended, settled, used, links, offline, sent };
 }
 
 /** Retry delay after the n-th refused attempt: 30 s, 60 s, 120 s … capped at 5 minutes. */

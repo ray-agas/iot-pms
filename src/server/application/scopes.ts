@@ -97,8 +97,8 @@ export const callerOf = cache(async (role: Role | undefined, uid: number | undef
   return { role, scopes: effectiveScopes(role, assigned, ceiling), ceiling, experiments };
 });
 
-/** What the X3 worker's token may carry (plan step 4): writing and deleting PINs, and polling their jobs. */
-export const MACHINE_SCOPES = ["igloohomeapi/create-pin-bridge-proxied-job", "igloohomeapi/delete-pin-bridge-proxied-job", "igloohomeapi/get-job-status"];
+/** What the X3 worker's token may carry: writing and deleting PINs, polling their jobs, and the offline PIN (step 8). */
+export const MACHINE_SCOPES = ["igloohomeapi/create-pin-bridge-proxied-job", "igloohomeapi/delete-pin-bridge-proxied-job", "igloohomeapi/get-job-status", "igloohomeapi/algopin-hourly"];
 
 /**
  * The X3 worker's caller: no person, so no session. Operator role (never super-admin: no lock/unlock, no job 15, no
