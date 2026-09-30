@@ -216,3 +216,45 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 - **Left out on purpose:**
   - The per-key rate limit (`429 RATE_LIMITED`): AU is the only client, on the same machine. Add it with a second client or if AU ever floods the API.
   - The HTTPS-only rule (§2): it belongs to the deployment (the tunnel), not the app, while everything runs on localhost.
+
+### Step 3: credentials, the journal, `PUT`/`GET /credentials/{id}`, `GET /events` (done 2026-09-30)
+- **What:**
+  - Tables `x3_credentials`, `x3_access_points`, `x3_events` (migration `0008_x3_credentials`, with a hand-added trigger that makes `x3_events` append-only).
+  - `src/server/x3/credentials.ts`:
+    - `issueCredential` checks the body, the window (§3), the cabin and its access points.
+    - Under a per-cabin advisory lock it refuses an overlap, picks the PIN (6 random digits, not easy, not held by any device of the cabin), then writes the credential, one vault row per device (same value) and one access point per lock, all `pending`.
+    - A repeat is 200; another body with the same id is 409.
+    - `getCredential` returns the §4.8 view.
+  - `src/server/x3/journal.ts`: `appendX3Events` (advisory lock so `seq` = commit order) and `readX3Feed`.
+  - Routes `PUT`/`GET /api/x3/v1/credentials/{id}` and `GET /api/x3/v1/events`.
+  - Shared pieces: `isEasyPin` (`lib/pin-job-rules.ts`), and `vaultRow` / `vaultFingerprint` (`pin-vault.ts`, now also used by `storePin`).
+  - `updateSpace` refuses to change the X3 name of a cabin with a live credential (the item noted in step 1).
+- **Changed from the plan:**
+  - **No `x3_tasks` table.** An access point's status (`pending`, `updating`, `revoking`) plus `next_try_at` already says what the worker must do, so a task row would only repeat it. Urgent work first = order by status.
+  - **The storePin fix (§8)** is done here, not in step 5: X3 writes its vault rows itself inside the request's transaction, so a failure fails the request. The staff `storePin` keeps its "never undo a PIN igloohome accepted" behaviour.
+- **RED:** `bun test tests/unit/x3-credentials.test.ts tests/concurrency` → `Cannot find module '@/server/x3/credentials'` / `'@/server/x3/journal'` (commit `ce79a26`).
+- **GREEN:** the same files: 13 pass; the concurrency test skipped (below). `bun run check`: typecheck + lint clean, 200 pass, 1 skip.
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | A valid issue is 202 `pending` on the door; the PIN is 6 digits, not easy, only in the vault (not in the answer) | `x3-credentials.test.ts` "accepted as pending…" |
+| 2 | The same request again (same instant, another offset) is 200 and writes nothing; another body with the same id is 409 `CREDENTIAL_CONFLICT` | "the same request again…" |
+| 3 | An overlapping window on the same cabin is 409 `CABIN_HAS_ACTIVE_CREDENTIAL`; back-to-back and another cabin are accepted | "one credential per cabin…" |
+| 4 | Seconds, end ≤ start, < 5 min from the effective start (a past start = the current minute), or an ended window are 422 `WINDOW_INVALID` | "window rules…" |
+| 5 | Malformed ids, bodies, labels, times without an offset and access points are 400; an unknown cabin 404; a missing bed 422 | "malformed requests…" |
+| 6 | Door and bed at once carry the same value, one vault row per device | "door and bed at once…" |
+| 7 | A value held by a device of the cabin, or an easy value, is never chosen | "a value already held…" |
+| 8 | Without the vault key nothing is written (503, retryable) | "without the vault key…" |
+| 9 | A cabin with a live credential keeps its X3 name; its time zone can still change | "a cabin with a live credential…" |
+| 10 | Status read 200; unknown or non-UUID id 404 | "reads the current state…" |
+| 11 | The feed is ordered by seq, pages with `after`/`limit`, gives `next`, unique `evt_` ids; bad `after`/`limit` 400 | "ordered by seq…", "after and limit…" |
+| 12 | `x3_events` refuses UPDATE, DELETE and TRUNCATE | "the journal is append-only" |
+| 13 | A reader never sees a later event while an earlier one is uncommitted | `tests/concurrency/x3-journal-order.test.ts`: **skipped**; it needs a real Postgres database whose name ends in `_test` (`TEST_DATABASE_URL`), and there is none for iot-pms yet |
+
+- **Live check (2026-09-30, local dev on :3000, the real local database; no igloohome call is made in this step):**
+  - A temporary key #3 (`verify-tmp`, never printed); Cabin-Testing got the temporary X3 name `VERIFY-CT` (Asia/Jakarta).
+  - `PUT` → 202 `pending` on the door; repeat → 200; another label → 409 `CREDENTIAL_CONFLICT`; another id in the same window → 409 `CABIN_HAS_ACTIVE_CREDENTIAL`; broken JSON → 400; door + bed → 422 `ACCESS_POINT_MISSING` (Cabin-Testing has no keypad).
+  - `GET` status → 200, the same view; an unknown id → 404; `GET /events?after=0` → `{"events":[],"next":0}` (issuing writes no event; the first one is `credential.installed`, step 5); `limit=0` → 400.
+  - Renaming the cabin while the credential was live → refused.
+  - Cleanup: deleted exactly the rows the check made (1 access point, 1 vault row, 1 credential), cleared the X3 name, revoked key #3. Left afterwards: 0 X3 credentials, access points and events.
+

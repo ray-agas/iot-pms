@@ -33,28 +33,33 @@ export interface StoreInput {
   actor: string;
 }
 
+/** The encrypted vault row for a PIN. storePin inserts it after igloohome accepted a PIN; X3 before its first job. */
+export function vaultRow(input: StoreInput, key: Buffer): typeof pins.$inferInsert {
+  return {
+    createdBy: input.actor,
+    deviceId: input.deviceId,
+    kind: input.kind,
+    pinType: input.pinType,
+    accessName: input.accessName ?? null,
+    startAt: input.startAt ?? null,
+    endAt: input.endAt ?? null,
+    ciphertext: encryptPin(input.pin, input.deviceId, key),
+    keyVersion: KEY_VERSION,
+    fingerprint: vaultFingerprint(input.pin),
+    accessCodeId: input.accessCodeId ?? null,
+    createJobId: input.createJobId ?? null,
+  };
+}
+
+/** The same fingerprint webhook_events uses, so a vault row links to lock activity. */
+export const vaultFingerprint = (pin: string) => pinFingerprint(pin, getWebhookConfig().fingerprintKey);
+
 /** Called right after igloohome accepted a PIN. A vault failure never undoes the PIN: it is logged instead. */
 export async function storePin(input: StoreInput, db?: Db): Promise<number | undefined> {
   const key = getPinKey();
   if (!key) return undefined;
   try {
-    const [row] = await (db ?? (await getDb()))
-      .insert(pins)
-      .values({
-        createdBy: input.actor,
-        deviceId: input.deviceId,
-        kind: input.kind,
-        pinType: input.pinType,
-        accessName: input.accessName ?? null,
-        startAt: input.startAt ?? null,
-        endAt: input.endAt ?? null,
-        ciphertext: encryptPin(input.pin, input.deviceId, key),
-        keyVersion: KEY_VERSION,
-        fingerprint: pinFingerprint(input.pin, getWebhookConfig().fingerprintKey),
-        accessCodeId: input.accessCodeId ?? null,
-        createJobId: input.createJobId ?? null,
-      })
-      .returning({ id: pins.id });
+    const [row] = await (db ?? (await getDb())).insert(pins).values(vaultRow(input, key)).returning({ id: pins.id });
     return row.id;
   } catch (error) {
     console.error("[iot-pms] PIN vault insert failed (the PIN itself was created):", (error as Error).message);

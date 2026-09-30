@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { DeviceRole, SpaceKind } from "../../lib/device-roles";
 
@@ -261,3 +261,80 @@ export const x3Keys = pgTable(
   },
   (t) => [index("x3_keys_client").on(t.client)],
 );
+
+export type X3AccessPointName = "door" | "bed";
+export type X3Status = "pending" | "installed" | "updating" | "revoking" | "revoked" | "failed" | "unknown";
+
+/**
+ * X3 credentials (docs/contracts/x3-v1.md §4.3, §4.8): one stay's PIN, in one window, on one cabin. The id is the UUID
+ * Bobobox AU chose, so every call is idempotent on it. `revoked_at` is set once the PIN opens nothing any more.
+ */
+export const x3Credentials = pgTable(
+  "x3_credentials",
+  {
+    id: uuid("id").primaryKey(),
+    spaceId: integer("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "restrict" }),
+    client: text("client").notNull(),
+    holderRef: text("holder_ref").notNull(), // AU's reservation reference, opaque here
+    label: text("label").notNull(), // written to the lock's access name: a booking code, never a guest name
+    validFrom: ts("valid_from").notNull(),
+    validUntil: ts("valid_until").notNull(),
+    requestHash: text("request_hash").notNull(), // same id + same body = a repeat; another body = a conflict
+    createdAt: ts("created_at").notNull(),
+    createdBy: text("created_by").notNull(), // client:<name>[/<X-Actor>]
+    revokeReason: text("revoke_reason"),
+    revokeWhen: text("revoke_when"), // now | at_end
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [index("x3_credentials_space").on(t.spaceId, t.validFrom)],
+);
+
+/**
+ * Where a credential lives: one row per access point (door = the cabin's door lock, bed = its keypad). The PIN is in the
+ * vault (`pins`, encrypted and bound to this device). The row's status and next_try_at are also the worker's queue.
+ */
+export const x3AccessPoints = pgTable(
+  "x3_access_points",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    credentialId: uuid("credential_id")
+      .notNull()
+      .references(() => x3Credentials.id, { onDelete: "restrict" }),
+    accessPoint: text("access_point").notNull().$type<X3AccessPointName>(),
+    deviceId: text("device_id").notNull(), // full igloohome id: the database is local
+    method: text("method").notNull().default("standard").$type<"standard" | "offline">(),
+    pinId: integer("pin_id")
+      .notNull()
+      .references(() => pins.id),
+    status: text("status").notNull().$type<X3Status>(),
+    since: ts("since").notNull(),
+    effectiveFrom: ts("effective_from"), // the window the lock enforces, once installed
+    effectiveUntil: ts("effective_until"),
+    attempts: integer("attempts").notNull().default(0),
+    nextTryAt: ts("next_try_at"),
+    lastJobId: integer("last_job_id").references(() => providerJobs.id),
+  },
+  (t) => [
+    uniqueIndex("x3_access_points_credential").on(t.credentialId, t.accessPoint),
+    index("x3_access_points_due").on(t.status, t.nextTryAt),
+    check("x3_access_points_name_check", sql`${t.accessPoint} IN ('door', 'bed')`),
+    check("x3_access_points_method_check", sql`${t.method} IN ('standard', 'offline')`),
+    check("x3_access_points_status_check", sql`${t.status} IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')`),
+  ],
+);
+
+/**
+ * The X3 journal (docs/contracts/x3-v1.md §5): events for Bobobox AU, written in the same transaction as the change
+ * and never changed or deleted (a trigger refuses it). Never holds a PIN value. AU reads it with GET /events?after=.
+ */
+export const x3Events = pgTable("x3_events", {
+  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  id: text("id").notNull().unique("x3_events_id_key"), // evt_<uuid>; AU dedupes by it
+  type: text("type").notNull(),
+  credentialId: uuid("credential_id"),
+  cabinRef: text("cabin_ref"),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  occurredAt: ts("occurred_at").notNull(),
+});

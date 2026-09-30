@@ -67,7 +67,7 @@ flowchart LR
 | Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
 | Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
 | HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `x3/v1/**` (machine API for Bobobox AU, Bearer key) |
-| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins` |
+| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only; the worker does the lock work), `journal.ts` the event journal and `GET /events` |
 | Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
 | Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
 | Config | [`src/server/config.ts`](../src/server/config.ts), [`.env.example`](../.env.example), [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md) | Every flag and secret |
@@ -233,7 +233,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0007` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0008` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -247,6 +247,9 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `spaces` | Cabins and rooms | Unique name (case-insensitive); unique `ref` (X3 cabin name, upper-case), and a `ref` needs a `time_zone` (check constraint) |
 | `managed_devices` | The registry / allowlist | Full device IDs |
 | `x3_keys` | X3 machine keys: client, SHA-256 of the key, scopes, revoked | At most 2 active per client (rotation); the key itself is never stored |
+| `x3_credentials` | X3 credentials: AU's UUID, cabin (`space_id`), holder, label, window, request hash, revoke fields | One not-revoked credential per cabin per window (checked under a per-cabin advisory lock) |
+| `x3_access_points` | One row per credential and lock (`door` = door lock, `bed` = keypad): device, method, `pin_id` → vault, status, effective window, attempts, `next_try_at`, last job | Its status and `next_try_at` are the worker's queue (no separate task table) |
+| `x3_events` | The X3 journal read by AU (`GET /events`): seq, `evt_` id, type, credential, cabin, data | **Append-only** (trigger refuses UPDATE, DELETE, TRUNCATE); writers take one advisory lock so `seq` follows commit order; never a PIN |
 | `device_state` | Last-known battery, lock state, last sync per device | Written by live detail |
 | `scope_syncs` | Ceiling history (latest wins) | |
 | `user_scopes` | Assigned scopes per user | Read scopes implicit |
@@ -309,6 +312,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 10. A delete or first use counts for a PIN only **on the same device and after it was issued** (PIN values repeat: deterministic algoPINs, reused custom PINs).
 11. One active super-admin must always remain; nobody changes their own role or status.
 12. Webhook intake stores and never processes. Readers interpret.
+13. X3 (`/api/x3/v1`): every X3 event is written to `x3_events` in the same transaction as its change and never changed. A cabin has at most one not-revoked credential per window. An X3 credential's PIN is in the vault (one row per device, same value) **before** any job; a vault failure fails the request. The X3 name of a cabin with a live credential can't change.
 
 ## 14. Current status (2026-09-28)
 

@@ -57,6 +57,13 @@
       "when": 1790741492973,
       "tag": "0007_x3_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1790742703126,
+      "tag": "0008_x3_credentials",
+      "breakpoints": true
     }
   ]
 }

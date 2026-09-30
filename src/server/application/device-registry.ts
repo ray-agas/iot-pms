@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, eq, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 
 import { DEVICE_ROLES, SPACE_KINDS, defaultRole, type DeviceRole, type SpaceKind } from "@/lib/device-roles";
 
@@ -9,7 +9,7 @@ import { toDeviceSnapshot } from "../igloohome/mapping";
 import type { VendorDevice } from "../igloohome/schemas";
 import { redactDeviceId } from "../igloohome/redaction";
 import { getDb, isUniqueViolation, type Db } from "../storage/db";
-import { auditEvents, managedDevices, spaces } from "../storage/schema";
+import { auditEvents, managedDevices, spaces, x3Credentials } from "../storage/schema";
 import { audit } from "../users";
 
 // Device registry (plan F7): cabins and rooms, and the devices iot-pms manages. Enabled devices are the allowlist
@@ -97,6 +97,11 @@ export async function updateSpace(id: number, change: { ref?: string | null; tim
   if (ref && !X3_REF.test(ref)) return { ok: false, reason: "X3 name: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
   if (timeZone && !validTimeZone(timeZone)) return { ok: false, reason: "Unknown time zone" };
   if (ref && !timeZone) return { ok: false, reason: "An X3 cabin needs its own time zone" };
+  if (space.ref && ref !== space.ref) {
+    // Bobobox AU knows the cabin by this name; renaming it under a live stay would lose that stay's cabin.
+    const [live] = await d.select({ id: x3Credentials.id }).from(x3Credentials).where(and(eq(x3Credentials.spaceId, id), isNull(x3Credentials.revokedAt))).limit(1);
+    if (live) return { ok: false, reason: `${space.ref} has live X3 credentials; its X3 name can't change` };
+  }
   try {
     await d.update(spaces).set({ ref, timeZone }).where(eq(spaces.id, id));
   } catch (error) {

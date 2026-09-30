@@ -51,7 +51,7 @@ const stay = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const issue = (db: Db, body: unknown, id = randomUUID(), now = NOW, randomPin?: () => string) =>
+const issue = (db: Db, body: unknown, id: string = randomUUID(), now = NOW, randomPin?: () => string) =>
   issueCredential(db, { id, body, actor: "client:au/scheduler", client: "au" }, { now, randomPin });
 
 const errorCode = (reply: { body: unknown }) => (reply.body as { error?: { code: string } }).error?.code;
@@ -203,7 +203,7 @@ describe("GET /events (§5.1)", () => {
     await append(db, "credential.revoked");
     const all = await readX3Feed(db, new URLSearchParams());
     expect(all.status).toBe(200);
-    const body = all.body as { events: { seq: number; id: string; type: string }[]; next: number };
+    const body = all.body as { events: Record<string, unknown>[]; next: number };
     expect(body.events.map((e) => [e.seq, e.type])).toEqual([
       [1, "credential.installed"],
       [2, "credential.used"],
@@ -221,7 +221,7 @@ describe("GET /events (§5.1)", () => {
 
   test("after and limit are checked", async () => {
     const db = await openTestDb();
-    for (const q of [{ after: "-1" }, { after: "x" }, { limit: "0" }, { limit: "501" }]) expect(errorCode(await readX3Feed(db, new URLSearchParams(q)))).toBe("VALIDATION");
+    for (const q of ["after=-1", "after=x", "limit=0", "limit=501"]) expect(errorCode(await readX3Feed(db, new URLSearchParams(q)))).toBe("VALIDATION");
   });
 
   test("the journal is append-only", async () => {
@@ -229,7 +229,7 @@ describe("GET /events (§5.1)", () => {
     await append(db, "credential.installed");
     await expect(db.update(x3Events).set({ type: "x" }).where(eq(x3Events.seq, 1)).execute()).rejects.toBeDefined();
     await expect(db.delete(x3Events).execute()).rejects.toBeDefined();
-    await expect(db.execute(sql`TRUNCATE x3_events`)).rejects.toBeDefined();
+    await expect((async () => db.execute(sql`TRUNCATE x3_events`))()).rejects.toBeDefined();
     expect(await db.select().from(x3Events)).toHaveLength(1);
   });
 });

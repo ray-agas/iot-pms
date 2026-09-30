@@ -77,8 +77,7 @@ export function checkCustomPin(draft: CustomPinDraft, opts: { now: number; timeZ
 
   warnings.push("Written into the lock's PIN storage through the Bridge (199 slots shared with algoPINs). The Bridge must be online.");
   if (draft.pinType === 2) warnings.push("Permanent: stays on the lock until a Delete PIN job removes it.");
-  const easy = /^(\d)\1+$/.test(draft.pin) || "0123456789".includes(draft.pin) || "9876543210".includes(draft.pin);
-  if (draft.pin.length >= 4 && easy) warnings.push("Easy to guess PIN (repeated or sequential digits).");
+  if (draft.pin.length >= 4 && isEasyPin(draft.pin)) warnings.push("Easy to guess PIN (repeated or sequential digits).");
 
   const ok = Object.keys(errors).length === 0;
   const jobData: CustomPinJobData | undefined = ok
@@ -92,6 +91,9 @@ export function checkCustomPin(draft: CustomPinDraft, opts: { now: number; timeZ
     : undefined;
   return { errors, warnings, startMs, endMs, jobData };
 }
+
+/** Repeated or sequential digits (1111, 123456, 9876): the first PINs anyone tries. */
+export const isEasyPin = (pin: string) => /^(\d)\1+$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin);
 
 export function checkDeletePin(pin: string) {
   // algoPINs are longer than custom PINs (7+ digits seen in EXP-20260926-02), so accept 4–12 digits.
