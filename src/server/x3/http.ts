@@ -23,6 +23,12 @@ export interface X3Reply {
 
 const SAFE = /^[\w.:@-]{1,100}$/;
 
+let harnessDb: Db | undefined;
+/** The contract harness only (src/server/x3/harness.ts, scripts/x3-harness.ts): the routes use its test database. */
+export function setX3Db(db: Db | undefined) {
+  harnessDb = db;
+}
+
 export const x3Error = (status: number, code: string, message: string, retryable = false): X3Reply => ({ status, body: { error: { code, message, retryable } } });
 
 export async function x3Handle(request: Request, scope: X3Scope, fn: (ctx: X3Context) => Promise<X3Reply>, deps: { db?: Db; now?: Date } = {}): Promise<Response> {
@@ -30,7 +36,7 @@ export async function x3Handle(request: Request, scope: X3Scope, fn: (ctx: X3Con
   const requestId = sent && SAFE.test(sent) ? sent : randomUUID();
   let reply: X3Reply;
   try {
-    reply = await answer(request, scope, fn, requestId, deps.db ?? (await getDb()), deps.now ?? new Date());
+    reply = await answer(request, scope, fn, requestId, deps.db ?? harnessDb ?? (await getDb()), deps.now ?? new Date());
   } catch (error) {
     // Never echo the cause: it can hold hosts, SQL or vendor details.
     console.error(`[x3] ${requestId} failed:`, (error as Error)?.name ?? "error");

@@ -482,3 +482,25 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 
 - **Not run live:** the worker still has not run against the real database; that is the bench (steps 10–11).
 
+### Step 10, part A: the contract harness (done 2026-09-30)
+- **Why a harness:** Bobobox AU's contract suite (`bobobox-au/tests/contract/x3-client.test.ts`) drives its fake X3 through 12 fake-only controls (install, pinOf, endPassed, emit, windowOf, requests, forceNext …), so it can't simply point at iot-pms. The X3 routes never call igloohome (only the worker does), and the worker already takes its igloohome client and clock as inputs. Running iot-pms against a fake igloohome over HTTP is blocked anyway: its config requires `https` igloohome URLs.
+- **What:**
+  - `src/server/x3/harness.ts` `createHarness({ openDb })`: serves the **real route files** (`src/app/api/x3/v1/**`), logs each request's method, path and `X-Actor`, and runs the **real worker** with a clock it moves and a scripted igloohome (jobs taken; algoPINs deterministic).
+  - The controls under `/__harness/`:
+    - `reset` (a fresh database, the seeded cabins, a new client key);
+    - `install` (tick, the lock answers 0 by webhook type 3, tick);
+    - `endPassed`, `emitUse` (a type-5 lock log, then the reader), `pinOf`, `windowOf`, `tick`, `lastRequest`.
+  - `http.ts` `setX3Db`: the one change to production code; the routes use the harness's database.
+  - `scripts/x3-harness.ts` = `bun run x3:harness`:
+    - accepts only a database named `*_test` (`X3_HARNESS_DATABASE_URL`, else `TEST_DATABASE_URL`), and wipes and migrates it on each reset;
+    - sets `DATABASE_URL` to it too, and a random PIN key;
+    - never builds an igloohome client.
+- **RED:** `bun test tests/unit/x3-harness.test.ts` → `Cannot find module '@/server/x3/harness'` (commit `e3a1bcf`).
+- **GREEN:** 6 pass; `bun run check` 268 pass, typecheck + lint clean (one lint error fixed on the way: `useX3Db` looked like a React hook to the linter; renamed `setX3Db`).
+- **Run for real:**
+  - With `X3_HARNESS_DATABASE_URL` naming the real `iot_pms` database, it refused: "runs only on a database whose name ends in _test".
+  - On `iot_pms_test` (port 3300): reset → a 46-character key; `PUT /credentials` → 202; `/__harness/install` → `installed`; `GET /credentials/{id}` → `installed`; the feed held `credential.installed`; `lastRequest` logged the calls.
+- **Part B next:** AU's contract suite runs against the fake (default) or this harness (`X3_CONTRACT_URL`), with relative dates. Agreed by the user 2026-09-30 (C1–C3):
+  - the fake follows the real behaviour for `changeWindow` (`pending` for a PIN not sent yet; `window_changed` only once every lock holds the new end) and for revoke `at_end` (status unchanged, `revokeAt` set);
+  - AU's missing `credential.value_changed` handling goes to AU's backlog before bench B6.
+
