@@ -67,7 +67,7 @@ flowchart LR
 | Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
 | Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
 | HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `x3/v1/**` (machine API for Bobobox AU, Bearer key) |
-| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runX3Tick` (settle confirmed jobs into `credential.installed`; send due access points as PIN jobs, one open job per Bridge, as `machineCaller`) |
+| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runX3Tick` (end `at_end` revokes; settle the lock's answers: a write installs, a delete removes or leads to the rewrite of a window change; send each access point's `next_action` as job 4 or 5, revoke first, one open job per Bridge, as `machineCaller`), `lifecycle.ts` (`credential.revoked` / `credential.window_changed` once every access point is there) |
 | Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
 | Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
 | Config | [`src/server/config.ts`](../src/server/config.ts), [`.env.example`](../.env.example), [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md) | Every flag and secret |
@@ -234,7 +234,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0008` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0010` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -248,8 +248,8 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `spaces` | Cabins and rooms | Unique name (case-insensitive); unique `ref` (X3 cabin name, upper-case), and a `ref` needs a `time_zone` (check constraint) |
 | `managed_devices` | The registry / allowlist | Full device IDs |
 | `x3_keys` | X3 machine keys: client, SHA-256 of the key, scopes, revoked | At most 2 active per client (rotation); the key itself is never stored |
-| `x3_credentials` | X3 credentials: AU's UUID, cabin (`space_id`), holder, label, window, request hash, revoke fields | One not-revoked credential per cabin per window (checked under a per-cabin advisory lock) |
-| `x3_access_points` | One row per credential and lock (`door` = door lock, `bed` = keypad): device, method, `pin_id` → vault, status, effective window, attempts, `next_try_at`, last job | Its status and `next_try_at` are the worker's queue (no separate task table) |
+| `x3_credentials` | X3 credentials: AU's UUID, cabin (`space_id`), holder, label, window, request hash, revoke fields, `window_change_open` (a `window_changed` event still owed) | One not-revoked credential per cabin per window (checked under a per-cabin advisory lock) |
+| `x3_access_points` | One row per credential and lock (`door` = door lock, `bed` = keypad): device, method, `pin_id` → vault, status, `next_action` (`create` = job 4, `delete` = job 5, null = waiting for the lock or done), effective window, the window the last write job carried (`job_from/until`), attempts, `next_try_at`, last job | `next_action` + `next_try_at` are the worker's queue (no separate task table) |
 | `x3_events` | The X3 journal read by AU (`GET /events`): seq, `evt_` id, type, credential, cabin, data | **Append-only** (trigger refuses UPDATE, DELETE, TRUNCATE); writers take one advisory lock so `seq` follows commit order; never a PIN |
 | `device_state` | Last-known battery, lock state, last sync per device | Written by live detail |
 | `scope_syncs` | Ceiling history (latest wins) | |

@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomInt } from "node:crypto";
 
-import { and, asc, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 
 import { isEasyPin } from "@/lib/pin-job-rules";
 
@@ -13,6 +13,7 @@ import { isUniqueViolation, type Db } from "../storage/db";
 import { managedDevices, pins, spaces, x3AccessPoints, x3Credentials, type X3AccessPointName, type X3Status } from "../storage/schema";
 import { audit } from "../users";
 import { x3Error, type X3Reply } from "./http";
+import { finishRevokeIfDone } from "./lifecycle";
 
 // PUT /credentials/{id} and GET /credentials/{id} (docs/contracts/x3-v1.md §3, §4.3, §4.8). Accepting a credential
 // only writes intent: the credential, one access point row per lock (status pending) and the PIN in the vault. The
@@ -92,7 +93,7 @@ export async function issueCredential(db: Db, input: { id: string; body: unknown
           .insert(pins)
           .values(vaultRow({ deviceId, kind: "custom", pinType: "4", pin, accessName: parsed.label, startAt: parsed.validFrom.toISOString(), endAt: parsed.validUntil.toISOString(), actor: input.actor }, key))
           .returning({ id: pins.id });
-        await tx.insert(x3AccessPoints).values({ credentialId: id, accessPoint: ap, deviceId, pinId: row.id, status: "pending", since: deps.now });
+        await tx.insert(x3AccessPoints).values({ credentialId: id, accessPoint: ap, deviceId, pinId: row.id, status: "pending", nextAction: "create", since: deps.now });
       }
       return "created" as const;
     });
@@ -108,6 +109,139 @@ export async function issueCredential(db: Db, input: { id: string; body: unknown
 export async function getCredential(db: Db, id: string): Promise<X3Reply> {
   const found = UUID.test(id) ? await view(db, id.toLowerCase()) : null;
   return found ? { status: 200, body: found } : x3Error(404, "CREDENTIAL_NOT_FOUND", "No such credential");
+}
+
+async function findCredential(db: Db, id: string) {
+  if (!UUID.test(id)) return undefined;
+  const [c] = await db.select({ credential: x3Credentials, cabinRef: spaces.ref }).from(x3Credentials).innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId)).where(eq(x3Credentials.id, id.toLowerCase()));
+  return c;
+}
+
+/** Revoked, or a revoke-now in progress: no more changes (§4.4, §4.5). An at_end revoke still allows them until the end. */
+const closed = (c: typeof x3Credentials.$inferSelect) => c.revokedAt !== null || c.revokeWhen === "now";
+
+/**
+ * PUT /credentials/{id}/access-points/{accessPoint} (§4.4): the bed gets the door's value, from now until the
+ * credential's end (the worker sends it after the door; one job per Bridge). Adding what is already there is a no-op.
+ */
+export async function addAccessPoint(db: Db, input: { id: string; accessPoint: string; actor: string }, deps: { now: Date }): Promise<X3Reply> {
+  if (!ORDER.includes(input.accessPoint as X3AccessPointName)) return x3Error(400, "VALIDATION", 'accessPoint: "door" or "bed"');
+  const ap = input.accessPoint as X3AccessPointName;
+  const c = await findCredential(db, input.id);
+  if (!c) return x3Error(404, "CREDENTIAL_NOT_FOUND", "No such credential");
+  if (closed(c.credential)) return x3Error(409, "CREDENTIAL_REVOKED", "This credential is revoked");
+  const id = c.credential.id;
+  const has = async (d: Db) => (await d.select({ id: x3AccessPoints.id }).from(x3AccessPoints).where(and(eq(x3AccessPoints.credentialId, id), eq(x3AccessPoints.accessPoint, ap)))).length > 0;
+  if (await has(db)) return { status: 200, body: await view(db, id) };
+  const deviceId = (await cabinDevices(db, c.credential.spaceId)).accessPoints[ap];
+  if (!deviceId) return x3Error(422, "ACCESS_POINT_MISSING", `This cabin has no ${ap} lock`);
+  const key = getPinKey();
+  if (!key) return x3Error(503, "UNAVAILABLE", "The PIN vault is not configured", true);
+
+  await db.transaction(async (t) => {
+    const tx = t as unknown as Db;
+    await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${c.credential.spaceId})`);
+    if (await has(tx)) return;
+    // Same value as the door (AU decision 2026-09-29). An offline door PIN, or a cabin offline now, is plan step 8.
+    const [door] = await tx
+      .select({ ciphertext: pins.ciphertext, deviceId: pins.deviceId })
+      .from(x3AccessPoints)
+      .innerJoin(pins, eq(pins.id, x3AccessPoints.pinId))
+      .where(and(eq(x3AccessPoints.credentialId, id), eq(x3AccessPoints.accessPoint, "door")));
+    const pin = decryptPin(door.ciphertext, door.deviceId, key);
+    const [row] = await tx
+      .insert(pins)
+      .values(vaultRow({ deviceId, kind: "custom", pinType: "4", pin, accessName: c.credential.label, startAt: deps.now.toISOString(), endAt: c.credential.validUntil.toISOString(), actor: input.actor }, key))
+      .returning({ id: pins.id });
+    await tx.insert(x3AccessPoints).values({ credentialId: id, accessPoint: ap, deviceId, pinId: row.id, status: "pending", nextAction: "create", since: deps.now });
+  });
+  return { status: 202, body: await view(db, id) };
+}
+
+/**
+ * PUT /credentials/{id}/window (§4.5): a new end for every access point. An installed PIN is deleted and written again
+ * with the same value (igloohome can't edit one, HW EXP-20260929-01); one not sent yet simply goes with the new end.
+ * credential.window_changed follows once every access point holds it.
+ */
+export async function changeWindow(db: Db, input: { id: string; body: unknown; actor: string }, deps: { now: Date }): Promise<X3Reply> {
+  const raw = (input.body as { validUntil?: unknown } | null)?.validUntil;
+  if (typeof raw !== "string" || !TIME.test(raw) || Number.isNaN(Date.parse(raw))) return x3Error(400, "VALIDATION", "validUntil: RFC 3339 with an offset");
+  const c = await findCredential(db, input.id);
+  if (!c) return x3Error(404, "CREDENTIAL_NOT_FOUND", "No such credential");
+  if (closed(c.credential)) return x3Error(409, "CREDENTIAL_REVOKED", "This credential is revoked");
+  const { credential } = c;
+  const validUntil = new Date(raw);
+  const windowError = checkWindow({ validFrom: credential.validFrom, validUntil } as IssueRequest, deps.now);
+  if (windowError) return x3Error(422, "WINDOW_INVALID", windowError);
+  if (validUntil.getTime() === credential.validUntil.getTime()) return { status: 200, body: await view(db, credential.id) };
+
+  const outcome = await db.transaction(async (t) => {
+    const tx = t as unknown as Db;
+    await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${credential.spaceId})`);
+    const overlap = await tx
+      .select({ id: x3Credentials.id })
+      .from(x3Credentials)
+      .where(and(eq(x3Credentials.spaceId, credential.spaceId), ne(x3Credentials.id, credential.id), isNull(x3Credentials.revokedAt), lt(x3Credentials.validFrom, validUntil), gt(x3Credentials.validUntil, credential.validFrom)));
+    if (overlap.length > 0) return "overlap" as const;
+    await tx.update(x3Credentials).set({ validUntil, windowChangeOpen: true }).where(eq(x3Credentials.id, credential.id));
+    const aps = await tx.select().from(x3AccessPoints).where(eq(x3AccessPoints.credentialId, credential.id));
+    if (aps.length) await tx.update(pins).set({ endAt: validUntil.toISOString() }).where(inArray(pins.id, aps.map((a) => a.pinId)));
+    // Installed: delete, then write again. Pending or already updating: the next write reads the new end, and a write
+    // in flight with the old end is rewritten once the lock answers (worker `wrote`).
+    await tx
+      .update(x3AccessPoints)
+      .set({ status: "updating", nextAction: "delete", nextTryAt: null, since: deps.now })
+      .where(and(eq(x3AccessPoints.credentialId, credential.id), eq(x3AccessPoints.status, "installed")));
+    return "changed" as const;
+  });
+  if (outcome === "overlap") return x3Error(409, "CABIN_HAS_ACTIVE_CREDENTIAL", "This cabin already has a credential in that window");
+  return { status: 202, body: await view(db, credential.id) };
+}
+
+const REASONS = ["checkout", "cancel", "lost_pin", "other"];
+
+/**
+ * POST /credentials/{id}/revoke (§4.6). `now`: every lock that holds the PIN deletes it; an access point that never got
+ * it is revoked at once. `at_end`: nothing is sent; the lock refuses the PIN after its end on its own (HW E-X6), and
+ * the worker marks it revoked then. A `now` within a minute of the end is treated as `at_end`; `now` upgrades `at_end`.
+ */
+export async function revokeCredential(db: Db, input: { id: string; body: unknown; actor: string }, deps: { now: Date }): Promise<X3Reply> {
+  const b = (input.body ?? {}) as { reason?: unknown; when?: unknown };
+  if (typeof b.reason !== "string" || !REASONS.includes(b.reason)) return x3Error(400, "VALIDATION", `reason: ${REASONS.join(", ")}`);
+  if (b.when !== "now" && b.when !== "at_end") return x3Error(400, "VALIDATION", 'when: "now" or "at_end"');
+  const c = await findCredential(db, input.id);
+  if (!c) return x3Error(404, "CREDENTIAL_NOT_FOUND", "No such credential");
+  const { credential } = c;
+  const when = b.when === "now" && credential.validUntil.getTime() - deps.now.getTime() <= MINUTE ? "at_end" : b.when;
+  if (credential.revokedAt || credential.revokeWhen === "now" || (when === "at_end" && credential.revokeWhen === "at_end")) return { status: 200, body: await view(db, credential.id) };
+
+  await db.transaction(async (t) => {
+    const tx = t as unknown as Db;
+    await tx.update(x3Credentials).set({ revokeWhen: when, revokeReason: b.reason as string }).where(eq(x3Credentials.id, credential.id));
+    if (when === "at_end") {
+      if (credential.validUntil <= deps.now) {
+        await tx.update(x3AccessPoints).set({ status: "revoked", nextAction: null, since: deps.now }).where(and(eq(x3AccessPoints.credentialId, credential.id), ne(x3AccessPoints.status, "revoked")));
+        await finishRevokeIfDone(tx, credential.id, deps.now, "end_enforced_by_lock");
+      }
+      return;
+    }
+    for (const ap of await tx.select().from(x3AccessPoints).where(eq(x3AccessPoints.credentialId, credential.id))) {
+      if (ap.status === "revoked") continue;
+      // Next action "create" = the PIN is not on the lock (never sent, refused, or deleted for a window change).
+      if (ap.nextAction === "create" || ap.status === "failed") {
+        await tx.update(x3AccessPoints).set({ status: "revoked", nextAction: null, since: deps.now }).where(eq(x3AccessPoints.id, ap.id));
+        await tx.update(pins).set({ revokedAt: deps.now, revokedBy: input.actor }).where(eq(pins.id, ap.pinId));
+        continue;
+      }
+      // On the lock, or a job in flight: delete it (after the lock answers, if a job is in flight).
+      await tx
+        .update(x3AccessPoints)
+        .set({ status: "revoking", nextAction: ap.status === "installed" ? "delete" : ap.nextAction, nextTryAt: null, since: deps.now })
+        .where(eq(x3AccessPoints.id, ap.id));
+    }
+    await finishRevokeIfDone(tx, credential.id, deps.now, "removed");
+  });
+  return { status: 202, body: await view(db, credential.id) };
 }
 
 /**

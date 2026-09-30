@@ -64,6 +64,20 @@
       "when": 1790742703126,
       "tag": "0008_x3_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1790749510923,
+      "tag": "0009_x3_next_action",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1790749616078,
+      "tag": "0010_x3_job_window",
+      "breakpoints": true
     }
   ]
 }

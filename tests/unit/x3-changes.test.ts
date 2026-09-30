@@ -27,7 +27,7 @@ const view = async (db: Db, id: string) =>
 const types = async (db: Db) => (await events(db)).map((e) => [e.type, e.data.accessPoint ?? null]);
 
 describe("PUT /credentials/{id}/access-points/bed (§4.4)", () => {
-  test("the bed gets the door's value, from now until the credential's end, then credential.installed for the bed", async () => {
+  test("the bed gets the door's value, from now (or the stay's start, if later) until the credential's end, then credential.installed for the bed", async () => {
     const db = await x3Cabin();
     const { calls, api } = fakeIgloohome();
     const id = await installedDoor(db, api);
@@ -43,7 +43,7 @@ describe("PUT /credentials/{id}/access-points/bed (§4.4)", () => {
     expect(calls[1]).toEqual([
       KEYPAD,
       expect.any(String),
-      { jobType: 4, jobData: expect.objectContaining({ pin: await vaultPin(db, DOOR), startDate: "2026-10-02T14:01:00+10:00", endDate: "2026-10-04T12:15:00+11:00" }) },
+      { jobType: 4, jobData: expect.objectContaining({ pin: await vaultPin(db, DOOR), startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:15:00+11:00" }) },
     ]);
     await lockAnswers(db, "job-2", 0);
     await tick(db, api, later(90));
@@ -88,7 +88,7 @@ describe("PUT /credentials/{id}/window (§4.5)", () => {
     expect(calls[1]).toEqual([DOOR, expect.any(String), { jobType: 5, jobData: { pin } }]);
     await lockAnswers(db, "job-2", 0);
     await tick(db, api, later(75));
-    expect(calls[2]).toEqual([DOOR, expect.any(String), { jobType: 4, jobData: expect.objectContaining({ pin, startDate: "2026-10-02T14:01:00+10:00", endDate: "2026-10-05T11:15:00+11:00" }) }]);
+    expect(calls[2]).toEqual([DOOR, expect.any(String), { jobType: 4, jobData: expect.objectContaining({ pin, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-05T11:15:00+11:00" }) }]);
     await lockAnswers(db, "job-3", 0);
     await tick(db, api, later(90));
 
@@ -218,17 +218,17 @@ describe("POST /credentials/{id}/revoke (§4.6)", () => {
     expect((await revoke(db, id, { reason: "lost_pin", when: "now" })).status).toBe(202);
     await tick(db, api, later(60));
     expect(calls.map((c) => c[2].jobType)).toEqual([4, 5]);
+    expect(await db.select().from(providerJobs).where(eq(providerJobs.kind, "pin_delete"))).toHaveLength(1);
+    for (const body of [null, { reason: "bored", when: "now" }, { reason: "cancel", when: "later" }]) expect(errorCode(await revoke(db, id, body))).toBe("VALIDATION");
+    expect(errorCode(await revoke(db, randomUUID(), { reason: "cancel", when: "now" }))).toBe("CREDENTIAL_NOT_FOUND");
 
+    // openTestDb wipes the one in-process database, so the second cabin comes last.
     const db2 = await x3Cabin();
     const second = fakeIgloohome();
-    const soon = await installedDoor(db2, second.api, { validUntil: "2026-10-02T14:10:00+10:00" });
+    const soon = await installedDoor(db2, second.api, { validFrom: "2026-10-02T14:00:00+10:00", validUntil: "2026-10-02T14:10:00+10:00" });
     const late = await revoke(db2, soon, { reason: "checkout", when: "now" }, new Date("2026-10-02T04:09:30Z"));
     expect((late.body as { revokeAt: string }).revokeAt).toBe("2026-10-02T04:10:00.000Z");
     await tick(db2, second.api, new Date("2026-10-02T04:09:40Z"));
     expect(second.calls).toHaveLength(1);
-
-    for (const body of [null, { reason: "bored", when: "now" }, { reason: "cancel", when: "later" }]) expect(errorCode(await revoke(db, id, body))).toBe("VALIDATION");
-    expect(errorCode(await revoke(db, randomUUID(), { reason: "cancel", when: "now" }))).toBe("CREDENTIAL_NOT_FOUND");
-    expect(await db.select().from(providerJobs).where(eq(providerJobs.kind, "pin_delete"))).toHaveLength(1);
   });
 });

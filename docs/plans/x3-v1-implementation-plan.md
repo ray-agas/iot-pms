@@ -310,3 +310,49 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - Cleanup: the 3 rows the check made deleted, name cleared, both keys revoked.
 - **Not run yet, on purpose:** `bun run worker` against the real database. With `IGLOOHOME_ENABLE_PIN_JOBS=true` it would write real PINs. That run belongs to steps 10–11, with the bench cabin confirmed first (CLAUDE.md §6).
 
+### Step 6: bed, window change, revoke (done 2026-09-30)
+- **What:**
+  - **The queue is `next_action`** on each access point (migration `0009`): `create` = job 4, `delete` = job 5, null = a job is waiting for the lock's answer, or nothing is left to do. The worker sends every access point with a next action, revoke first, then window changes, then new PINs; one open job per Bridge as before.
+  - **Settle:**
+    - a write (result 0) installs;
+    - a delete (result 0, or 3 = not on the lock) either finishes a revoke or asks for the rewrite of a window change.
+  - **`addAccessPoint`** (`PUT …/access-points/{ap}`): the bed gets a vault row on the keypad with the **door's value**, pending with `create`. It is sent after the door, from now (or the stay's start, if later) to the credential's end. Adding one that is already there is 200.
+  - **`changeWindow`** (`PUT …/window`):
+    - checks the new end (§3 rules, no overlap with another stay in the cabin, under the cabin lock);
+    - installed access points become `updating` with `delete`: the worker then deletes and writes the same value again, starting from the current minute;
+    - a PIN not sent yet just goes with the new end;
+    - a write already in flight with the old end is rewritten once the lock answers, using the window the job carried (`job_from` / `job_until`, migration `0010`);
+    - `credential.window_changed` follows once every access point holds the new end (`window_change_open`).
+  - **`revokeCredential`** (`POST …/revoke`):
+    - `now`: an access point whose next action is `create` (never on the lock) or `failed` is revoked at once, and its vault row released; one on the lock gets `delete`; one with a job in flight is deleted after the lock answers. Once all are revoked: `credential.revoked { reason, how: "removed" }` and the vault rows are released.
+    - `at_end`: nothing is sent. At the end the worker marks the access points and the credential revoked, with `how: "end_enforced_by_lock"`. The vault keeps the value held, because the lock still stores the expired PIN.
+    - `now` within a minute of the end counts as `at_end`; `now` after `at_end` upgrades it.
+    - A revoke-now in progress closes the credential to more changes (409).
+  - `lifecycle.ts`: `finishRevokeIfDone`, `windowChangedIfDone`. Routes for §4.4, §4.5 and §4.6.
+- **RED:** `bun test tests/unit/x3-changes.test.ts` → `Export named 'addAccessPoint' not found` (commit `80a4090`).
+- **GREEN:** the same file, 10 pass; `bun run check`: typecheck + lint clean, 225 pass (215 + 10). Step 5's worker tests still pass on the new queue.
+- **Mistakes found and fixed on the way:**
+  - My first code kept the end a write job carried in memory; it would be lost on a worker restart, so it moved to the database (`job_from` / `job_until`, migration `0010`).
+  - Three test expectations of mine were wrong, not the code: a stay starting at 15:00 is sent from 15:00, not from the current minute; a test stay ended before it began; and a second `openTestDb` in the same test wipes the first (one in-process database).
+- **Migrations on the real database:** the user's running `next dev` applied `0009` and `0010` as soon as the schema changed (hot reload reopens the database, which migrates). Both only add columns; there were no X3 rows. Noted in ai-context §9.
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | The bed gets the door's value, from now or the stay's start until the credential's end, sent after the door; then `credential.installed` for the bed | `x3-changes.test.ts` "the bed gets the door's value…" |
+| 2 | Adding it again or the door is 200; no bed 422; another name 400; unknown 404; revoked 409 | "again is a no-op…" |
+| 3 | An extend deletes then writes the same value with the new end; `window_changed` once; nothing more afterwards | "an installed PIN is deleted…" |
+| 4 | A PIN not sent yet goes with the new end | "a door never sent yet…" |
+| 5 | A write in flight with the old end is rewritten after the lock answers | "a change while the first write…" |
+| 6 | Same end 200; seconds, past, bad or overlapping ends refused; revoked 409; unknown 404 | "the same end is a no-op…" |
+| 7 | Revoke now deletes on every lock that holds it (result 3 counts), then `credential.revoked (removed)`; the vault is released; the secret is 410; the cabin is free again | "now: every lock…" |
+| 8 | Revoke now on a PIN never sent: revoked at once, nothing sent | "now on a PIN never sent…" |
+| 9 | At end: nothing sent; at the end `end_enforced_by_lock`; the value stays held | "at_end: nothing is sent…" |
+| 10 | Now after at_end upgrades it; now within a minute of the end is at_end; bad bodies 400; unknown 404 | "now after at_end upgrades it…" |
+
+- **Live check (2026-09-30, the user's running dev server, real database; the worker was not run):** a temporary key #6; Cabin-Testing named `VERIFY-CT`.
+  - Bed → 422 `ACCESS_POINT_MISSING` (Cabin-Testing has no keypad); door again → 200.
+  - Extend → 202 with the new end, still `pending` (never sent, so no rewrite); an end with seconds → 422.
+  - Revoke with a bad reason → 400; `at_end` → 202 with `revokeAt` = the end; unknown → 404.
+  - Checked paths that write no event, because the journal can't be cleaned: events written 0, worker jobs 0.
+  - Cleanup: the 3 rows deleted, name cleared, key revoked.
+

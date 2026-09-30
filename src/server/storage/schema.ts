@@ -287,6 +287,7 @@ export const x3Credentials = pgTable(
     revokeReason: text("revoke_reason"),
     revokeWhen: text("revoke_when"), // now | at_end
     revokedAt: ts("revoked_at"),
+    windowChangeOpen: boolean("window_change_open").notNull().default(false), // credential.window_changed still owed
   },
   (t) => [index("x3_credentials_space").on(t.spaceId, t.validFrom)],
 );
@@ -309,9 +310,13 @@ export const x3AccessPoints = pgTable(
       .notNull()
       .references(() => pins.id),
     status: text("status").notNull().$type<X3Status>(),
+    // The worker's next lock job for this access point; null while a job waits for the lock's answer, or when done.
+    nextAction: text("next_action").$type<"create" | "delete">(),
     since: ts("since").notNull(),
     effectiveFrom: ts("effective_from"), // the window the lock enforces, once installed
     effectiveUntil: ts("effective_until"),
+    jobFrom: ts("job_from"), // the window the last write job carried (the credential may change while it is in flight)
+    jobUntil: ts("job_until"),
     attempts: integer("attempts").notNull().default(0),
     nextTryAt: ts("next_try_at"),
     lastJobId: integer("last_job_id").references(() => providerJobs.id),
@@ -321,6 +326,7 @@ export const x3AccessPoints = pgTable(
     index("x3_access_points_due").on(t.status, t.nextTryAt),
     check("x3_access_points_name_check", sql`${t.accessPoint} IN ('door', 'bed')`),
     check("x3_access_points_method_check", sql`${t.method} IN ('standard', 'offline')`),
+    check("x3_access_points_next_action_check", sql`${t.nextAction} IN ('create', 'delete')`),
     check("x3_access_points_status_check", sql`${t.status} IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')`),
   ],
 );
