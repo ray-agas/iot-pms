@@ -38,6 +38,8 @@ export const CONFIRM_KINDS: JobKind[] = ["remote_lock", "remote_unlock", "pull_l
 
 export const BRIDGE_TARGETED_WINDOW_MS = 5 * 60_000; // documented: max 1 request / 5 min (H29)
 export const DEFAULT_JOB_WINDOW_MS = 2 * 60_000; // polling window when GET /jobs has no expiryDate
+/** igloohome support (Make section): "the bridge currently handles 2 jobs per minute" (DOC; research 13 §3a). */
+export const BRIDGE_JOBS_PER_MINUTE = 2;
 
 export interface HealthCheckInput {
   role?: Role;
@@ -119,6 +121,17 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
     if (job.bridgeId !== bridgeId || job.retryAfterS === undefined) continue;
     const until = Date.parse(job.createdAt) + job.retryAfterS * 1000;
     if (now < until) return deny("igloohome asked us to wait (429)", new Date(until).toISOString());
+  }
+
+  // At most 2 job starts per Bridge in any rolling minute, whoever sends them (the X3 worker, staff forms, health
+  // checks). Refused jobs never ran, so they don't count. The API itself doesn't enforce it (no 429 seen); over it,
+  // jobs are likely to run late, time out, or come back "another operation is in progress" (INF, research 13).
+  const lastMinute = input.recentJobs
+    .filter((job) => job.bridgeId === bridgeId && job.state !== "rejected" && now < Date.parse(job.createdAt) + 60_000)
+    .map((job) => Date.parse(job.createdAt))
+    .sort((a, b) => b - a);
+  if (lastMinute.length >= BRIDGE_JOBS_PER_MINUTE) {
+    return deny("This Bridge takes 2 jobs a minute; the next one can start in a moment", new Date(lastMinute[BRIDGE_JOBS_PER_MINUTE - 1] + 60_000).toISOString());
   }
 
   if (isBridgeJob) {

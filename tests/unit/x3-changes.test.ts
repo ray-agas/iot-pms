@@ -129,9 +129,11 @@ describe("PUT /credentials/{id}/window (§4.5)", () => {
     await tick(db, api, later(30));
     expect(calls.map((c) => c[2].jobType)).toEqual([4, 5]); // installed with the old end, so it is rewritten
     await lockAnswers(db, "job-2", 0);
-    await tick(db, api, later(45));
-    await lockAnswers(db, "job-3", 0);
+    await tick(db, api, later(45)); // the Bridge's third job in a minute waits until 60 s
+    expect(calls.map((c) => c[2].jobType)).toEqual([4, 5]);
     await tick(db, api, later(60));
+    await lockAnswers(db, "job-3", 0);
+    await tick(db, api, later(75));
     expect(calls.map((c) => c[2].jobType)).toEqual([4, 5, 4]);
     expect((await view(db, id)).accessPoints[0].effectiveUntil).toBe("2026-10-05T00:15:00.000Z");
   });
@@ -196,9 +198,10 @@ describe("POST /credentials/{id}/revoke (§4.6)", () => {
     expect([reply.status, (reply.body as { status: string }).status]).toEqual([202, "revoking"]);
     await tick(db, api, later(100));
     await lockAnswers(db, "job-3", 0);
-    await tick(db, api, later(115));
+    await tick(db, api, later(115)); // the Bridge started jobs at 60 s and 100 s: the bed's delete waits until 120 s
+    await tick(db, api, later(120));
     await lockAnswers(db, "job-4", 3); // 3 = not on the lock: counts as deleted (EXP-20260926-04)
-    await tick(db, api, later(130));
+    await tick(db, api, later(135));
     expect(calls.slice(2).map((c) => [c[0], c[2].jobType])).toEqual([
       [DOOR, 5],
       [KEYPAD, 5],

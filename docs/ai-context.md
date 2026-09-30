@@ -306,7 +306,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 2. Job types 1/2 only through `createLockJob`, 4/5 only through `createPinJob`, 9/10/15 only through `createProxiedJob`. Unsupported types are never sent.
 3. Every Bridge job passes `checkHealthCheck`; every algoPIN passes `checkAlgoPinIssue` plus `checkAlgoPin`. The server decides; the UI only displays the decision.
 4. Only enabled managed devices (and their managed Bridge) can receive jobs.
-5. One job in flight per device; the Bridge-diagnostics 5-minute rule; honour 429 `Retry-After`; 3 unlocks per device per 10 min.
+5. One job in flight per device; **at most 2 job starts per Bridge in any rolling minute** (igloohome support: "the bridge currently handles 2 jobs per minute", DOC; refused jobs don't count); the Bridge-diagnostics 5-minute rule; honour 429 `Retry-After`; 3 unlocks per device per 10 min.
 6. Lock/unlock, job 15, experiments and vault revoke require step-up.
 7. Tokens: never without explicit scopes (except the one-off sync); never a scope without an iot-pms feature; physical scopes only in the emergency token.
 8. Browser views carry **display IDs only**. Full IDs are revealed on request to super-admins only (audited).

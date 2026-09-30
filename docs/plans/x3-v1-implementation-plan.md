@@ -42,7 +42,7 @@
 | X2 | Where background work runs | **`bun run worker`**, a separate process from the same code (draft §7). Next.js serves requests only; `instrumentation.ts` stays startup-only. | Next can't run loops; this is the same pattern as AU |
 | X3 | The bed access point | **`bed` = the space's `keypad` whose `opensOf` includes a `switch`.** PINs go to the keypad (HW). A space without one has no `bed` (→ `ACCESS_POINT_MISSING`). | Matches how the bench cabin is wired |
 | X4 | Client keys, first version | **A CLI** (`bun run x3:client create --name au --scopes …`) that prints the key once; only its hash is stored. A super-admin page comes later. | Smallest safe start; nothing on screen to leak |
-| X5 | Queue grain | **One job in flight per Bridge** (= per cabin, draft §3a). Urgent work (revoke now, window change) goes before routine installs. | Simpler than per-device, and within the Bridge's reported 2 jobs/min (DOC, unverified) |
+| X5 | Queue grain | **One job in flight per Bridge** (= per cabin, draft §3a), and **at most 2 job starts per Bridge in any rolling minute** (added 2026-09-30, user). Urgent work (revoke now, window change) goes before routine installs. | Simpler than per-device, and within the Bridge's reported 2 jobs/min (DOC, unverified) |
 | X6 | Which cabins a key sees | **v1: every space that has a `ref`** (AU is the only client). Per-client scoping comes with a second client. | YAGNI |
 | X7 | ai-context §12 says "no public API" | **Amend:** one versioned machine API under `/api/x3/v1`; the staff dashboard stays on server actions | X3 is the first outside client |
 
@@ -369,4 +369,15 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 - **RED:** `bun test tests/unit/vault-revoke.test.ts` → `Export named 'revokeBlocked' not found` (commit `6cd0e0e`). **GREEN:** 6 pass; `bun run check` 231 pass, typecheck + lint clean.
 - **Checked on the real data (the user's dev server, super-admin):** vault row 32 now reads "Revoke failed — The lock was busy (another operation in progress, result 2), so nothing was deleted. Revoke again.", with the Revoke button back. It was not clicked.
 - **For X3:** the same "did the job run?" question for the worker is plan step 9. `revokeState` is the rule it will reuse for deletes.
+
+### Fix before step 7: at most 2 job starts per Bridge per minute (done 2026-09-30)
+- **Asked by the user:** igloohome's support pages say the Bridge "currently handles 2 jobs per minute" (DOC, Make section; the API reference has no such limit and no 429 was ever seen, research 13 §3a). An extend with the bed is 4 jobs, and one-job-in-flight alone could start them within about 40 s.
+- **What:** `checkHealthCheck` (the shared guard) refuses a third job start on the same Bridge within any rolling 60 s, with `retryAt` = when the older of the last two is a minute old. It counts every sender: the X3 worker, staff PIN forms, health checks. Refused jobs never ran, so they don't count. The worker waits until `retryAt` (`next_try_at`); staff buttons re-enable by themselves as for the other guard waits.
+- **Effect on an extend with the bed:** the worker's order keeps each lock's delete and rewrite together:
+  - minute 1: door delete, door write (the door's gap stays one job, about 12–15 s, HW);
+  - minute 2: bed delete, bed write.
+
+  About 1–1.5 minutes in all. Bench B3 measures whether the Bridge needs it.
+- **RED:** `bun test tests/unit/safety.test.ts tests/unit/x3-changes.test.ts` → the Bridge's third job started at 120 s instead of 160 s (commit `092cc66`).
+- **GREEN:** `bun run check` 234 pass, typecheck + lint clean. Two step 6 timelines were updated to the new pacing: a third job in a minute now waits, which is the rule working. The staff Access page still renders on the user's dev server.
 
