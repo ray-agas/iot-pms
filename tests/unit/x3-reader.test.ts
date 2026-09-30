@@ -35,6 +35,18 @@ function lockLogs(db: Db, deviceId: string, logs: Record<string, unknown>[], opt
     body: { payload: { event: { id: randomUUID(), type: 5, data: { activityLogs: logs }, proxyId: BRIDGE }, product: { id: deviceId, type: 1 } } },
   });
 }
+/** A Bridge connection event (webhook type 10). */
+function bridgeLink(db: Db, isOnline: boolean, receivedAt: Date) {
+  return db.insert(webhookEvents).values({
+    receivedAt,
+    dedupeKey: randomUUID(),
+    eventType: 10,
+    productId: BRIDGE,
+    productType: 4,
+    verification: "no_key",
+    body: { payload: { event: { id: randomUUID(), type: 10, data: { isOnline } }, product: { id: BRIDGE, type: 4 } } },
+  });
+}
 const used = async (db: Db) => (await events(db)).filter((e) => e.type === "credential.used");
 const links = async (db: Db) => (await events(db)).filter((e) => e.type === "cabin.connectivity_changed");
 
@@ -95,7 +107,8 @@ describe("cabin.connectivity_changed (§6)", () => {
     await tick(db, api, later(20));
     await tick(db, api, later(30)); // unchanged: nothing more
     await db.insert(providerJobs).values({ createdAt: later(40), actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId: BRIDGE, state: "rejected", errorCode: "bridge_offline" });
-    await tick(db, api, later(50));
+    await tick(db, api, later(50)); // offline for 10 s: held
+    await tick(db, api, later(100)); // offline for 60 s: reported
 
     const reported = await links(db);
     expect(reported.map((e) => e.data)).toEqual([
@@ -113,8 +126,40 @@ describe("cabin.connectivity_changed (§6)", () => {
     for (const bridgeId of [BRIDGE, "EB1X01labbrg"])
       await db.insert(providerJobs).values({ createdAt: NOW, actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId, state: "rejected", errorCode: "bridge_offline" });
     const { api } = fakeIgloohome();
-    await tick(db, api, later(5));
+    await tick(db, api, later(60));
     const reported = await links(db);
     expect(reported.map((e) => [(e as unknown as { cabinRef: string }).cabinRef, e.data])).toEqual([["SYD01-C01", { state: "offline", since: NOW.toISOString(), signal: "command_refused" }]]);
+  });
+
+  test("a blip is not reported: offline is held for 60 s and dropped if online comes back first (bench B1)", async () => {
+    const db = await x3Cabin();
+    const { api } = fakeIgloohome();
+    await bridgeLink(db, true, later(0));
+    await tick(db, api, later(1)); // online on first sight: not news
+    await bridgeLink(db, false, later(10));
+    await tick(db, api, later(11));
+    await bridgeLink(db, true, later(12)); // back 2 s later, like B1's 1.7 s blip
+    await tick(db, api, later(13));
+    await tick(db, api, later(80));
+    expect(await links(db)).toEqual([]);
+  });
+
+  test("an offline held for 60 s is reported once, with since = when it was first seen; then online again", async () => {
+    const db = await x3Cabin();
+    const { api } = fakeIgloohome();
+    await bridgeLink(db, true, later(0));
+    await tick(db, api, later(1));
+    await bridgeLink(db, false, later(10));
+    await tick(db, api, later(30));
+    await tick(db, api, later(69)); // 59 s: still held
+    expect(await links(db)).toEqual([]);
+    await tick(db, api, later(70));
+    await tick(db, api, later(90));
+    await bridgeLink(db, true, later(100));
+    await tick(db, api, later(101)); // online is reported at once
+    expect((await links(db)).map((e) => e.data)).toEqual([
+      { state: "offline", since: later(10).toISOString(), signal: "link_report" },
+      { state: "online", since: later(100).toISOString(), signal: "link_report" },
+    ]);
   });
 });

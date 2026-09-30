@@ -510,3 +510,23 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 - **Still open, AU side (C3):** handle `credential.value_changed` (offline PIN next part) before bench B6.
 - **Next:** step 11, the bench run on Cabin-01 (§7), run by the user: the worker against the real database and real locks.
 
+
+### Step 11: the bench run on Cabin-01 (paused 2026-09-30)
+- Record: [`EXP-20260930-01`](../research/igloohome/experiments/EXP-20260930-01-x3-v1-bench.md).
+- **Done:** B1, B2, B3, B8 as expected with the user at the locks (API + HW). B4 and B5 as expected through the API only (the lock's own job results; nobody at the locks to type or to unplug the Bridge).
+- **Measured:** the extend gap on the door about 11 s; the 2-per-minute guard spaced the bed's jobs 60.6 s after the door's; lock-log uses reach `credential.used` about 8–50 s after the entry.
+- All bench credentials are revoked; the worker is stopped.
+
+### Backlog (2026-09-30)
+1. **Bench B7** (Bridge offline → online, the detection delays): needs someone to unplug and replug the Bridge.
+2. **Bench B6** (the offline algoPIN from the whole hour, used with the Bridge unplugged): needs the Bridge unplugged, from about hh:25–hh:30, in its own session.
+3. ~~**Hold short Bridge blips**~~ done 2026-10-01, below.
+4. **Bobobox AU: handle `credential.value_changed`** (AU's backlog, before B6 matters for AU): read the secret again and email the new value.
+5. **The AU end-to-end showcase on the real X3.**
+
+### Backlog 3: hold short Bridge blips (done 2026-10-01)
+- **Why:** in bench B1 a 1.7 s Bridge blip went out as `cabin.connectivity_changed` offline → online; AU would send an ops alert for it.
+- **What:** `reader.ts` `checkConnectivity` reports an offline only once it is 60 s old (`OFFLINE_HOLD_MS`, from the signal's time) and never if the link is back first; `since` stays the first sight. Online is reported at once. The worker's offline handling reads `x3_cabin_links`, so the offline PIN and `LOCK_UNREACHABLE` also wait the minute (a blip no longer starts an algoPIN). `GET /cabins` is unchanged (the newest signal at once). Contract §6 says so.
+- **RED:** `bun test tests/unit/x3-reader.test.ts` → the two new tests fail (the blip and the 59 s offline were reported); the two existing tests were moved to tick 60 s after the offline.
+- **GREEN:** 7 pass; `bun run check` 270 pass, typecheck + lint clean.
+- **Still open:** B7 on hardware measures the real delays with the hold.

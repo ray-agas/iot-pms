@@ -70,9 +70,13 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
   return reported;
 }
 
+/** An offline must last this long before it is reported, so a Bridge blip (1.7 s in bench B1) is not news. */
+export const OFFLINE_HOLD_MS = 60_000;
+
 /**
  * cabin.connectivity_changed when an X3 cabin's link state differs from the last one reported. On first sight only
- * "offline" is reported (a start-up "online" or "unknown" is not news).
+ * "offline" is reported (a start-up "online" or "unknown" is not news). An offline is held for OFFLINE_HOLD_MS and
+ * dropped if the link is back first; the worker's own offline handling reads the reported state, so it waits too.
  * ponytail: recomputed every tick from the stored signals; cheap at a few cabins, cache it if the fleet grows.
  */
 export async function checkConnectivity({ db, now }: { db: Db; now: Date }): Promise<number> {
@@ -81,6 +85,7 @@ export async function checkConnectivity({ db, now }: { db: Db; now: Date }): Pro
   for (const cabin of await cabinLinksNow(db)) {
     const before = known.get(cabin.spaceId);
     if (before?.state === cabin.state) continue;
+    if (cabin.state === "offline" && now.getTime() - Date.parse(cabin.since!) < OFFLINE_HOLD_MS) continue;
     await db.transaction(async (t) => {
       const tx = t as unknown as Db;
       const values = { state: cabin.state, since: cabin.since ? new Date(cabin.since) : null, signal: cabin.signal, updatedAt: now };
