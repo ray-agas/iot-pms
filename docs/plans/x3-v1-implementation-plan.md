@@ -504,3 +504,9 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - the fake follows the real behaviour for `changeWindow` (`pending` for a PIN not sent yet; `window_changed` only once every lock holds the new end) and for revoke `at_end` (status unchanged, `revokeAt` set);
   - AU's missing `credential.value_changed` handling goes to AU's backlog before bench B6.
 
+### Step 10, part B: AU's contract suite against the real X3 (done 2026-09-30)
+- **bobobox-au** (commits `0617f63` RED, `3188432` GREEN; changed with the user's OK): `tests/contract/x3-targets.ts` runs the same contract scenarios against AU's fake (default) or this harness (`X3_CONTRACT_URL=http://127.0.0.1:3300/api/x3/v1`), with relative dates. The fake now follows the real X3 on window change (C1) and revoke `at_end` (C2).
+- **Result against the real X3** (`bun run x3:harness` on `iot_pms_test`): **10 pass, 1 skip** (the forced-error test is fake-only); against the fake, 11 pass. The real X3 passed every scenario before the fake was changed: the only differences were the fake's.
+- **Still open, AU side (C3):** handle `credential.value_changed` (offline PIN next part) before bench B6.
+- **Next:** step 11, the bench run on Cabin-01 (§7), run by the user: the worker against the real database and real locks.
+
