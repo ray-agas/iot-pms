@@ -8,16 +8,17 @@ import { eq } from "drizzle-orm";
 import { checkCustomPin, checkDeletePin, type CustomPinDraft, type CustomPinJobData } from "@/lib/pin-job-rules";
 
 import { getIgloohomeConfig, getWebhookConfig } from "../config";
-import { ProviderError } from "../igloohome/errors";
+import type { IgloohomeClient } from "../igloohome/client";
+import { ProviderError, type ProviderErrorCode } from "../igloohome/errors";
 import { redactDeviceId } from "../igloohome/redaction";
 import { pinFingerprint } from "../igloohome/webhooks";
-import { getDb } from "../storage/db";
+import { getDb, type Db } from "../storage/db";
 import { providerJobs } from "../storage/schema";
 import { getSite, igloohomeAs, placesOf } from "./dashboard";
 import { managedAllowlist } from "./device-registry";
 import { loadTargets, recentJobs } from "./health-check";
 import { markRevoking, storePin } from "./pin-vault";
-import { checkHealthCheck } from "./safety";
+import { checkHealthCheck, type HealthCheckDecision } from "./safety";
 import { checkConfirmation, type Confirmation } from "./step-up";
 import { audit } from "../users";
 import type { Caller } from "./scopes";
@@ -30,7 +31,7 @@ export const PIN_SCOPES = {
   pin_create: "igloohomeapi/create-pin-bridge-proxied-job",
   pin_delete: "igloohomeapi/delete-pin-bridge-proxied-job",
 } as const;
-type PinKind = keyof typeof PIN_SCOPES;
+export type PinKind = keyof typeof PIN_SCOPES;
 
 export interface PinJobTarget {
   deviceRef: string;
@@ -130,36 +131,68 @@ async function send(
     if (refused) return { ok: false, reason: refused };
   }
 
-  const db = await getDb();
+  const result = await submitPinJob({
+    kind,
+    deviceId: target.device.deviceId,
+    decision,
+    jobData,
+    actor: input.actor,
+    api,
+    db: await getDb(),
+    now: new Date(),
+    onRow: experimental
+      ? (id) => audit(input.actor, "device.experiment", input.deviceRef, `${kind === "pin_create" ? "Create custom PIN (job 4)" : "Delete PIN (job 5)"} on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`)
+      : undefined,
+  });
+  if (!result.ok) return { ok: false, reason: result.reason, id: result.id };
+  // Plan F4: keep the PIN (encrypted) once igloohome accepted the job; a delete marks matching vault entries.
+  if (kind === "pin_create") {
+    const data = jobData as CustomPinJobData;
+    await storePin({ deviceId: target.device.deviceId, kind: "custom", pinType: String(data.pinType), pin: data.pin, accessName: data.accessName, startAt: data.startDate, endAt: data.endDate, createJobId: result.id, actor: input.actor });
+  } else {
+    await markRevoking(target.device.deviceId, jobData.pin, result.id, input.actor);
+  }
+  return { ok: true, id: result.id };
+}
+
+export type SubmitResult = { ok: true; id: number } | { ok: false; id: number; reason: string; code: ProviderErrorCode; status?: number };
+
+/**
+ * The core of every PIN job: the staff forms (through `send`) and the X3 worker. The caller has already passed the
+ * guard (checkHealthCheck) and chosen the token. The provider_jobs row is written before the POST, so a crash mid-request
+ * leaves "requested", never nothing; the POST is never repeated here (rule 1). No answer at all is "unknown", not
+ * "rejected": the job may have reached the Bridge. `onRow` runs between the insert and the POST (the G1 audit line).
+ */
+export async function submitPinJob(input: {
+  kind: PinKind;
+  deviceId: string; // full ID
+  decision: Extract<HealthCheckDecision, { allowed: true }>;
+  jobData: CustomPinJobData | { pin: string };
+  actor: string;
+  api: Pick<IgloohomeClient, "createPinJob">;
+  db: Db;
+  now: Date;
+  onRow?: (id: number) => Promise<void>;
+}): Promise<SubmitResult> {
+  const { kind, decision, jobData, db } = input;
   const [{ id }] = await db
     .insert(providerJobs)
     .values({
-      createdAt: new Date(),
+      createdAt: input.now,
       actor: input.actor,
       kind,
       jobType: decision.jobType,
-      deviceId: target.device.deviceId,
+      deviceId: input.deviceId,
       bridgeId: decision.bridgeId,
       state: "requested",
       pinFingerprint: pinFingerprint(jobData.pin, getWebhookConfig().fingerprintKey),
-      experimental,
+      experimental: Boolean(decision.experimental),
     })
     .returning({ id: providerJobs.id });
-  if (experimental) await audit(input.actor, "device.experiment", input.deviceRef, `${kind === "pin_create" ? "Create custom PIN (job 4)" : "Delete PIN (job 5)"} on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`);
+  await input.onRow?.(id);
   try {
-    const created = await api.createPinJob(
-      target.device.deviceId,
-      decision.bridgeId,
-      kind === "pin_create" ? { jobType: 4, jobData } : { jobType: 5, jobData: { pin: jobData.pin } },
-    );
+    const created = await input.api.createPinJob(input.deviceId, decision.bridgeId, kind === "pin_create" ? { jobType: 4, jobData } : { jobType: 5, jobData: { pin: jobData.pin } });
     await db.update(providerJobs).set({ state: "queued", providerJobId: created.jobId, httpStatus: 200 }).where(eq(providerJobs.id, id));
-    // Plan F4: keep the PIN (encrypted) once igloohome accepted the job; a delete marks matching vault entries.
-    if (kind === "pin_create") {
-      const data = jobData as CustomPinJobData;
-      await storePin({ deviceId: target.device.deviceId, kind: "custom", pinType: String(data.pinType), pin: data.pin, accessName: data.accessName, startAt: data.startDate, endAt: data.endDate, createJobId: id, actor: input.actor });
-    } else {
-      await markRevoking(target.device.deviceId, jobData.pin, id, input.actor);
-    }
     return { ok: true, id };
   } catch (error) {
     const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
@@ -167,7 +200,7 @@ async function send(
       .update(providerJobs)
       .set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message, retryAfterS: e.retryAfterSeconds ?? null })
       .where(eq(providerJobs.id, id));
-    return { ok: false, reason: e.message, id };
+    return { ok: false, id, reason: e.message, code: e.code, status: e.status };
   }
 }
 

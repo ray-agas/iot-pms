@@ -258,3 +258,22 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - Renaming the cabin while the credential was live → refused.
   - Cleanup: deleted exactly the rows the check made (1 access point, 1 vault row, 1 credential), cleared the X3 name, revoked key #3. Left afterwards: 0 X3 credentials, access points and events.
 
+### Step 4: `submitPinJob` and the machine caller (done 2026-09-30)
+- **What:**
+  - `pin-jobs.ts`: the insert → POST → update core of `send()` is now `submitPinJob({ kind, deviceId, decision, jobData, actor, api, db, now, onRow })`, keyed by the full device ID. The caller has already passed `checkHealthCheck` and chosen the token.
+  - `send()` (the staff forms) calls it and keeps the rest: the targets, the guard, step-up for experiments (its audit line runs in `onRow`, between the insert and the POST as before), and the vault write or revoke link after an accepted job.
+  - `scopes.ts`: `machineCaller(db)` returns operator role, only `MACHINE_SCOPES` (create PIN, delete PIN, job status) that the ceiling grants, and `experiments: false`.
+  - ai-context rule 1 is reworded as decision X1 approved.
+- **RED:** `bun test tests/unit/pin-submit.test.ts` → `Export named 'submitPinJob' not found` (commit `f003fd4`).
+- **GREEN:** the same file, 5 pass; `bun run check`: typecheck + lint clean, 206 pass (201 + 5), including every earlier test of the staff pipeline.
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | The machine caller is an operator with only the PIN-job and job-status scopes the ceiling grants, and never experiments | `pin-submit.test.ts` "operator, only…" |
+| 2 | With it, the guard allows PIN jobs on a lock and a keypad, and refuses the switch (its PINs live on the keypad), unlock and job 15 (super-admin only), and a scope the ceiling lacks | "the guard lets it write PINs…" |
+| 3 | The job row exists (`requested`) before the POST; an accepted job becomes `queued` with igloohome's job id; only the fingerprint is stored | "the job row exists before the POST…" |
+| 4 | A refusal (406 Bridge offline) is `rejected` with the code and status, and returned to the caller | "a refusal is recorded…" |
+| 5 | No answer at all is `unknown`, not `rejected` | "no answer at all…" |
+
+- **Not run on hardware:** the staff PIN forms send real jobs to real locks, so they are not clicked in this step. The refactor keeps their inputs, guard, audit order and results, and the typecheck covers every call site.
+

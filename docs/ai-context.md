@@ -180,7 +180,8 @@ The PIN is shown once to the creator. Status comes from logs: first use (log 19�
 | `dashboard.ts` | igloohome clients per scope set (`igloohomeAs`, `tokenScopes`), 60 s list caches, `getSite`, `liveDetails` (30 s + event invalidation, writes `device_state`), connection, activity feed, developer call log, `readCeilingFromIgloohome` |
 | `health-check.ts` | Targets (device → Bridge), `recentJobs`, `settle`, `startHealthCheck` (9/10/Bridge diagnostics/15), `getJob`, `listJobs`, `refreshJob` (polling), `experimentFindings` |
 | `safety.ts` | Pure guards (§5.3), `JOB_TYPE_FOR`, `JOB_SCOPE`, `CONFIRM_KINDS` |
-| `pin-jobs.ts` | Custom PIN (job 4) and delete (job 5): targets, guard, step-up for experiments, vault write and revoke-link |
+| `pin-jobs.ts` | Custom PIN (job 4) and delete (job 5): targets, guard, step-up for experiments, vault write and revoke-link. `submitPinJob` is the shared core (row before POST, one POST, `queued` / `rejected` / `unknown`), used by the staff forms and the X3 worker |
+| `scopes.ts` | Per-user scopes (`callerOf`) and the X3 worker's `machineCaller`: operator role, only the create/delete-PIN and job-status scopes the ceiling grants, no experiments |
 | `access-codes.ts` | algoPIN targets and issue, status derivation (`statusOf`, `firstUse`, `deletesOf`), notes |
 | `pin-vault.ts` | `storePin`, `markRevoking`, `revealPin`, `pinForRevoke`, `listVault` (status and notes) |
 | `remote-lock.ts` | Emergency lock/unlock options and run, unlock rate limit, 24 h notices |
@@ -300,7 +301,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 
 ## 13. Business rules and invariants (do not break)
 
-1. No job POST is ever retried. A job row is written before the POST.
+1. A job POST is never repeated blindly. A job row is written before the POST. A new attempt is a **new job row**, made only once the previous job is known to have failed or not run (refused, e.g. 406 Bridge offline, or expired and confirmed absent); an unknown outcome is checked first, never guessed (plan decision X1, for the X3 worker's retries).
 2. Job types 1/2 only through `createLockJob`, 4/5 only through `createPinJob`, 9/10/15 only through `createProxiedJob`. Unsupported types are never sent.
 3. Every Bridge job passes `checkHealthCheck`; every algoPIN passes `checkAlgoPinIssue` plus `checkAlgoPin`. The server decides; the UI only displays the decision.
 4. Only enabled managed devices (and their managed Bridge) can receive jobs.
