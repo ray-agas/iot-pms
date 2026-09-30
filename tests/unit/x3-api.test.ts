@@ -6,7 +6,7 @@ import { providerJobs, webhookEvents, x3Keys } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
 import { getX3Cabin, listX3Cabins } from "@/server/x3/cabins";
 import { x3Handle } from "@/server/x3/http";
-import { authenticate, createKey, listKeys, revokeKey } from "@/server/x3/keys";
+import { authenticate, createKey, listKeys, revokeKey, type X3Scope } from "@/server/x3/keys";
 
 import { openTestDb } from "../helpers/db";
 
@@ -14,7 +14,7 @@ import { openTestDb } from "../helpers/db";
 
 const ALL = ["cabins:read", "credentials:write", "credentials:read", "credentials:reveal", "events:read"];
 
-const call = (db: Db, headers: Record<string, string>, scope: string, fn = async () => ({ status: 200, body: { ok: true } })) =>
+const call = (db: Db, headers: Record<string, string>, scope: X3Scope, fn = async () => ({ status: 200, body: { ok: true } })) =>
   x3Handle(new Request("http://localhost/api/x3/v1/cabins", { headers }), scope, fn, { db });
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 

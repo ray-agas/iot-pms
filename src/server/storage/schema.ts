@@ -242,3 +242,22 @@ export const pins = pgTable(
   },
   (t) => [index("pins_device_fingerprint").on(t.deviceId, t.fingerprint), check("pins_kind_check", sql`${t.kind} IN ('algopin', 'custom')`)],
 );
+
+/**
+ * X3 machine keys (docs/contracts/x3-v1.md §2): how Bobobox AU signs in to /api/x3/v1. One row per key; a client may
+ * have two active keys, so it can switch before the old one is revoked. Only the SHA-256 of the key is stored.
+ */
+export const x3Keys = pgTable(
+  "x3_keys",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    client: text("client").notNull(), // e.g. "au"; the actor is recorded as client:<client>
+    keyHash: text("key_hash").notNull().unique("x3_keys_key_hash_key"),
+    scopes: text("scopes").array().notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    createdBy: text("created_by").notNull(),
+    revokedAt: ts("revoked_at"),
+    revokedBy: text("revoked_by"),
+  },
+  (t) => [index("x3_keys_client").on(t.client)],
+);

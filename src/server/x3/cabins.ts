@@ -1,0 +1,57 @@
+import "server-only";
+
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+
+import { latestBridgeStatus } from "../application/dashboard";
+import type { Db } from "../storage/db";
+import { managedDevices, spaces } from "../storage/schema";
+
+// GET /cabins (docs/contracts/x3-v1.md §4.1–4.2): spaces with an X3 name, in vendor-neutral words. Only enabled
+// managed devices count. `door` = a door lock; `bed` = a keypad plus a switch (a PIN typed on the keypad opens the
+// switch, HW EXP-20260928-01; plan decision X3).
+// ponytail: the bed comes from registry roles only; the keypad → switch link is checked live when a PIN is sent (step 5).
+
+export type AccessPoint = "door" | "bed";
+export interface X3Cabin {
+  cabinRef: string;
+  timeZone: string;
+  accessPoints: AccessPoint[];
+  connectivity: { state: "online" | "offline" | "unknown"; since: string | null };
+}
+
+export async function listX3Cabins(db: Db, onlyRef?: string): Promise<X3Cabin[]> {
+  const rows = await db
+    .select({ id: spaces.id, ref: spaces.ref, timeZone: spaces.timeZone })
+    .from(spaces)
+    .where(onlyRef === undefined ? isNotNull(spaces.ref) : eq(spaces.ref, onlyRef.toUpperCase()))
+    .orderBy(asc(spaces.ref));
+  if (rows.length === 0) return [];
+  const devices = await db
+    .select({ spaceId: managedDevices.spaceId, deviceId: managedDevices.deviceId, role: managedDevices.role })
+    .from(managedDevices)
+    .where(and(inArray(managedDevices.spaceId, rows.map((r) => r.id)), eq(managedDevices.status, "enabled")));
+  const bridges = await latestBridgeStatus(db);
+
+  return rows.map((space) => {
+    const mine = devices.filter((d) => d.spaceId === space.id);
+    const has = (role: string) => mine.some((d) => d.role === role);
+    const accessPoints: AccessPoint[] = [];
+    if (has("door_lock")) accessPoints.push("door");
+    if (has("keypad") && has("switch")) accessPoints.push("bed");
+    const newest = mine
+      .filter((d) => d.role === "bridge")
+      .map((d) => bridges.get(d.deviceId))
+      .filter((s) => s !== undefined)
+      .sort((a, b) => b.since.localeCompare(a.since))[0];
+    return {
+      cabinRef: space.ref!,
+      timeZone: space.timeZone!, // required with a ref (spaces_ref_needs_time_zone)
+      accessPoints,
+      connectivity: newest ? { state: newest.online ? "online" : "offline", since: newest.since } : { state: "unknown", since: null },
+    };
+  });
+}
+
+export async function getX3Cabin(db: Db, cabinRef: string): Promise<X3Cabin | null> {
+  return (await listX3Cabins(db, cabinRef))[0] ?? null;
+}

@@ -213,8 +213,9 @@ export interface SiteView {
   fetchedAt: string;
 }
 
-async function latestBridgeStatus(): Promise<Map<string, BridgeStatus>> {
-  const db = await getDb();
+/** Online state per Bridge (full ID), from the newest signal (lib/bridge-status.ts). Also read by X3's GET /cabins. */
+export async function latestBridgeStatus(database?: Db): Promise<Map<string, BridgeStatus>> {
+  const db = database ?? (await getDb());
   const signals: BridgeSignalRow[] = [];
   // Latest connection event (type 10) per Bridge.
   const latest = db.select({ id: max(webhookEvents.id) }).from(webhookEvents).where(eq(webhookEvents.eventType, 10)).groupBy(webhookEvents.productId);

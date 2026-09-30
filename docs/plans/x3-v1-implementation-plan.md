@@ -182,3 +182,37 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - In Postgres: migration 0006 applied, both constraints present, both refs null again; a direct `UPDATE` setting a ref with no zone was refused by `spaces_ref_needs_time_zone`.
   - Found and fixed: the upper-case style also shouted the hint text; now `placeholder:normal-case`.
 - **For step 3:** once credentials exist, changing or clearing the `ref` of a cabin with a live credential must be refused, or AU loses track of that cabin.
+
+### Step 2: machine keys, the route frame, `GET /cabins` (done 2026-09-30)
+- **What:**
+  - Table `x3_keys` (migration `0007_x3_keys`): one row per key, only its SHA-256, at most 2 active per client.
+  - `src/server/x3/keys.ts` (`createKey`, `revokeKey`, `listKeys`, `authenticate`) and the CLI `bun run x3:key create|list|revoke`, audited `x3.key_create` / `x3.key_revoke`.
+  - `src/server/x3/http.ts` `x3Handle`: key + scope, `X-Actor` → `client:<name>/<actor>`, `X-Request-Id` echoed or made, the §7.1 error envelope, `no-store`, a 503 `UNAVAILABLE` that never echoes the cause.
+  - `src/server/x3/cabins.ts` + routes `GET /api/x3/v1/cabins` and `/cabins/{cabinRef}` (any case; 404 `CABIN_NOT_FOUND`). `door` = an enabled door lock; `bed` = an enabled keypad plus an enabled switch; connectivity = the newest signal of the cabin's Bridges (`latestBridgeStatus`, now exported with a `db` parameter), `unknown` with `since: null` when there is none.
+  - `proxy.ts` lets `api/x3` through; staff pages still need a login.
+- **RED:** `bun test tests/unit/x3-api.test.ts` → `Cannot find module '@/server/x3/cabins'` (commit `29d8f45`).
+- **GREEN:** the same file, 11 pass; `bun run check`: typecheck + lint clean, 187 pass (176 + 11).
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | A key is `x3_` + 43 characters, shown once, stored only as a hash; a changed, missing or non-Bearer key signs nothing in | `x3-api.test.ts` "a key is shown once…" |
+| 2 | Unknown scopes, no scopes and bad client names are refused; a third active key is refused; a revoked key stops working | "scopes and client names…" |
+| 3 | Creating and revoking are audited, without the key | "creating and revoking…" |
+| 4 | 401 `UNAUTHENTICATED` / 403 `SCOPE_MISSING` in the contract envelope with the request id | "missing or wrong keys…" |
+| 5 | The handler gets the client and `client:au/<X-Actor>`; responses carry `x-request-id` and `no-store` | "a good request…" |
+| 6 | An unexpected error is a retryable 503 without the cause | "an unexpected failure…" |
+| 7 | Only cabins with an X3 name are listed, with door/bed from enabled registry roles | "lists X3 cabins only…", "disabled devices…" |
+| 8 | Connectivity follows the newest Bridge signal; none = `unknown` | "connectivity is the newest…" |
+| 9 | Lookup by name in any case; unknown = null (404 in the route) | "one cabin by its X3 name…" |
+| 10 | No device ID ever appears in the answer | "the answer never carries device IDs" |
+
+- **Live check (2026-09-30, local dev on :3000, the real local database):**
+  - Two temporary keys made with `bun run x3:key` (`verify-tmp`, one with `cabins:read`, one with only `events:read`). The key values stayed in a shell variable and were never printed.
+  - Cabin-Testing got the temporary X3 name `VERIFY-CT`.
+  - No key → 401 with the sent `x-request-id: verify-1` echoed; a wrong key → 401; the `events:read` key → 403 `SCOPE_MISSING`.
+  - `GET /cabins` → 200, `cache-control: no-store`, `[{"cabinRef":"VERIFY-CT","timeZone":"Asia/Jakarta","accessPoints":["door"],"connectivity":{"state":"online","since":"2026-09-29T08:18:14.861Z"}}]`: Cabin-Testing has a door lock and a Bridge but no keypad or switch, and its Bridge last uploaded lock logs on 2026-09-29.
+  - `GET /cabins/verify-ct` → 200; `/cabins/NOPE-01` → 404 `CABIN_NOT_FOUND`; `/devices` without a session → 307 to `/login`.
+  - Cleanup: the X3 name removed, both keys revoked (a revoked key → 401). `x3_keys` keeps the two revoked rows as history.
+- **Left out on purpose:**
+  - The per-key rate limit (`429 RATE_LIMITED`): AU is the only client, on the same machine. Add it with a second client or if AU ever floods the API.
+  - The HTTPS-only rule (§2): it belongs to the deployment (the tunnel), not the app, while everything runs on localhost.

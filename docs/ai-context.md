@@ -66,7 +66,8 @@ flowchart LR
 |---|---|---|
 | Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
 | Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
-| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public) |
+| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `x3/v1/**` (machine API for Bobobox AU, Bearer key) |
+| X3 lock platform | [`src/server/x3/`](../src/server/x3) | Bobobox AU's API ([contract](contracts/x3-v1.md), [plan](plans/x3-v1-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins` |
 | Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
 | Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
 | Config | [`src/server/config.ts`](../src/server/config.ts), [`.env.example`](../.env.example), [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md) | Every flag and secret |
@@ -82,7 +83,7 @@ flowchart LR
 | Storage | [`src/server/storage/schema.ts`](../src/server/storage/schema.ts), [`db.ts`](../src/server/storage/db.ts), [`db/migrations/`](../db/migrations) | Drizzle schema; migrations run at startup |
 | PIN crypto | [`src/server/crypto/pin-cipher.ts`](../src/server/crypto/pin-cipher.ts) | AES-256-GCM, device ID as additional data |
 | UI components | [`src/components/`](../src/components) | Key ones: `room-topology`, `space-list`, `device-registry-console`, `algopin-form`, `pin-job-form`, `pin-vault-list`, `device-picker`, `emergency-lock`, `job-monitor`, `try-it-console`, `people-console`, `live-refresh` |
-| Scripts | [`scripts/`](../scripts) | `db-migrate`, `db-import-sqlite` (one-time), `events`, `experiment` (read-only phase-A), `hash-password` |
+| Scripts | [`scripts/`](../scripts) | `db-migrate`, `db-import-sqlite` (one-time), `events`, `experiment` (read-only phase-A), `hash-password`, `x3-key` (`bun run x3:key create|list|revoke`: X3 machine keys, shown once) |
 | Tests | [`tests/`](../tests) | `bun test`; unit tests on PGlite (`tests/helpers/db.ts`); contract tests against documented and captured examples; never calls igloohome |
 
 ## 4. Domain concepts
@@ -232,7 +233,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0006` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0007` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -245,6 +246,7 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `audit_events` | Who did what: sign-in, users, scopes, registry, PIN reveal/revoke, emergency actions, experiments, ID reveals | Display IDs only, never PINs |
 | `spaces` | Cabins and rooms | Unique name (case-insensitive); unique `ref` (X3 cabin name, upper-case), and a `ref` needs a `time_zone` (check constraint) |
 | `managed_devices` | The registry / allowlist | Full device IDs |
+| `x3_keys` | X3 machine keys: client, SHA-256 of the key, scopes, revoked | At most 2 active per client (rotation); the key itself is never stored |
 | `device_state` | Last-known battery, lock state, last sync per device | Written by live detail |
 | `scope_syncs` | Ceiling history (latest wins) | |
 | `user_scopes` | Assigned scopes per user | Read scopes implicit |
@@ -255,11 +257,12 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 
 | Layer | Rule |
 |---|---|
-| Proxy (`src/proxy.ts` → `authorized`) | Every route except `api/auth`, `api/webhooks`, `login` and static files needs a session; a temporary password redirects everything to `/account/password` |
+| Proxy (`src/proxy.ts` → `authorized`) | Every route except `api/auth`, `api/webhooks`, `api/x3`, `login` and static files needs a session; a temporary password redirects everything to `/account/password` |
 | Server actions | Each re-checks the session and role itself (`atLeast`, `requireRole`, local `superAdmin()` helpers) and rebuilds its input |
 | Roles | Viewer: reads. Operator: health checks, PIN jobs and algoPINs **if their scopes allow**. Super-admin: everything, including registry, people, scopes, vault reveal/revoke, emergency lock/unlock, experiments, Reveal ID, job 15 |
 | Scopes | Checked before every igloohome operation; the call uses a token with exactly the caller's usable scopes (`tokenScopes`: no scope without an iot-pms feature; physical scopes only in the emergency token) |
 | Step-up | Reason and own password for emergency lock/unlock, job 15, experiments and vault revoke |
+| X3 machine API (`/api/x3/v1`) | No staff session: each route calls `x3Handle` (`src/server/x3/http.ts`), which needs `Authorization: Bearer <key>` with the route's scope (`cabins:read`, `credentials:write`, `credentials:read`, `credentials:reveal`, `events:read`). 401 `UNAUTHENTICATED`, 403 `SCOPE_MISSING`; the actor is `client:<name>` or `client:<name>/<X-Actor>`; responses are `no-store`; an unexpected error is a 503 that never echoes the cause |
 | Pages | Super-admin pages (`/people`, `/devices/manage`) return not-found for others |
 
 ## 11. Configuration and flags (summary)
@@ -281,7 +284,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 
 | Decision | Why | Source |
 |---|---|---|
-| Server actions + server components, no public API | Internal tool; guards stay on the server | `src/app` |
+| Server actions + server components for staff; one versioned machine API, `/api/x3/v1`, for Bobobox AU only | Staff guards stay on the server; X3 is the first outside client (plan decision X7) | `src/app`, `src/server/x3` |
 | Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`, integration-architecture §4.2 |
 | Postgres + Drizzle, PGlite for tests | Shared server with Bobobox AU (separate databases); typed queries | plan F1/F1b |
 | Registry = allowlist | Devices must be deliberately managed before any job | plan F7 |

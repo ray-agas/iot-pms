@@ -50,6 +50,13 @@
       "when": 1790739090492,
       "tag": "0006_x3_cabin_ref",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1790741492973,
+      "tag": "0007_x3_keys",
+      "breakpoints": true
     }
   ]
 }
