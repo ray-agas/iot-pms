@@ -174,16 +174,17 @@ describe("the lock's answer (plan §5.1)", () => {
     expect((await db.select().from(providerJobs).orderBy(asc(providerJobs.id))).map((j) => j.state)).toEqual(["rejected", "queued"]);
   });
 
-  test("no answer at all is never sent again blindly (rule 1, decision X1)", async () => {
+  test("no answer at all is never sent again blindly (rule 1, decision X1): nothing while its job window is open", async () => {
     const db = await cabin();
     await issue(db);
     const { calls, api } = fakeIgloohome(async () => {
       throw new Error("socket hang up");
     });
     await tick(db, api);
-    await tick(db, api, later(600));
+    await tick(db, api, later(100));
     expect(calls).toHaveLength(1);
     expect((await db.select().from(providerJobs)).map((j) => j.state)).toEqual(["unknown"]);
+    // After the window, one checking re-send follows (plan step 9, tests/unit/x3-retries.test.ts).
   });
 });
 
