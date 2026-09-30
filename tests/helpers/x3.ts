@@ -25,19 +25,42 @@ export const NOW = new Date("2026-10-02T04:00:30Z"); // 14:00:30 in Sydney
 export const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
 
 export type Call = [string, string, { jobType: number; jobData: Record<string, unknown> }];
-export type FakeApi = { createPinJob: (...args: never[]) => Promise<{ jobId: string }> };
+export type AlgoCall = [string, string, { accessName: string; variance: number; startDate: string; endDate?: string }];
+export type FakeApi = { createPinJob: (...args: never[]) => Promise<{ jobId: string }>; createAlgoPin?: (...args: never[]) => Promise<{ pin: string; pinId?: string }> };
 
-/** Records every job igloohome is asked for; answers job-1, job-2 … unless `answer` says otherwise. */
+/**
+ * Records every job and algoPIN igloohome is asked for. Jobs answer job-1, job-2 … unless `answer` says otherwise.
+ * algoPINs are deterministic like the real ones (EXP-20260928-01 K8): the same lock, start and variance, the same PIN.
+ */
 export function fakeIgloohome(answer: (n: number) => Promise<{ jobId: string }> = async (n) => ({ jobId: `job-${n}` })) {
   const calls: Call[] = [];
-  return { calls, api: { createPinJob: async (...args: unknown[]) => (calls.push(args as Call), answer(calls.length)) } };
+  const algoCalls: AlgoCall[] = [];
+  return {
+    calls,
+    algoCalls,
+    api: {
+      createPinJob: async (...args: unknown[]) => (calls.push(args as Call), answer(calls.length)),
+      createAlgoPin: async (...args: unknown[]) => {
+        algoCalls.push(args as AlgoCall);
+        const [deviceId, , body] = args as AlgoCall;
+        return { pin: algoPinOf(deviceId, body.startDate, body.variance), pinId: `algo-${algoCalls.length}` };
+      },
+    },
+  };
+}
+
+/** The fake's algoPIN for these parameters: 9 digits, like the real ones (7+). */
+export function algoPinOf(deviceId: string, startDate: string, variance: number) {
+  let h = 7;
+  for (const ch of `${deviceId}|${startDate}|${variance}`) h = (h * 31 + ch.charCodeAt(0)) % 1_000_000_000;
+  return String(100_000_000 + (h % 900_000_000));
 }
 
 const s = (name: string) => `igloohomeapi/${name}`;
 
 export async function x3Cabin() {
   const db = await openTestDb();
-  await recordSync([s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status")], "root", db);
+  await recordSync([s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status"), s("algopin-hourly")], "root", db);
   await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
   await createSpace({ name: "Cabin-02", kind: "cabin" }, "root", db);
   const [c1, c2] = await listSpaces(db);
@@ -68,7 +91,7 @@ export async function issue(db: Db, over: Record<string, unknown> = {}, now = NO
   return id;
 }
 
-export const tick = (db: Db, api: FakeApi | undefined, now = NOW, enabled = true) => runX3Tick({ db, now, enabled, api });
+export const tick = (db: Db, api: FakeApi | undefined, now = NOW, enabled = true, algoPin = true) => runX3Tick({ db, now, enabled, algoPin, api });
 
 /** The lock's answer, as igloohome's job-complete webhook (type 3) stores it. */
 export const lockAnswers = (db: Db, jobId: string, jobStatus: number, at = NOW) =>

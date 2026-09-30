@@ -1,0 +1,175 @@
+import { beforeAll, describe, expect, test } from "bun:test";
+
+import { randomBytes } from "node:crypto";
+
+import { eq } from "drizzle-orm";
+
+import { inwardHours } from "@/lib/algopin-rules";
+import { ProviderError } from "@/server/igloohome/errors";
+import type { Db } from "@/server/storage/db";
+import { accessCodes, pins, providerJobs, webhookEvents } from "@/server/storage/schema";
+import { vaultFingerprint } from "@/server/application/pin-vault";
+import { addAccessPoint, getCredential, revealCredential } from "@/server/x3/credentials";
+
+import { BRIDGE, DOOR, KEYPAD, NOW, algoPinOf, events, fakeIgloohome, issue, later, tick, x3Cabin } from "../helpers/x3";
+
+// Plan step 8a (docs/contracts/x3-v1.md §4.9): when the cabin is offline 30 minutes before the stay (or already inside
+// it), the worker stops retrying the standard PIN and issues an offline PIN (an hourly algoPIN): whole hours inward,
+// its own value, installed at once (the vendor computes it; nothing has to reach the lock).
+
+beforeAll(() => {
+  process.env.AUTH_SECRET ??= "s".repeat(40);
+  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+});
+
+const HOUR = 3_600_000;
+const iso = (s: string) => Date.parse(s);
+
+describe("inwardHours", () => {
+  test("the start rounds up and the end rounds down, in the cabin's time (contract example)", () => {
+    expect(inwardHours(iso("2026-10-02T15:20:00+10:00"), iso("2026-10-03T11:40:00+10:00"), "Australia/Sydney")).toEqual({
+      startMs: iso("2026-10-02T16:00:00+10:00"),
+      endMs: iso("2026-10-03T11:00:00+10:00"),
+    });
+    expect(inwardHours(iso("2026-10-02T15:00:00+10:00"), iso("2026-10-02T17:00:00+10:00"), "Australia/Sydney")).toEqual({
+      startMs: iso("2026-10-02T15:00:00+10:00"),
+      endMs: iso("2026-10-02T17:00:00+10:00"),
+    });
+  });
+
+  test("whole hours are local: a half-hour zone (Adelaide, +09:30) rounds to its own hours", () => {
+    expect(inwardHours(iso("2026-10-01T15:20:00+09:30"), iso("2026-10-01T18:10:00+09:30"), "Australia/Adelaide")).toEqual({
+      startMs: iso("2026-10-01T16:00:00+09:30"),
+      endMs: iso("2026-10-01T18:00:00+09:30"),
+    });
+  });
+
+  test("no whole hour inside is null; more than 672 hours is capped at 672 (the first part)", () => {
+    expect(inwardHours(iso("2026-10-02T15:10:00+10:00"), iso("2026-10-02T15:50:00+10:00"), "Australia/Sydney")).toBeNull();
+    expect(inwardHours(iso("2026-10-02T15:10:00+10:00"), iso("2026-10-02T16:50:00+10:00"), "Australia/Sydney")).toBeNull(); // 16:00–16:00
+    const long = inwardHours(iso("2026-10-02T15:00:00+10:00"), iso("2026-11-15T11:00:00+11:00"), "Australia/Sydney")!;
+    expect((long.endMs - long.startMs) / HOUR).toBe(672);
+  });
+});
+
+/** The cabin's link is down: igloohome refuses every job for its Bridge with 406. */
+const offline = () => async () => {
+  throw new ProviderError("bridge_offline", "Unable to contact bridge as it appears to be offline", { status: 406 });
+};
+const doorView = async (db: Db, id: string) => (await getCredential(db, id)).body as { status: string; accessPoints: Record<string, unknown>[] };
+const T_MINUS_31 = later(1770 - 60); // 14:29:30
+const T_MINUS_30 = later(1770); // 14:30:00, 30 minutes before the 15:00 start
+
+describe("the offline fallback (§4.9)", () => {
+  test("offline at T-30: an hourly algoPIN, whole hours inward, installed at once with method offline", async () => {
+    const db = await x3Cabin();
+    const { calls, algoCalls, api } = fakeIgloohome(offline());
+    const id = await issue(db);
+    await tick(db, api); // standard PIN: refused, the cabin is offline
+    await tick(db, api, T_MINUS_31);
+    expect(algoCalls).toEqual([]); // not yet: keep trying the standard PIN
+    await tick(db, api, T_MINUS_30);
+
+    expect(algoCalls).toEqual([[DOOR, "hourly", { accessName: "K7M3PQ", variance: 1, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:00:00+11:00" }]]);
+    const pin = algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1);
+    expect((await doorView(db, id)).accessPoints).toEqual([
+      { accessPoint: "door", status: "installed", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:00:00.000Z", since: T_MINUS_30.toISOString() },
+    ]);
+    const installed = (await events(db)).filter((e) => e.type === "credential.installed");
+    expect(installed.map((e) => e.data)).toEqual([{ accessPoint: "door", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:00:00.000Z" }]);
+    expect(await revealCredential(db, id, "client:au")).toMatchObject({ status: 200, body: { values: [{ accessPoint: "door", pin, method: "offline" }] } });
+
+    // The standard value never reached the lock: released. The algoPIN shows on the staff Access page too.
+    const vault = await db.select().from(pins).orderBy(pins.id);
+    expect(vault.map((p) => [p.kind, p.revokedAt === null])).toEqual([
+      ["custom", false],
+      ["algopin", true],
+    ]);
+    const [code] = await db.select().from(accessCodes);
+    expect(code).toMatchObject({ deviceId: DOOR, pinType: "hourly", state: "issued", actor: "x3:worker", pinFingerprint: vaultFingerprint(pin) });
+
+    const sent = calls.length;
+    await tick(db, api, later(1800));
+    expect([calls.length, algoCalls.length]).toEqual([sent, 1]); // never both methods, never twice
+  });
+
+  test("not while the cabin is online, and not while a standard write is in flight", async () => {
+    const db = await x3Cabin();
+    const { algoCalls, api } = fakeIgloohome();
+    await issue(db);
+    await tick(db, api); // the job goes out and waits for the lock's answer
+    await db.insert(providerJobs).values({ createdAt: later(10), actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId: BRIDGE, state: "rejected", errorCode: "bridge_offline" });
+    await tick(db, api, T_MINUS_30); // offline now, but a write is in flight: it may have reached the lock
+    expect(algoCalls).toEqual([]);
+
+    const db2 = await x3Cabin();
+    const online = fakeIgloohome(async () => {
+      throw new ProviderError("rate_limited", "busy", { status: 429 });
+    });
+    await issue(db2);
+    await db2.insert(webhookEvents).values({ receivedAt: NOW, dedupeKey: "logs", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} }); // online
+    await tick(db2, online.api);
+    await tick(db2, online.api, T_MINUS_30);
+    expect(online.algoCalls).toEqual([]);
+  });
+
+  test("no whole hour in the window: keep trying until it begins, then credential.failed (OFFLINE_WINDOW_TOO_SHORT)", async () => {
+    const db = await x3Cabin();
+    const { algoCalls, api } = fakeIgloohome(offline());
+    const id = await issue(db, { validFrom: "2026-10-02T15:10:00+10:00", validUntil: "2026-10-02T15:50:00+10:00" });
+    await tick(db, api);
+    await tick(db, api, later(2370)); // 14:40 = T-30: no whole hour, keep going
+    expect((await doorView(db, id)).status).toBe("pending");
+    await tick(db, api, later(4170)); // 15:10: the window began
+    expect(algoCalls).toEqual([]);
+    expect((await doorView(db, id)).status).toBe("failed");
+    const failed = (await events(db)).filter((e) => e.type === "credential.failed");
+    expect(failed.map((e) => e.data)).toEqual([{ accessPoint: "door", reason: "OFFLINE_WINDOW_TOO_SHORT" }]);
+  });
+
+  test("an algoPIN once deleted from this lock is dead there (K8): the next variance is used", async () => {
+    const db = await x3Cabin();
+    const { algoCalls, api } = fakeIgloohome(offline());
+    const dead = algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1);
+    const [del] = await db
+      .insert(providerJobs)
+      .values({ createdAt: new Date("2026-09-20T00:00:00Z"), actor: "root", kind: "pin_delete", jobType: 5, deviceId: DOOR, bridgeId: BRIDGE, state: "completed", providerJobId: "old-delete", pinFingerprint: vaultFingerprint(dead) })
+      .returning();
+    await db.insert(webhookEvents).values({ receivedAt: del.createdAt, dedupeKey: "old-delete", eventType: 3, verification: "no_key", body: { event: { data: { jobId: "old-delete", jobStatus: 0 } } } });
+    const id = await issue(db);
+    await tick(db, api);
+    await tick(db, api, T_MINUS_30);
+    expect(algoCalls.map((c) => c[2].variance)).toEqual([1, 2]);
+    expect(await revealCredential(db, id, "client:au")).toMatchObject({ body: { values: [{ pin: algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 2) }] } });
+  });
+
+  test("the bed of an offline door gets its own offline PIN, from now, even if the cabin is back online", async () => {
+    const db = await x3Cabin();
+    const { algoCalls, api } = fakeIgloohome(offline());
+    const id = await issue(db);
+    await tick(db, api);
+    await tick(db, api, T_MINUS_30); // the door: offline PIN
+    await db.insert(webhookEvents).values({ receivedAt: later(4000), dedupeKey: "back", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} }); // online again
+    const at = new Date("2026-10-02T06:10:00Z"); // 16:10, inside the stay
+    await addAccessPoint(db, { id, accessPoint: "bed", actor: "client:au" }, { now: at });
+    await tick(db, api, at);
+    expect(algoCalls[1]).toEqual([KEYPAD, "hourly", { accessName: "K7M3PQ", variance: 1, startDate: "2026-10-02T16:00:00+10:00", endDate: "2026-10-04T12:00:00+11:00" }]);
+    const values = ((await revealCredential(db, id, "client:au")).body as { values: { accessPoint: string; pin: string; method: string }[] }).values;
+    expect(values.map((v) => [v.accessPoint, v.method])).toEqual([
+      ["door", "offline"],
+      ["bed", "offline"],
+    ]);
+    expect(values[1].pin).not.toBe(values[0].pin);
+  });
+
+  test("with algoPINs switched off (IGLOOHOME_ENABLE_ALGOPIN) nothing is issued; the standard PIN keeps being tried", async () => {
+    const db = await x3Cabin();
+    const { algoCalls, api } = fakeIgloohome(offline());
+    const id = await issue(db);
+    await tick(db, api, NOW, true, false);
+    await tick(db, api, T_MINUS_30, true, false);
+    expect(algoCalls).toEqual([]);
+    expect((await doorView(db, id)).status).toBe("pending");
+    expect(await db.select().from(pins).where(eq(pins.kind, "algopin"))).toEqual([]);
+  });
+});
