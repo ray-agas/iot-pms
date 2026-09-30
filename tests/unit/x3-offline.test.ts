@@ -9,7 +9,7 @@ import { ProviderError } from "@/server/igloohome/errors";
 import type { Db } from "@/server/storage/db";
 import { accessCodes, pins, providerJobs, webhookEvents } from "@/server/storage/schema";
 import { vaultFingerprint } from "@/server/application/pin-vault";
-import { addAccessPoint, getCredential, revealCredential } from "@/server/x3/credentials";
+import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCredential } from "@/server/x3/credentials";
 
 import { BRIDGE, DOOR, KEYPAD, NOW, algoPinOf, events, fakeIgloohome, issue, later, tick, x3Cabin } from "../helpers/x3";
 
@@ -171,5 +171,69 @@ describe("the offline fallback (§4.9)", () => {
     expect(algoCalls).toEqual([]);
     expect((await doorView(db, id)).status).toBe("pending");
     expect(await db.select().from(pins).where(eq(pins.kind, "algopin"))).toEqual([]);
+  });
+});
+
+// Plan step 8b (§4.5, §4.9): an offline PIN's window can't change. An extend (or a stay longer than 672 h) gets a
+// new offline PIN that starts when the current one ends, issued 30 minutes before that: credential.value_changed.
+describe("the offline PIN's next part", () => {
+  async function offlineDoor(over: Record<string, unknown> = {}) {
+    const db = await x3Cabin();
+    const fake = fakeIgloohome(offline());
+    const id = await issue(db, over);
+    await tick(db, fake.api);
+    await tick(db, fake.api, T_MINUS_30);
+    return { db, id, ...fake };
+  }
+  const extendTo = (db: Db, id: string, validUntil: string, now = new Date("2026-10-02T06:00:00Z")) => changeWindow(db, { id, body: { validUntil }, actor: "client:au" }, { now });
+
+  test("an extend: the current PIN keeps working; 30 minutes before it ends, a new one from its end (value_changed, then window_changed)", async () => {
+    const { db, id, algoCalls, api } = await offlineDoor();
+    expect((await extendTo(db, id, "2026-10-05T12:15:00+11:00")).status).toBe(202);
+    await tick(db, api, new Date("2026-10-04T00:29:00Z")); // 11:29, 31 minutes before the 12:00 end
+    expect(algoCalls).toHaveLength(1);
+    await tick(db, api, new Date("2026-10-04T00:30:00Z"));
+    expect(algoCalls[1]).toEqual([DOOR, "hourly", { accessName: "K7M3PQ", variance: 1, startDate: "2026-10-04T12:00:00+11:00", endDate: "2026-10-05T12:00:00+11:00" }]);
+
+    const after = (await events(db)).filter((e) => e.type !== "cabin.connectivity_changed").map((e) => [e.type, e.data]);
+    expect(after.slice(1)).toEqual([
+      ["credential.value_changed", { accessPoint: "door", method: "offline" }],
+      ["credential.window_changed", { validFrom: "2026-10-02T05:00:00.000Z", validUntil: "2026-10-05T01:15:00.000Z" }],
+    ]);
+    expect((await doorView(db, id)).accessPoints[0]).toMatchObject({ status: "installed", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-05T01:00:00.000Z" });
+    expect(await revealCredential(db, id, "client:au")).toMatchObject({ body: { values: [{ pin: algoPinOf(DOOR, "2026-10-04T12:00:00+11:00", 1) }] } });
+    await tick(db, api, new Date("2026-10-04T01:00:00Z"));
+    expect(algoCalls).toHaveLength(2);
+  });
+
+  test("an offline PIN's end can't be moved earlier than it already covers", async () => {
+    const { db, id } = await offlineDoor();
+    const reply = await extendTo(db, id, "2026-10-03T11:00:00+10:00");
+    expect([reply.status, (reply.body as { error: { code: string } }).error.code]).toEqual([422, "WINDOW_INVALID"]);
+  });
+
+  test("a stay longer than 672 hours is covered in parts, each issued 30 minutes before the previous one ends", async () => {
+    const { db, algoCalls, api } = await offlineDoor({ validUntil: "2026-11-15T11:00:00+11:00" });
+    expect(algoCalls[0][2]).toMatchObject({ startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-30T16:00:00+11:00" }); // 672 h
+    await tick(db, api, new Date("2026-10-30T04:30:00Z"));
+    expect(algoCalls[1][2]).toMatchObject({ startDate: "2026-10-30T16:00:00+11:00", endDate: "2026-11-15T11:00:00+11:00" });
+    expect((await events(db)).some((e) => e.type === "credential.window_changed")).toBe(false); // nothing was asked to change
+  });
+
+  test("revoke now deletes the offline PIN through the Bridge (job 5) once it is back", async () => {
+    const db = await x3Cabin();
+    let down = true;
+    const fake = fakeIgloohome(async (n) => {
+      if (down) throw new ProviderError("bridge_offline", "offline", { status: 406 });
+      return { jobId: `job-${n}` };
+    });
+    const id = await issue(db);
+    await tick(db, fake.api);
+    await tick(db, fake.api, T_MINUS_30);
+    down = false;
+    await revokeCredential(db, { id, body: { reason: "lost_pin", when: "now" }, actor: "client:au" }, { now: later(4000) });
+    await tick(db, fake.api, later(4000));
+    const last = fake.calls.at(-1)!;
+    expect([last[0], last[2]]).toEqual([DOOR, { jobType: 5, jobData: { pin: algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1) } }]);
   });
 });
