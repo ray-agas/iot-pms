@@ -10,14 +10,16 @@ import { submitPinJob } from "../application/pin-jobs";
 import { checkHealthCheck, DEFAULT_JOB_WINDOW_MS } from "../application/safety";
 import { machineCaller } from "../application/scopes";
 import { getPinKey } from "../config";
+import { vaultRow } from "../application/pin-vault";
 import { decryptPin } from "../crypto/pin-cipher";
 import type { IgloohomeClient } from "../igloohome/client";
 import { eventOf } from "../igloohome/webhooks";
 import type { Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
-import { managedDevices, pins, providerJobs, spaces, x3AccessPoints, x3Credentials } from "../storage/schema";
+import { managedDevices, pins, providerJobs, spaces, x3AccessPoints, x3CabinLinks, x3Credentials } from "../storage/schema";
 import { appendX3Events } from "./journal";
-import { finishRevokeIfDone, windowChangedIfDone } from "./lifecycle";
+import { cabinDevices, freshPin } from "./credentials";
+import { failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReason } from "./lifecycle";
 import { offlineFallback } from "./offline";
 import { checkConnectivity, readWebhooks } from "./reader";
 
@@ -32,7 +34,7 @@ import { checkConnectivity, readWebhooks } from "./reader";
 //      through the same guard and core as the staff forms, as the machine caller, at most one open job per Bridge.
 // A window change is delete + write the same value (igloohome can't edit a PIN, HW EXP-20260929-01).
 // Rule 1 (decision X1): a refused job (it did not run) is tried again later as a new job; a job with no answer is
-// never sent again blindly. Other lock results, expiry and give-up come in plan step 9.
+// never sent again blindly: once its job window is over it is checked by sending the same action again (step 9).
 
 export const WORKER_ACTOR = "x3:worker";
 const MINUTE = 60_000;
@@ -46,14 +48,15 @@ export interface TickDeps {
   api?: Pick<IgloohomeClient, "createPinJob"> & Partial<Pick<IgloohomeClient, "createAlgoPin">>; // the machine caller's token; undefined = not configured
 }
 
-export async function runX3Tick(deps: TickDeps): Promise<{ ended: number; settled: number; used: number; links: number; offline: number; sent: number }> {
+export async function runX3Tick(deps: TickDeps): Promise<{ ended: number; settled: number; used: number; links: number; offline: number; stuck: number; sent: number }> {
   const ended = await endAtEnd(deps);
   const settled = await settle(deps);
   const used = await readWebhooks(deps);
   const links = await checkConnectivity(deps);
   const offline = await offlineFallback({ ...deps, algoPin: Boolean(deps.algoPin) });
+  const stuck = await sweepStuck(deps);
   const sent = await send(deps);
-  return { ended, settled, used, links, offline, sent };
+  return { ended, settled, used, links, offline, stuck, sent };
 }
 
 /** Retry delay after the n-th refused attempt: 30 s, 60 s, 120 s … capped at 5 minutes. */
@@ -80,43 +83,148 @@ async function endAtEnd({ db, now }: TickDeps): Promise<number> {
   return ended.length;
 }
 
+export const MAX_FAILURES = 6;
+
+type Outcome = "done" | "wait" | "retry" | "check" | "taken" | "full";
+
+/**
+ * What a job's answer means (decision X1; results: EXP-20260926-04, research 05). A webhook result is final; a result
+ * the staff pages polled (GET /jobs) is final once the job window is over. No result by then = unknown: check it by
+ * sending the same action once more (the lock can't hold a value twice, 9, nor delete one twice, 3).
+ */
+function outcomeOf(isWrite: boolean, result: number | undefined, final: boolean, windowOver: boolean, confirming: boolean): Outcome {
+  if (result !== undefined && (final || windowOver)) {
+    if (isWrite) {
+      if (result === 0) return "done";
+      if (result === 9) return confirming ? "done" : "taken"; // on the lock already: ours (a check) or someone else's
+      if (result === 12) return "full";
+    } else if (result === 0 || result === 3) return "done";
+    return "retry"; // 2 = busy, or another result: it did not run
+  }
+  return windowOver ? "check" : "wait";
+}
+
 async function settle({ db, now }: TickDeps): Promise<number> {
   // Waiting for the lock = no next action, a job sent, and a transitional status. Not filtered on the job's state: the
-  // staff pages may already have marked the same job completed from the same webhook.
+  // staff pages may already have marked the same job completed from the same webhook. A refused job is handled when
+  // it is sent (it did not run).
   const rows = await db
     .select({ ap: x3AccessPoints, job: providerJobs, credential: x3Credentials, cabinRef: spaces.ref })
     .from(x3AccessPoints)
     .innerJoin(providerJobs, eq(providerJobs.id, x3AccessPoints.lastJobId))
     .innerJoin(x3Credentials, eq(x3Credentials.id, x3AccessPoints.credentialId))
     .innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId))
-    .where(
-      and(
-        isNull(x3AccessPoints.nextAction),
-        inArray(x3AccessPoints.status, ["pending", "updating", "revoking"]),
-        isNotNull(providerJobs.providerJobId),
-        ne(providerJobs.state, "rejected"),
-      ),
-    );
+    .where(and(isNull(x3AccessPoints.nextAction), inArray(x3AccessPoints.status, ["pending", "updating", "revoking"]), ne(providerJobs.state, "rejected")));
   let settled = 0;
   for (const r of rows) {
-    const result = eventOf((await jobCompleteEvent(db, r.job.providerJobId!))?.body)?.data?.jobStatus;
+    const webhook = r.job.providerJobId ? eventOf((await jobCompleteEvent(db, r.job.providerJobId))?.body)?.data?.jobStatus : undefined;
+    const result = typeof webhook === "number" ? webhook : (r.job.rawJobStatus ?? undefined);
+    const windowOver = now.getTime() > (r.job.expiresAt ?? new Date(r.job.createdAt.getTime() + DEFAULT_JOB_WINDOW_MS)).getTime() || r.job.state === "expired";
     const isWrite = r.job.kind === "pin_create";
-    // A write succeeded with 0; a delete with 0, or 3 = the PIN was not on the lock (EXP-20260926-04 R3).
-    if (isWrite ? result !== 0 : result !== 0 && result !== 3) continue;
+    const outcome = outcomeOf(isWrite, result, typeof webhook === "number", windowOver, r.ap.confirming);
+    if (outcome === "wait") continue;
     const done = await db.transaction(async (t) => {
       const tx = t as unknown as Db;
       // Only if nobody moved this access point on since the job was sent.
       const mine = and(eq(x3AccessPoints.id, r.ap.id), eq(x3AccessPoints.lastJobId, r.job.id), isNull(x3AccessPoints.nextAction));
       const [current] = await tx.select().from(x3AccessPoints).where(mine).for("update");
       if (!current) return false;
-      await tx.update(providerJobs).set({ state: "completed", completed: 1 }).where(eq(providerJobs.id, r.job.id));
-      if (isWrite) await wrote(tx, current, r, now);
-      else await deleted(tx, current, r.job.id, now);
+      if (result !== undefined) await tx.update(providerJobs).set({ state: "completed", completed: 1 }).where(eq(providerJobs.id, r.job.id));
+      if (outcome === "done") {
+        if (isWrite) await wrote(tx, current, r, now);
+        else await deleted(tx, current, r.job.id, now);
+      } else if (outcome === "full") {
+        await failAccessPoint(tx, current, "LOCK_STORAGE_FULL", now);
+      } else if (outcome === "taken" && current.status === "pending" && current.accessPoint === "door") {
+        await newValue(tx, current, now);
+      } else if (isWrite && outcome === "retry" && current.status === "revoking") {
+        // The write did not run, so the PIN is not on the lock: nothing to delete.
+        await tx.update(x3AccessPoints).set({ status: "revoked", since: now, confirming: false }).where(eq(x3AccessPoints.id, current.id));
+        await tx.update(pins).set({ revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, current.pinId));
+        await finishRevokeIfDone(tx, current.credentialId, now, "removed");
+      } else {
+        // Again: the same action (a write, or a delete while revoking or after an unknown write under a revoke); a
+        // "taken" value on the bed or during a change is cleared by deleting it first.
+        const next = isWrite && current.status !== "revoking" && outcome !== "taken" ? "create" : "delete";
+        await again(tx, current, next, outcome === "check" ? "UNCONFIRMED" : "PROVIDER_ERROR", outcome === "check", now);
+      }
       return true;
     });
     if (done) settled++;
   }
   return settled;
+}
+
+/**
+ * One more counted try of `action`. A check goes at once (the job window is already over); a retry waits 30 s, 60 s …
+ * After MAX_FAILURES: credential.failed with `reason`, except while revoking: a revoke keeps trying (at most every
+ * 5 minutes) until the end, when the lock enforces it anyway (sweepStuck).
+ */
+async function again(tx: Db, ap: typeof x3AccessPoints.$inferSelect, action: "create" | "delete", reason: FailReason, check: boolean, now: Date) {
+  const failures = ap.failures + 1;
+  if (failures >= MAX_FAILURES && ap.status !== "revoking") return failAccessPoint(tx, ap, reason, now);
+  const wait = check ? 0 : backoffMs(failures);
+  await tx
+    .update(x3AccessPoints)
+    .set({ nextAction: action, failures, confirming: check, nextTryAt: wait ? new Date(now.getTime() + wait) : null })
+    .where(eq(x3AccessPoints.id, ap.id));
+}
+
+/**
+ * 9 on a first write, not a check: the value is on that lock already, but not ours (a PIN made outside X3). Pick another
+ * value; sibling access points not sent yet take it too, so door and bed keep the same value.
+ * ponytail: a sibling already on its lock keeps the old value; AU reads each access point's value (§4.7).
+ */
+async function newValue(tx: Db, ap: typeof x3AccessPoints.$inferSelect, now: Date) {
+  const key = getPinKey();
+  const [credential] = await tx.select().from(x3Credentials).where(eq(x3Credentials.id, ap.credentialId));
+  const devices = await cabinDevices(tx, credential.spaceId);
+  if (!key) return;
+  const pin = await freshPin(tx, devices.all);
+  const siblings = await tx
+    .select()
+    .from(x3AccessPoints)
+    .where(and(eq(x3AccessPoints.credentialId, ap.credentialId), eq(x3AccessPoints.method, "standard")));
+  for (const sib of siblings.filter((a) => a.id === ap.id || (a.nextAction === "create" && a.lastJobId === null))) {
+    const [old] = await tx.select().from(pins).where(eq(pins.id, sib.pinId));
+    const [row] = await tx
+      .insert(pins)
+      .values(vaultRow({ deviceId: sib.deviceId, kind: "custom", pinType: old.pinType, pin, accessName: old.accessName ?? undefined, startAt: old.startAt ?? undefined, endAt: old.endAt ?? undefined, actor: WORKER_ACTOR }, key))
+      .returning({ id: pins.id });
+    await tx.update(pins).set({ revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, old.id)); // never ours on that lock
+    await tx.update(x3AccessPoints).set({ pinId: row.id, nextAction: "create", nextTryAt: null, confirming: false }).where(eq(x3AccessPoints.id, sib.id));
+  }
+}
+
+/**
+ * Access points the cabin's link can't serve any more (contract §7.2):
+ *   - a PIN still not on the lock when the stay starts, with the cabin offline and no offline PIN: LOCK_UNREACHABLE;
+ *   - a window change still not done when the old end passes, offline: LOCK_UNREACHABLE;
+ *   - a revoke still not done at the credential's end: the lock refuses the PIN on its own now (HW E-X6).
+ */
+async function sweepStuck({ db, now }: TickDeps): Promise<number> {
+  const rows = await db
+    .select({ ap: x3AccessPoints, credential: x3Credentials, link: x3CabinLinks.state })
+    .from(x3AccessPoints)
+    .innerJoin(x3Credentials, eq(x3Credentials.id, x3AccessPoints.credentialId))
+    .leftJoin(x3CabinLinks, eq(x3CabinLinks.spaceId, x3Credentials.spaceId))
+    .where(inArray(x3AccessPoints.status, ["pending", "updating", "revoking"]));
+  let swept = 0;
+  for (const { ap, credential, link } of rows) {
+    const unreachable =
+      link === "offline" &&
+      ((ap.status === "pending" && ap.nextAction === "create" && now >= credential.validFrom) || (ap.status === "updating" && ap.effectiveUntil !== null && now >= ap.effectiveUntil));
+    const ended = ap.status === "revoking" && now >= credential.validUntil;
+    if (!unreachable && !ended) continue;
+    await db.transaction(async (t) => {
+      const tx = t as unknown as Db;
+      if (unreachable) return failAccessPoint(tx, ap, "LOCK_UNREACHABLE", now);
+      await tx.update(x3AccessPoints).set({ status: "revoked", nextAction: null, nextTryAt: null, confirming: false, since: now }).where(eq(x3AccessPoints.id, ap.id));
+      await finishRevokeIfDone(tx, ap.credentialId, now, "end_enforced_by_lock");
+    });
+    swept++;
+  }
+  return swept;
 }
 
 type Row = { credential: typeof x3Credentials.$inferSelect; cabinRef: string | null; job: typeof providerJobs.$inferSelect };
@@ -128,13 +236,13 @@ async function wrote(tx: Db, ap: typeof x3AccessPoints.$inferSelect, r: Row, now
   const [credential] = await tx.select().from(x3Credentials).where(eq(x3Credentials.id, ap.credentialId));
   const window = { from: ap.jobFrom ?? jobWindow(r.credential, r.job.createdAt).from, until: ap.jobUntil ?? r.credential.validUntil };
   if (ap.status === "revoking") {
-    await tx.update(x3AccessPoints).set({ nextAction: "delete", effectiveFrom: window.from, effectiveUntil: window.until }).where(eq(x3AccessPoints.id, ap.id));
+    await tx.update(x3AccessPoints).set({ nextAction: "delete", effectiveFrom: window.from, effectiveUntil: window.until, failures: 0, confirming: false }).where(eq(x3AccessPoints.id, ap.id));
     return;
   }
   const stale = window.until.getTime() !== credential.validUntil.getTime();
   await tx
     .update(x3AccessPoints)
-    .set({ status: stale ? "updating" : "installed", nextAction: stale ? "delete" : null, since: now, effectiveFrom: window.from, effectiveUntil: window.until })
+    .set({ status: stale ? "updating" : "installed", nextAction: stale ? "delete" : null, since: now, effectiveFrom: window.from, effectiveUntil: window.until, failures: 0, confirming: false })
     .where(eq(x3AccessPoints.id, ap.id));
   if (ap.status === "pending") {
     const data = { accessPoint: ap.accessPoint, method: ap.method, effectiveFrom: window.from.toISOString(), effectiveUntil: window.until.toISOString() };
@@ -146,10 +254,10 @@ async function wrote(tx: Db, ap: typeof x3AccessPoints.$inferSelect, r: Row, now
 /** Job 5 confirmed: the PIN is off the lock. For a revoke that is the end; for a window change, write it again. */
 async function deleted(tx: Db, ap: typeof x3AccessPoints.$inferSelect, jobId: number, now: Date) {
   if (ap.status === "updating") {
-    await tx.update(x3AccessPoints).set({ nextAction: "create" }).where(eq(x3AccessPoints.id, ap.id));
+    await tx.update(x3AccessPoints).set({ nextAction: "create", failures: 0, confirming: false }).where(eq(x3AccessPoints.id, ap.id));
     return;
   }
-  await tx.update(x3AccessPoints).set({ status: "revoked", since: now }).where(eq(x3AccessPoints.id, ap.id));
+  await tx.update(x3AccessPoints).set({ status: "revoked", since: now, failures: 0, confirming: false }).where(eq(x3AccessPoints.id, ap.id));
   await tx.update(pins).set({ revokeJobId: jobId, revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, ap.pinId)); // the value is free again
   await finishRevokeIfDone(tx, ap.credentialId, now, "removed");
 }
@@ -208,16 +316,24 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
     const result = await submitPinJob({ kind, deviceId: row.ap.deviceId, decision, jobData, actor: WORKER_ACTOR, api, db, now });
     const attempts = row.ap.attempts + 1;
     const refused = !result.ok && result.status !== undefined; // igloohome answered no: the job did not run
+    // An offline Bridge is not counted: the offline PIN and sweepStuck handle it. Any other refusal is.
+    const counted = refused && result.code !== "bridge_offline";
+    const failures = row.ap.failures + (counted ? 1 : 0);
     await db
       .update(x3AccessPoints)
       .set({
         lastJobId: result.id,
         attempts,
+        failures,
         nextAction: refused ? row.ap.nextAction : null,
-        nextTryAt: refused ? new Date(now.getTime() + backoffMs(attempts)) : null,
+        nextTryAt: refused ? new Date(now.getTime() + backoffMs(counted ? failures : attempts)) : null,
         ...(kind === "pin_create" && { jobFrom: window.from, jobUntil: window.until }),
       })
       .where(eq(x3AccessPoints.id, row.ap.id));
+    if (counted && failures >= MAX_FAILURES && row.ap.status !== "revoking") {
+      const [ap] = await db.select().from(x3AccessPoints).where(eq(x3AccessPoints.id, row.ap.id));
+      await db.transaction((t) => failAccessPoint(t as unknown as Db, ap, "PROVIDER_ERROR", now));
+    }
     sent++;
   }
   return sent;

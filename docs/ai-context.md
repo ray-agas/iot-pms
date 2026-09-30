@@ -234,7 +234,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0011` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0012` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -249,7 +249,7 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `managed_devices` | The registry / allowlist | Full device IDs |
 | `x3_keys` | X3 machine keys: client, SHA-256 of the key, scopes, revoked | At most 2 active per client (rotation); the key itself is never stored |
 | `x3_credentials` | X3 credentials: AU's UUID, cabin (`space_id`), holder, label, window, request hash, revoke fields, `window_change_open` (a `window_changed` event still owed) | One not-revoked credential per cabin per window (checked under a per-cabin advisory lock) |
-| `x3_access_points` | One row per credential and lock (`door` = door lock, `bed` = keypad): device, method, `pin_id` → vault, status, `next_action` (`create` = job 4, `delete` = job 5, null = waiting for the lock or done), effective window, the window the last write job carried (`job_from/until`), `first_used_at` / `last_used_at` (credential.used), attempts, `next_try_at`, last job | `next_action` + `next_try_at` are the worker's queue (no separate task table) |
+| `x3_access_points` | One row per credential and lock (`door` = door lock, `bed` = keypad): device, method, `pin_id` → vault, status, `next_action` (`create` = job 4, `delete` = job 5, null = waiting for the lock or done), effective window, the window the last write job carried (`job_from/until`), `first_used_at` / `last_used_at` (credential.used), attempts, `failures` (counted, 6 = give up), `confirming` (an unknown outcome being checked), `next_try_at`, last job | `next_action` + `next_try_at` are the worker's queue (no separate task table) |
 | `x3_cursors` | The X3 worker's read positions (`webhooks` = last `webhook_events` id read) | Moved in the same transaction as the events it produced |
 | `x3_cabin_links` | The link state last reported to AU per X3 cabin (state, since, neutral signal) | `cabin.connectivity_changed` only on a change |
 | `x3_events` | The X3 journal read by AU (`GET /events`): seq, `evt_` id, type, credential, cabin, data | **Append-only** (trigger refuses UPDATE, DELETE, TRUNCATE); writers take one advisory lock so `seq` follows commit order; never a PIN |
@@ -304,7 +304,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 
 ## 13. Business rules and invariants (do not break)
 
-1. A job POST is never repeated blindly. A job row is written before the POST. A new attempt is a **new job row**, made only once the previous job is known to have failed or not run (refused, e.g. 406 Bridge offline, or expired and confirmed absent); an unknown outcome is checked first, never guessed (plan decision X1, for the X3 worker's retries).
+1. A job POST is never repeated blindly. A job row is written before the POST. A new attempt is a **new job row**, made only once the previous job is known not to have run (refused, e.g. 406 Bridge offline; or a result such as 2 "busy"). An unknown outcome (no answer by the end of the job window) is **checked** by sending the same action once more, which is safe because a lock can't hold a value twice (9) or delete one twice (3); nothing else is done with that access point until the check answers (plan decision X1, X3 worker step 9).
 2. Job types 1/2 only through `createLockJob`, 4/5 only through `createPinJob`, 9/10/15 only through `createProxiedJob`. Unsupported types are never sent.
 3. Every Bridge job passes `checkHealthCheck`; every algoPIN passes `checkAlgoPinIssue` plus `checkAlgoPin`. The server decides; the UI only displays the decision.
 4. Only enabled managed devices (and their managed Bridge) can receive jobs.

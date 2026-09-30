@@ -448,3 +448,37 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - The secret gives the newest part only; AU's email should say from when it works.
   - A revoke-now in the 30 minutes before a switch deletes the new part only; the old one still ends by itself.
 
+### Step 9: answers, checks, retries and giving up (done 2026-09-30)
+- **What (`worker.ts`, migration `0012`: `failures`, `confirming` on `x3_access_points`):**
+  - **Every answer has an outcome** (`outcomeOf`). A webhook result is final; a result the staff pages polled (`raw_job_status`) is final once the job window is over.
+    - write 0, delete 0 or 3 → done;
+    - 2 ("busy") or another result → it did not run: again as a new job after 30 s, 60 s … (counted);
+    - 12 → `credential.failed LOCK_STORAGE_FULL`;
+    - 9 on a first write → the value is someone else's on that lock: a new value (`newValue`; siblings not sent yet take it too);
+    - 9 on a checking re-send → it was ours: installed.
+  - **An unknown outcome** (no result by the end of the job window, or no answer to the POST at all) is **checked**: the same action is sent once more, at once, with `confirming` set. A write answers 9 if the value is already there; a delete answers 3 if the PIN is already gone. This replaces step 5's "never re-sent" (that test now checks the job window only). While `confirming`, the offline fallback does not touch that access point.
+  - **Giving up:** 6 counted failures → `credential.failed` (`UNCONFIRMED` if the lock never answered, else `PROVIDER_ERROR`), with an audit row `x3.failed` for staff (`failAccessPoint` in `lifecycle.ts`, also used by the offline fallback). "Bridge offline" refusals are not counted.
+  - **`sweepStuck`:**
+    - still not on the lock when the stay starts, with the cabin offline and no offline PIN → `LOCK_UNREACHABLE`;
+    - a window change not done when the old end passes, offline → `LOCK_UNREACHABLE`;
+    - a revoke not done by the credential's end → revoked `end_enforced_by_lock`. A revoke never "fails"; it keeps trying at most every 5 minutes until then.
+- **RED:** `bun test tests/unit/x3-retries.test.ts` → 10 fail (commit `da7a466`).
+- **GREEN:** the same file, 10 pass; `bun run check` 262 pass, typecheck + lint clean. The user's dev server applied `0012` on reload.
+- **Found on the way:** step 8's test "not while a standard write is in flight" failed with the first version. Once the job window passed, the unknown write became a checking re-send, and the offline fallback then issued an algoPIN beside a PIN that may be on the lock. The fix is the `confirming` guard in `offline.ts`; that test now guards it.
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | No answer within the job window: nothing more; after it, the same write once more; 9 = installed, one `credential.installed` | `x3-retries.test.ts` "no answer within the job window…" |
+| 2 | No answer to the POST at all: the same, after the job window | "no answer to the POST at all…" |
+| 3 | A job polled as busy and expired (job 191's shape) did not run: again after 30 s | "a job the staff pages already polled…" |
+| 4 | 2 (busy): again as a new job after 30 s; the first job `completed` | "2 (busy)…" |
+| 5 | 12: `LOCK_STORAGE_FULL`, an `x3.failed` audit row, nothing more sent | "12 (storage full)…" |
+| 6 | 9 on a first write: a new value, the old vault row released | "9 on a first write…" |
+| 7 | Refused (not offline) 6 times → `PROVIDER_ERROR` | "refused again and again…" |
+| 8 | Never an answer, even to the checks → `UNCONFIRMED` after 6 | "never an answer…" |
+| 9 | Offline refusals don't count; still not on the lock at the stay's start (algoPINs off) → `LOCK_UNREACHABLE` | "offline refusals don't count…" |
+| 10 | A revoke that can't reach the lock never fails: at the end, `end_enforced_by_lock` | "a revoke that can't reach the lock…" |
+| 11 | No offline PIN while an unknown write is being checked | `x3-offline.test.ts` "not while … a standard write is in flight" |
+
+- **Not run live:** the worker still has not run against the real database; that is the bench (steps 10–11).
+

@@ -15,13 +15,14 @@ import { ProviderError } from "../igloohome/errors";
 import type { Db } from "../storage/db";
 import { accessCodes, pins, spaces, x3AccessPoints, x3CabinLinks, x3Credentials } from "../storage/schema";
 import { appendX3Events } from "./journal";
-import { windowChangedIfDone } from "./lifecycle";
+import { failAccessPoint, windowChangedIfDone } from "./lifecycle";
 
 // The offline PIN (docs/contracts/x3-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
 // stay (or already inside it), X3 stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
 // computes it and the lock checks it on its own, so it works with the Bridge down; nothing has to reach the lock.
 //   - Whole local hours inside the window (start up, end down): never valid outside what AU asked for.
-//   - Never both methods on one access point: only an access point with nothing in flight (next action "create").
+//   - Never both methods on one access point: only an access point with nothing in flight (next action "create") and
+//     no unknown write being checked (`confirming`).
 //   - The bed of an offline door is offline too: an algoPIN (7+ digits) can't be written as a 6-digit custom PIN.
 //   - A deleted algoPIN is dead on that lock for good (EXP-20260928-01 K8): try the next variance.
 
@@ -49,6 +50,7 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
         eq(x3AccessPoints.status, "pending"),
         eq(x3AccessPoints.nextAction, "create"),
         eq(x3AccessPoints.method, "standard"),
+        eq(x3AccessPoints.confirming, false), // an earlier write's outcome is still being checked: it may be on the lock
         isNull(x3Credentials.revokedAt),
         or(isNull(x3Credentials.revokeWhen), eq(x3Credentials.revokeWhen, "at_end")),
       ),
@@ -209,11 +211,6 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
   return true;
 }
 
-/** credential.failed (contract §7.2): this access point will not get the PIN. */
-async function fail(db: Db, r: Row, reason: string, now: Date) {
-  await db.transaction(async (t) => {
-    const tx = t as unknown as Db;
-    await tx.update(x3AccessPoints).set({ status: "failed", nextAction: null, nextTryAt: null, since: now }).where(eq(x3AccessPoints.id, r.ap.id));
-    await appendX3Events(tx, [{ type: "credential.failed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data: { accessPoint: r.ap.accessPoint, reason } }], now);
-  });
+async function fail(db: Db, r: Row, reason: "OFFLINE_WINDOW_TOO_SHORT" | "PROVIDER_ERROR", now: Date) {
+  await db.transaction((t) => failAccessPoint(t as unknown as Db, r.ap, reason, now));
 }

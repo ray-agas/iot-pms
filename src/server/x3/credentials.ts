@@ -316,7 +316,7 @@ async function existing(db: Db, id: string, hash: string): Promise<X3Reply | und
 }
 
 /** Enabled devices of the cabin, and which of them is each access point (the same rule as GET /cabins). */
-async function cabinDevices(db: Db, spaceId: number) {
+export async function cabinDevices(db: Db, spaceId: number) {
   const rows = await db
     .select({ deviceId: managedDevices.deviceId, role: managedDevices.role })
     .from(managedDevices)
@@ -332,7 +332,7 @@ async function cabinDevices(db: Db, spaceId: number) {
  * D5: iot-pms picks the value. 6 random digits, not easy to guess, and held by no device of the cabin (vault rows not
  * revoked), so adding the bed later can't collide with a value already on the keypad.
  */
-async function freshPin(tx: Db, deviceIds: string[], random = () => String(randomInt(0, 1_000_000)).padStart(6, "0")): Promise<string> {
+export async function freshPin(tx: Db, deviceIds: string[], random = () => String(randomInt(0, 1_000_000)).padStart(6, "0")): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const pin = random();
     if (isEasyPin(pin)) continue;

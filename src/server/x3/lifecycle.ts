@@ -6,6 +6,7 @@ import { localHourStart } from "@/lib/algopin-rules";
 
 import type { Db } from "../storage/db";
 import { spaces, x3AccessPoints, x3Credentials } from "../storage/schema";
+import { audit } from "../users";
 import { appendX3Events } from "./journal";
 
 // Credential-level outcomes that depend on every access point (docs/contracts/x3-v1.md §4.5, §4.6). Both the API and
@@ -40,4 +41,17 @@ export async function windowChangedIfDone(tx: Db, credentialId: string, now: Dat
   await tx.update(x3Credentials).set({ windowChangeOpen: false }).where(eq(x3Credentials.id, credentialId));
   const data = { validFrom: credential.validFrom.toISOString(), validUntil: credential.validUntil.toISOString() };
   await appendX3Events(tx, [{ type: "credential.window_changed", credentialId, cabinRef: cabinRef ?? undefined, data }], now);
+}
+
+export type FailReason = "LOCK_UNREACHABLE" | "OFFLINE_WINDOW_TOO_SHORT" | "LOCK_STORAGE_FULL" | "UNCONFIRMED" | "PROVIDER_ERROR";
+
+/**
+ * credential.failed (contract §7.2): this access point will not get the PIN; nothing more is sent for it. An audit
+ * row tells staff (the Registry and Access activity show it). AU's reaction is the FR-505 ladder (an ops alert in the slice).
+ */
+export async function failAccessPoint(tx: Db, ap: { id: number; credentialId: string; accessPoint: string }, reason: FailReason, now: Date): Promise<void> {
+  const [c] = await tx.select({ cabinRef: spaces.ref }).from(x3Credentials).innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId)).where(eq(x3Credentials.id, ap.credentialId));
+  await tx.update(x3AccessPoints).set({ status: "failed", nextAction: null, nextTryAt: null, confirming: false, since: now }).where(eq(x3AccessPoints.id, ap.id));
+  await appendX3Events(tx, [{ type: "credential.failed", credentialId: ap.credentialId, cabinRef: c?.cabinRef ?? undefined, data: { accessPoint: ap.accessPoint, reason } }], now);
+  await audit("x3:worker", "x3.failed", c?.cabinRef ?? undefined, `${ap.accessPoint}: ${reason}`, tx);
 }

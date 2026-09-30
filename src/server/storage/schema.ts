@@ -320,6 +320,8 @@ export const x3AccessPoints = pgTable(
     jobFrom: ts("job_from"), // the window the last write job carried (the credential may change while it is in flight)
     jobUntil: ts("job_until"),
     attempts: integer("attempts").notNull().default(0),
+    failures: integer("failures").notNull().default(0), // counted failures of the current action; 6 = give up (step 9)
+    confirming: boolean("confirming").notNull().default(false), // the job in flight re-checks an unknown outcome: 9 / 3 = done
     nextTryAt: ts("next_try_at"),
     lastJobId: integer("last_job_id").references(() => providerJobs.id),
   },
