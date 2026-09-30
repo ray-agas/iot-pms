@@ -834,7 +834,7 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace
                   >
                     <label className="flex flex-col gap-1 text-xs font-medium">
                       X3 name (empty = not an X3 cabin)
-                      <input value={x3.ref} maxLength={40} onChange={(e) => setX3({ ...x3, ref: e.target.value })} placeholder="e.g. SYD01-C07" className={cn(field, "uppercase")} />
+                      <input value={x3.ref} maxLength={40} onChange={(e) => setX3({ ...x3, ref: e.target.value })} placeholder="e.g. SYD01-C07" className={cn(field, "uppercase placeholder:normal-case")} />
                     </label>
                     <label className="flex flex-col gap-1 text-xs font-medium">
                       Time zone (required for X3)

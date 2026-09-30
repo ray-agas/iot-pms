@@ -174,5 +174,11 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 | 5 | Every change is audited with only what changed | same |
 | 6 | The database refuses a `ref` without a time zone even if the app is bypassed | "the database also refuses…" |
 
-- **Not verified in a browser:** the X3 button needs a staff login; you check it on your next `bun run dev`. Startup applies migration 0006 (it only adds a column and two constraints).
+- **Browser check (2026-09-30, local dev on :3000, signed in as the super-admin, on Cabin-Testing only; Cabin-01 untouched):**
+  - Save `syd01-c99` → banner "Cabin-Testing is X3 cabin SYD01-C99", the row shows `X3 SYD01-C99`, audit `space.update · X3 name SYD01-C99`.
+  - Empty time zone → "An X3 cabin needs its own time zone"; `Asia/Jakart` → "Unknown time zone".
+  - Cabin-01 taking `SYD01-C99` → `X3 name "SYD01-C99" is already used`; `SYD 01` → the format message.
+  - Cleared again → "Cabin-Testing is no longer an X3 cabin", audit `X3 name removed`. Refused saves write no audit row.
+  - In Postgres: migration 0006 applied, both constraints present, both refs null again; a direct `UPDATE` setting a ref with no zone was refused by `spaces_ref_needs_time_zone`.
+  - Found and fixed: the upper-case style also shouted the hint text; now `placeholder:normal-case`.
 - **For step 3:** once credentials exist, changing or clearing the `ref` of a cabin with a live credential must be refused, or AU loses track of that cabin.
