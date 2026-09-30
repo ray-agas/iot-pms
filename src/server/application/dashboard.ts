@@ -18,7 +18,7 @@ import { TokenProvider } from "../igloohome/token";
 import { listApiCalls, recordApiCall, type ApiCallView, type CallSource } from "../storage/api-calls";
 import { getDb, type Db } from "../storage/db";
 import { deviceState, providerJobs, webhookEvents } from "../storage/schema";
-import { newestBridgeSignals, SIGNAL_NOTE, type BridgeSignalRow } from "@/lib/bridge-status";
+import { newestBridgeSignals, SIGNAL_NOTE, type BridgeSignal, type BridgeSignalRow } from "@/lib/bridge-status";
 import { backfillFromAccount, listManaged, listSpaces, type DeviceRole, type SpaceKind } from "./device-registry";
 import { READ_SCOPES, tokenScopes } from "@/lib/scopes";
 
@@ -164,7 +164,7 @@ export const getConnection = cache(async (): Promise<{ data?: ConnectionView; er
 
 // --- Site: properties, devices, Bridges ----------------------------------------------
 
-export type BridgeStatus = { online: boolean; since: string; evidence: Evidence; note: string } | undefined;
+export type BridgeStatus = { online: boolean; since: string; evidence: Evidence; note: string; signal: BridgeSignal } | undefined;
 
 // Views are sent to the browser, so they carry display IDs only (CLAUDE.md §11). `id` = redacted device ID.
 // ponytail: display IDs could collide (same prefix + last 2 chars); switch to an opaque server-side key if they ever do.
@@ -242,7 +242,7 @@ export async function latestBridgeStatus(database?: Db): Promise<Map<string, Bri
 
   const map = new Map<string, BridgeStatus>();
   for (const [id, s] of newestBridgeSignals(signals))
-    map.set(id, { online: s.online, since: s.at.toISOString(), evidence: s.verified ? "API" : "UNVERIFIED", note: SIGNAL_NOTE[s.signal] });
+    map.set(id, { online: s.online, since: s.at.toISOString(), evidence: s.verified ? "API" : "UNVERIFIED", note: SIGNAL_NOTE[s.signal], signal: s.signal });
   return map;
 }
 

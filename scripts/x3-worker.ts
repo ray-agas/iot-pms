@@ -19,7 +19,7 @@ while (!stopping) {
   try {
     const caller = await machineCaller(db);
     const result = await runX3Tick({ db, now: new Date(), enabled, api: igloohomeAs(caller.scopes) });
-    if (result.sent || result.settled || result.ended) console.info(`[x3-worker] sent ${result.sent}, settled ${result.settled}, ended ${result.ended}`);
+    if (Object.values(result).some(Boolean)) console.info(`[x3-worker] ${Object.entries(result).map(([k, n]) => `${k} ${n}`).join(", ")}`);
   } catch (error) {
     console.error("[x3-worker] tick failed:", (error as Error)?.name ?? "error"); // never the message: it may quote vendor text
   }

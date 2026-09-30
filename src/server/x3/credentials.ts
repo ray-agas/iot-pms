@@ -370,6 +370,6 @@ async function view(db: Db, id: string) {
       since: a.since.toISOString(),
     })),
     revokeAt: c.credential.revokeWhen === "at_end" ? c.credential.validUntil.toISOString() : null,
-    lastUsedAt: null, // credential.used arrives with the webhook reader (plan step 7)
+    lastUsedAt: aps.reduce<Date | null>((newest, a) => (a.lastUsedAt && (!newest || a.lastUsedAt > newest) ? a.lastUsedAt : newest), null)?.toISOString() ?? null,
   };
 }

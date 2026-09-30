@@ -212,7 +212,8 @@ export interface AccessCodeView {
 }
 
 // LOG_TYPES 19–26: "Unlocked with PIN", "One-time PIN used", first use of permanent/duration/weekly/… PINs.
-const PIN_SUCCESS = new Set([19, 20, 21, 22, 23, 24, 25, 26]);
+/** Lock-log types of a successful PIN entry (16/17 are refusals). Also read by X3's credential.used. */
+export const PIN_SUCCESS = new Set([19, 20, 21, 22, 23, 24, 25, 26]);
 
 /**
  * Delete jobs (5) for this PIN on this device. algoPINs are deterministic: the same lock, type, start hour and

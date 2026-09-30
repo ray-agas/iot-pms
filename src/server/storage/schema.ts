@@ -315,6 +315,8 @@ export const x3AccessPoints = pgTable(
     since: ts("since").notNull(),
     effectiveFrom: ts("effective_from"), // the window the lock enforces, once installed
     effectiveUntil: ts("effective_until"),
+    firstUsedAt: ts("first_used_at"), // credential.used: the first successful entry on this lock (firstUse)
+    lastUsedAt: ts("last_used_at"), // the newest one reported; a log at or before it is not reported again
     jobFrom: ts("job_from"), // the window the last write job carried (the credential may change while it is in flight)
     jobUntil: ts("job_until"),
     attempts: integer("attempts").notNull().default(0),
@@ -343,4 +345,21 @@ export const x3Events = pgTable("x3_events", {
   cabinRef: text("cabin_ref"),
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   occurredAt: ts("occurred_at").notNull(),
+});
+
+/** Read positions of the X3 worker, e.g. "webhooks" = the last webhook_events id it has read (plan step 7). */
+export const x3Cursors = pgTable("x3_cursors", {
+  name: text("name").primaryKey(),
+  position: bigint("position", { mode: "number" }).notNull(),
+});
+
+/** The link state last reported to Bobobox AU per X3 cabin (cabin.connectivity_changed, contract §6). */
+export const x3CabinLinks = pgTable("x3_cabin_links", {
+  spaceId: integer("space_id")
+    .primaryKey()
+    .references(() => spaces.id, { onDelete: "cascade" }),
+  state: text("state").notNull().$type<"online" | "offline" | "unknown">(),
+  since: ts("since"),
+  signal: text("signal"),
+  updatedAt: ts("updated_at").notNull(),
 });

@@ -381,3 +381,27 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 - **RED:** `bun test tests/unit/safety.test.ts tests/unit/x3-changes.test.ts` → the Bridge's third job started at 120 s instead of 160 s (commit `092cc66`).
 - **GREEN:** `bun run check` 234 pass, typecheck + lint clean. Two step 6 timelines were updated to the new pacing: a third job in a minute now waits, which is the rule working. The staff Access page still renders on the user's dev server.
 
+### Step 7: the webhook reader (done 2026-09-30)
+- **What (`src/server/x3/reader.ts`, one more step of each worker tick):**
+  - `readWebhooks`: reads `webhook_events` in id order from the `webhooks` cursor (`x3_cursors`, migration `0011`), 200 at a time, and only rows received at least 2 s ago, so an insert still committing under a lower id is not skipped. The events it writes and the new cursor commit together, so each webhook is read exactly once. Intake still only stores (rule 12).
+  - **`credential.used`:** a type-5 log entry that is a successful PIN entry (types 19–26, the same set as the staff `firstUse`, now exported as `PIN_SUCCESS`), whose fingerprint is an X3 access point's PIN on **the same lock**, and that is not older than the credential (60 s clock slack; rule 10). The data is `{ accessPoint, usedAt (the lock's entry time), firstUse, verified }`:
+    - `firstUse` is true only on that access point's first reported use (`first_used_at`);
+    - an entry at or before `last_used_at` is not reported again;
+    - `verified` is the webhook's signature result (false until igloohome gives us the key, contract §8).
+
+    The credential status now shows `lastUsedAt`.
+  - **`checkConnectivity` / `cabin.connectivity_changed`:** each X3 cabin's newest Bridge signal (the same rule as `GET /cabins`, now also returning which signal) is compared with the last state reported (`x3_cabin_links`). An event only on a change, with `{ state, since, signal }` in neutral words: `link_report` (the vendor's connection event), `lock_activity` (a lock-log upload), `command_refused` (a job refused as offline). On first sight only `offline` is reported; a start-up `online` or `unknown` is not news.
+- **RED:** `bun test tests/unit/x3-reader.test.ts` → the 4 tests that expect events got none (commit `5636d42`). The "doesn't count" test passed before any code existed, so it was mutation-checked afterwards: without the successful-entry filter it fails, and without the "not older than the credential" filter it fails.
+- **GREEN:** the same file, 5 pass; `bun run check`: typecheck + lint clean, 239 pass. The user's dev server applied `0011` on reload (12 of 12).
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | A successful entry with the PIN on the same lock → `credential.used` once, `firstUse` only the first time; `verified` from the webhook; `lastUsedAt` in the status | `x3-reader.test.ts` "a successful entry…" |
+| 2 | Refused entries, other PINs, the PIN on a lock that doesn't hold it for this credential, and entries older than the credential are not reported | "refusals, other PINs…" (mutation-checked) |
+| 3 | A keypad entry is a use of the bed | "the bed…" |
+| 4 | A change of the Bridge's newest signal is reported with the neutral signal; no change, no event; an unknown first sight is silent | "changes of the Bridge's newest signal…" |
+| 5 | An X3 cabin first seen offline is reported; a cabin without an X3 name never is | "an X3 cabin seen offline…" |
+
+- **Checked against the real data (the user's database, inside one transaction that was rolled back, so nothing stayed):** with Cabin-01 named `VERIFY-C1` inside the transaction, the reader worked through all 649 stored webhooks in 4 batches without an error: 0 `credential.used` (no X3 credentials exist), 0 connectivity events (Cabin-01's Bridge is online and a first-sight online is silent). After the rollback: 0 events, no cursor, Cabin-01 has no X3 name.
+- **For the bench:** B7 (unplug/replug the Bridge) and B8 (type the PIN at the door) now have their events; the delays are measured there.
+

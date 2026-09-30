@@ -19,7 +19,19 @@ export interface X3Cabin {
   connectivity: { state: "online" | "offline" | "unknown"; since: string | null };
 }
 
+/** Vendor-neutral names for how X3 learned the link state (contract §6). */
+const SIGNAL = { connection_event: "link_report", lock_logs: "lock_activity", rejected_offline: "command_refused" } as const;
+
 export async function listX3Cabins(db: Db, onlyRef?: string): Promise<X3Cabin[]> {
+  return (await loadCabins(db, onlyRef)).map(({ cabinRef, timeZone, accessPoints, connectivity: { state, since } }) => ({ cabinRef, timeZone, accessPoints, connectivity: { state, since } }));
+}
+
+/** Every X3 cabin's link state and the signal it came from; the worker compares it with the last one it reported. */
+export async function x3CabinLinks(db: Db) {
+  return (await loadCabins(db)).map((c) => ({ spaceId: c.spaceId, cabinRef: c.cabinRef, ...c.connectivity }));
+}
+
+async function loadCabins(db: Db, onlyRef?: string) {
   const rows = await db
     .select({ id: spaces.id, ref: spaces.ref, timeZone: spaces.timeZone })
     .from(spaces)
@@ -44,10 +56,13 @@ export async function listX3Cabins(db: Db, onlyRef?: string): Promise<X3Cabin[]>
       .filter((s) => s !== undefined)
       .sort((a, b) => b.since.localeCompare(a.since))[0];
     return {
+      spaceId: space.id,
       cabinRef: space.ref!,
       timeZone: space.timeZone!, // required with a ref (spaces_ref_needs_time_zone)
       accessPoints,
-      connectivity: newest ? { state: newest.online ? "online" : "offline", since: newest.since } : { state: "unknown", since: null },
+      connectivity: newest
+        ? { state: newest.online ? ("online" as const) : ("offline" as const), since: newest.since, signal: SIGNAL[newest.signal] as string | null }
+        : { state: "unknown" as const, since: null, signal: null },
     };
   });
 }
