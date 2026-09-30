@@ -13,7 +13,7 @@ import { atLeast, type DeviceKind } from "@/server/domain/models";
 import { redactDeviceId } from "@/server/igloohome/redaction";
 import { listAudit } from "@/server/users";
 
-import { adoptBridgeAction, adoptDeviceAction, createSpaceAction, previewBridgeAction, revealDeviceIdAction, deleteSpaceAction, removeManagedAction, updateManagedAction } from "./actions";
+import { adoptBridgeAction, adoptDeviceAction, createSpaceAction, previewBridgeAction, revealDeviceIdAction, deleteSpaceAction, removeManagedAction, updateManagedAction, updateSpaceAction } from "./actions";
 
 export const metadata: Metadata = { title: "Manage devices · iot-pms" };
 
@@ -48,6 +48,7 @@ export default async function ManageDevicesPage() {
     name: s.name,
     kind: s.kind,
     timeZone: s.timeZone ?? undefined,
+    ref: s.ref ?? undefined,
     propertyName: properties.find((p) => p.id === s.propertyId)?.name,
     devices: s.devices,
     bridges: managedRows.filter((m) => m.spaceId === s.id && m.kind === "bridge").length,
@@ -74,6 +75,7 @@ export default async function ManageDevicesPage() {
         liveError={site.error?.message}
         createSpace={createSpaceAction}
         deleteSpace={deleteSpaceAction}
+        updateSpace={updateSpaceAction}
         adopt={adoptDeviceAction}
         preview={previewBridgeAction}
         adoptBridge={adoptBridgeAction}

@@ -92,7 +92,7 @@ flowchart LR
 | **Device kinds** | `lock`, `keypad`, `bridge`, `switch`, `fob`, `unknown`, derived from the device-ID prefix and API type. Full IDs look like `IGB4…`; the UI shows a **display ID** `IGB4••••••d0` | `mapping.ts`, `redaction.ts` |
 | **Bridge** | Wi-Fi hub. Every remote job (1/2/4/5/9/10/15) goes igloohome cloud → Bridge → device over Bluetooth. Links are reported **on the Bridge and keypad records, not on locks** (API) | `health-check.ts` `loadTargets` |
 | **Switch SW1X + keypad EK2X** | **The keypad holds and checks PINs; the switch is the motor.** A PIN typed on the keypad → keypad log 19/20 → switch log 11 (open) → switch log 48 (auto-relock, 4–6 s). The switch cannot hold PINs; the keypad cannot move anything (HW, EXP-20260928-01) | `src/lib/device-support.ts` |
-| **Space** | A Bobobox **cabin or room** (`kind cabin | room`), optionally linked to an igloohome property and time zone | `spaces` table, `device-registry.ts` |
+| **Space** | A Bobobox **cabin or room** (`kind cabin | room`), optionally linked to an igloohome property and time zone. An **X3 cabin** also has `ref`, the `cabinRef` agreed with Bobobox AU (e.g. `SYD01-C07`), and must have its own time zone | `spaces` table, `device-registry.ts` |
 | **Device registry** | Devices iot-pms manages, placed in a space with a role (door_lock, bed_lock, keypad, switch, bridge) and `enabled | disabled`. **Enabled managed devices are the allowlist** every guard reads. Adding a Bridge can bring its linked devices along | `managed_devices`, `device-registry.ts` |
 | **Job** | A Bridge job row (`provider_jobs`), written *before* the POST (so a crash shows "unknown", never nothing). States: `requested → queued → completed | expired | rejected | unknown`. **Settled from the job-complete webhook on read** (`settle()`), otherwise from polling `GET /jobs/{id}` | `health-check.ts` |
 | **algoPIN** | A PIN computed by igloohome, checked offline by the device (no Bridge). Types: one-time, hourly, daily, permanent. Start is hour-aligned. Hourly/daily/permanent must be **typed once within 24 h** or they stop working. **Deterministic:** same device + type + start hour + variance → same PIN; **a deleted algoPIN stays refused** by the device even if re-issued (HW, K8) | `src/lib/algopin-rules.ts`, `access-codes.ts` |
@@ -232,7 +232,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0005` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0006` (`bun run db:generate` writes new ones; they run at startup). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -243,7 +243,7 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `pins` | **Vault:** AES-256-GCM ciphertext (`v1.<iv>.<tag>.<ct>`, device ID as AAD), key version, fingerprint, links to code or jobs | Key `IOT_PMS_PIN_KEY` |
 | `users` | Accounts (bcrypt), role, status, `must_change_password` | Case-insensitive unique username and email |
 | `audit_events` | Who did what: sign-in, users, scopes, registry, PIN reveal/revoke, emergency actions, experiments, ID reveals | Display IDs only, never PINs |
-| `spaces` | Cabins and rooms | Unique name (case-insensitive) |
+| `spaces` | Cabins and rooms | Unique name (case-insensitive); unique `ref` (X3 cabin name, upper-case), and a `ref` needs a `time_zone` (check constraint) |
 | `managed_devices` | The registry / allowlist | Full device IDs |
 | `device_state` | Last-known battery, lock state, last sync per device | Written by live detail |
 | `scope_syncs` | Ceiling history (latest wins) | |

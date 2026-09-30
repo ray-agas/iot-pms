@@ -1,6 +1,6 @@
 # X3 v1 implementation plan (iot-pms as Bobobox AU's lock platform)
 
-> **Status:** DRAFT for approval (2026-09-30). No code yet.
+> **Status:** APPROVED 2026-09-30 (X1–X7 as recommended). In progress; see §10.
 > **Implements:** [`docs/contracts/x3-v1.md`](../contracts/x3-v1.md) (the AU ↔ iot-pms contract, agreed 2026-09-30).
 > **Builds on:** [`docs/ai-context.md`](../ai-context.md) (the current system), [`bobobox-au-x3-lock-platform-draft.md`](bobobox-au-x3-lock-platform-draft.md) §3–§8 (constraints, bench results, D1–D5), and the experiment records EXP-20260926-04, EXP-20260928-01, EXP-20260929-01.
 > **AU side:** already built and tested against a fake X3 (`../bobobox-au`, steps 0–8). This plan makes the real one.
@@ -157,3 +157,22 @@ Target: **Cabin-01 only** (its door lock, the bed keypad + switch, its Bridge). 
 - §15.
 
 Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
+
+## 10. Progress log
+
+### Step 1: `spaces.ref` (done 2026-09-30)
+- **What:** `spaces.ref` (unique, stored upper-case, 2–40 of `A–Z 0–9 -`), a check constraint `ref IS NULL OR time_zone IS NOT NULL`, migration `0006_x3_cabin_ref`. `updateSpace(id, { ref, timeZone })` in `device-registry.ts` (audited `space.update`, only changed fields). `updateSpaceAction` (super-admin). An **X3** button on each row of Devices → Manage → Cabins & rooms edits the X3 name and time zone.
+- **RED:** `bun test tests/unit/device-registry.test.ts` → `Export named 'updateSpace' not found` (commit `5163b0f`).
+- **GREEN:** the same file, 9 pass; `bun run check`: typecheck + lint clean, 176 pass (174 before + 2).
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | An X3 name without the cabin's own time zone is refused (the property's zone is not enough) | `device-registry.test.ts`: "X3 cabin name (ref)…" |
+| 2 | Names are trimmed and upper-cased; a bad format is refused | same |
+| 3 | One X3 name per cabin; a name is reusable once cleared | same |
+| 4 | Clearing the time zone of an X3 cabin, or an unknown zone, is refused | same |
+| 5 | Every change is audited with only what changed | same |
+| 6 | The database refuses a `ref` without a time zone even if the app is bypassed | "the database also refuses…" |
+
+- **Not verified in a browser:** the X3 button needs a staff login; you check it on your next `bun run dev`. Startup applies migration 0006 (it only adds a column and two constraints).
+- **For step 3:** once credentials exist, changing or clearing the `ref` of a cabin with a live credential must be refused, or AU loses track of that cabin.

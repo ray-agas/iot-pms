@@ -143,11 +143,16 @@ export const spaces = pgTable(
     kind: text("kind").notNull().$type<SpaceKind>(),
     propertyId: text("property_id"), // igloohome property, optional
     timeZone: text("time_zone"), // IANA; falls back to the property's
+    ref: text("ref").unique("spaces_ref_key"), // X3 cabinRef agreed with Bobobox AU (docs/contracts/x3-v1.md); null = not an X3 cabin
     notes: text("notes"),
     createdAt: ts("created_at").notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
   },
-  (t) => [uniqueIndex("spaces_name").on(sql`lower(${t.name})`), check("spaces_kind_check", sql`${t.kind} IN ('cabin', 'room')`)],
+  (t) => [
+    uniqueIndex("spaces_name").on(sql`lower(${t.name})`),
+    check("spaces_kind_check", sql`${t.kind} IN ('cabin', 'room')`),
+    check("spaces_ref_needs_time_zone", sql`${t.ref} IS NULL OR ${t.timeZone} IS NOT NULL`), // X3 windows use the cabin's own zone
+  ],
 );
 
 /** Devices iot-pms manages (plan F7). Enabled rows ARE the allowlist the safety guards read (replaces IGLOOHOME_ALLOWED_DEVICE_IDS). */

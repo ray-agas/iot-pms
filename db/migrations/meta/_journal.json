@@ -43,6 +43,13 @@
       "when": 1790521762234,
       "tag": "0005_job_experimental",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1790739090492,
+      "tag": "0006_x3_cabin_ref",
+      "breakpoints": true
     }
   ]
 }

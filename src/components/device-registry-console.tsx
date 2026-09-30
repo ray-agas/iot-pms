@@ -31,6 +31,7 @@ export interface SpaceItem {
   name: string;
   kind: SpaceKind;
   timeZone?: string;
+  ref?: string; // X3 cabin name
   propertyName?: string;
   devices: number;
   bridges: number;
@@ -77,6 +78,7 @@ interface Props {
   liveError?: string;
   createSpace: (input: { name: string; kind: SpaceKind; timeZone?: string; propertyId?: string }) => Promise<Result>;
   deleteSpace: (id: number) => Promise<Result>;
+  updateSpace: (id: number, change: { ref: string; timeZone: string }) => Promise<Result>;
   adopt: (input: { ref: string; spaceId?: number; role?: DeviceRole }) => Promise<Result>;
   preview: (ref: string) => Promise<Preview>;
   adoptBridge: (input: { ref: string; spaceId: number; include: string[]; roles?: Record<string, DeviceRole> }) => Promise<BundleResult>;
@@ -711,9 +713,10 @@ function ManagedRow({
 
 // --- Cabins & rooms ------------------------------------------------------------------------------
 
-function SpacesPanel({ spaces, properties, createSpace, deleteSpace, pending, run }: Props & { pending: boolean; run: Run }) {
+function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace, pending, run }: Props & { pending: boolean; run: Run }) {
   const [draft, setDraft] = useState({ name: "", kind: "cabin" as SpaceKind, timeZone: "", propertyId: "" });
   const [q, setQ] = useState("");
+  const [x3, setX3] = useState<{ id: number; ref: string; timeZone: string } | undefined>();
   const property = properties.find((p) => p.id === draft.propertyId);
   const listed = spaces.filter((s) => matches(q, s.name, s.propertyName));
   return (
@@ -788,7 +791,7 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, pending, ru
           {listed.map((s) => {
             const Icon = SPACE_ICON[s.kind];
             return (
-              <li key={s.id} className="flex items-center gap-2 py-2">
+              <li key={s.id} className="flex flex-wrap items-center gap-2 py-2">
                 <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{s.name}</span>
@@ -797,8 +800,19 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, pending, ru
                     {s.bridges > 1 ? ` · ${s.bridges} Bridges` : ""}
                     {s.propertyName ? ` · ${s.propertyName}` : ""}
                     {s.timeZone ? ` · ${s.timeZone}` : ""}
+                    {s.ref ? ` · X3 ${s.ref}` : ""}
                   </span>
                 </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={`X3 name for ${s.name}`}
+                  title="The cabin name Bobobox AU uses (X3)"
+                  disabled={pending}
+                  onClick={() => setX3(x3?.id === s.id ? undefined : { id: s.id, ref: s.ref ?? "", timeZone: s.timeZone ?? "" })}
+                >
+                  X3
+                </Button>
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -809,6 +823,28 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, pending, ru
                 >
                   <X />
                 </Button>
+                {x3?.id === s.id && (
+                  <form
+                    className="flex w-full flex-col gap-2 rounded-lg bg-muted/50 p-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const ref = x3.ref.trim().toUpperCase();
+                      run(() => updateSpace(s.id, { ref, timeZone: x3.timeZone }), () => (ref ? `${s.name} is X3 cabin ${ref}` : `${s.name} is no longer an X3 cabin`), () => setX3(undefined));
+                    }}
+                  >
+                    <label className="flex flex-col gap-1 text-xs font-medium">
+                      X3 name (empty = not an X3 cabin)
+                      <input value={x3.ref} maxLength={40} onChange={(e) => setX3({ ...x3, ref: e.target.value })} placeholder="e.g. SYD01-C07" className={cn(field, "uppercase")} />
+                    </label>
+                    <label className="flex flex-col gap-1 text-xs font-medium">
+                      Time zone (required for X3)
+                      <input list="zones" value={x3.timeZone} onChange={(e) => setX3({ ...x3, timeZone: e.target.value })} placeholder="e.g. Australia/Sydney" className={field} />
+                    </label>
+                    <Button type="submit" size="sm" disabled={pending}>
+                      Save
+                    </Button>
+                  </form>
+                )}
               </li>
             );
           })}

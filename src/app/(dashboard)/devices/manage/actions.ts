@@ -15,6 +15,7 @@ import {
   listSpaces,
   removeManaged,
   updateManaged,
+  updateSpace,
   type BundleItem,
   type BundleResult,
   type RegistryResult,
@@ -53,6 +54,12 @@ export async function deleteSpaceAction(id: number): Promise<RegistryResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   return done(await deleteSpace(Number(id), actorOf(session)));
+}
+
+export async function updateSpaceAction(id: number, change: { ref: string; timeZone: string }): Promise<RegistryResult> {
+  const session = await superAdmin();
+  if (!session) return DENIED;
+  return done(await updateSpace(Number(id), { ref: str(change?.ref), timeZone: str(change?.timeZone) }, actorOf(session)));
 }
 
 /** Adopts a device from the live igloohome list by its display ID; the full ID is resolved here, on the server. */
