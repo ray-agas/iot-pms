@@ -9,7 +9,7 @@ import { toDeviceSnapshot } from "../igloohome/mapping";
 import type { VendorDevice } from "../igloohome/schemas";
 import { redactDeviceId } from "../igloohome/redaction";
 import { getDb, isUniqueViolation, type Db } from "../storage/db";
-import { auditEvents, managedDevices, spaces, x3Credentials } from "../storage/schema";
+import { auditEvents, managedDevices, spaces, accessCredentials } from "../storage/schema";
 import { audit } from "../users";
 
 // Device registry (plan F7): cabins and rooms, and the devices iot-pms manages. Enabled devices are the allowlist
@@ -81,7 +81,7 @@ export async function createSpace(
   return { ok: true };
 }
 
-const X3_REF = /^[A-Z0-9][A-Z0-9-]{1,39}$/;
+const CABIN_CODE = /^[A-Z0-9][A-Z0-9-]{1,39}$/;
 
 /**
  * Sets the Access Platform cabin name (the `cabinRef` agreed with Bobobox AU, stored upper-case) and the time zone; undefined =
@@ -94,12 +94,12 @@ export async function updateSpace(id: number, change: { ref?: string | null; tim
   if (!space) return { ok: false, reason: "No such cabin or room" };
   const ref = change.ref === undefined ? space.ref : change.ref?.trim().toUpperCase() || null;
   const timeZone = change.timeZone === undefined ? space.timeZone : change.timeZone?.trim() || null;
-  if (ref && !X3_REF.test(ref)) return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
+  if (ref && !CABIN_CODE.test(ref)) return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
   if (timeZone && !validTimeZone(timeZone)) return { ok: false, reason: "Unknown time zone" };
   if (ref && !timeZone) return { ok: false, reason: "An Access Platform cabin needs its own time zone" };
   if (space.ref && ref !== space.ref) {
     // Bobobox AU knows the cabin by this name; renaming it under a live stay would lose that stay's cabin.
-    const [live] = await d.select({ id: x3Credentials.id }).from(x3Credentials).where(and(eq(x3Credentials.spaceId, id), isNull(x3Credentials.revokedAt))).limit(1);
+    const [live] = await d.select({ id: accessCredentials.id }).from(accessCredentials).where(and(eq(accessCredentials.spaceId, id), isNull(accessCredentials.revokedAt))).limit(1);
     if (live) return { ok: false, reason: `${space.ref} has live Access Platform credentials; its cabin code can't change` };
   }
   try {

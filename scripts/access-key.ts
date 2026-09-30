@@ -3,7 +3,7 @@
 //   bun run access:key list
 //   bun run access:key revoke <id>
 // A new key is printed once and never stored in plain text; put it in AU's .env and nowhere else.
-import { X3_SCOPES, createKey, listKeys, revokeKey } from "@/server/x3/keys";
+import { ACCESS_SCOPES, createKey, listKeys, revokeKey } from "@/server/access-platform/keys";
 
 const actor = `cli:${process.env.USER ?? "unknown"}`;
 const [command, a, b] = process.argv.slice(2);
@@ -21,7 +21,7 @@ async function main() {
     if (!result.ok) return fail(result.reason);
     console.log(`Key #${a} revoked`);
   } else {
-    return fail(`Usage: bun run access:key create <client> <scope,scope…> | list | revoke <id>\nScopes: ${X3_SCOPES.join(", ")}`);
+    return fail(`Usage: bun run access:key create <client> <scope,scope…> | list | revoke <id>\nScopes: ${ACCESS_SCOPES.join(", ")}`);
   }
 }
 

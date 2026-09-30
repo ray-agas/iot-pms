@@ -22,14 +22,14 @@ Reservations, stays, guests, check-in/out, billing, deposits, housekeeping and n
 ┌─────────────────────────────────────────┐        ┌────────────────────────────┐      ┌─────────────┐
 │ C2 Reservation ──▶ C1 Access (core)     │  API   │ devices · cabins/rooms     │ REST │ igloohome   │
 │                    CredentialSet        │──ACL──▶│ PIN vault · jobs · events  │─────▶│ API + Bridge│
-│ C6 Commerce (bed PIN) · C14 Audit       │        │ (= X3 "LOCK PLATFORM")     │◀─────│ webhooks    │
+│ C6 Commerce (bed PIN) · C14 Audit       │        │ (= Access Platform "LOCK PLATFORM")     │◀─────│ webhooks    │
 └─────────────────────────────────────────┘        └────────────────────────────┘      └─────────────┘
 ```
 
-- In Bobobox AU's context map, **X3 "LOCK PLATFORM" is upstream of C1 Access, marked "ACL required, tier-0"**. iot-pms is that platform.
+- In Bobobox AU's context map, **Access Platform "LOCK PLATFORM" is upstream of C1 Access, marked "ACL required, tier-0"**. iot-pms is that platform.
 - Bobobox AU owns the **meaning** of a credential: `PinIssued → PinActivated → PinRevoked` (FR-501), plus bed-lock PINs (FR-503) and invariants such as "full attribution for every PIN on any lock" (FR-504).
 - iot-pms owns the **device truth**: what is really on each lock, what igloohome answered, what the lock logged.
-- Bobobox AU talks to iot-pms **through its API only**, behind its own anti-corruption layer. The published API is designed once Bobobox AU's DDD work fixes the X3 contract (plan §8, option C).
+- Bobobox AU talks to iot-pms **through its API only**, behind its own anti-corruption layer. The published API is designed once Bobobox AU's DDD work fixes the Access Platform contract (plan §8, option C).
 
 ## 4. Data
 

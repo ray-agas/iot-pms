@@ -1338,8 +1338,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.x3_keys": {
-      "name": "x3_keys",
+    "public.access_keys": {
+      "name": "access_keys",
       "schema": "",
       "columns": {
         "id": {
@@ -1349,7 +1349,7 @@
           "notNull": true,
           "identity": {
             "type": "byDefault",
-            "name": "x3_keys_id_seq",
+            "name": "access_keys_id_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -1404,8 +1404,8 @@
         }
       },
       "indexes": {
-        "x3_keys_client": {
-          "name": "x3_keys_client",
+        "access_keys_client": {
+          "name": "access_keys_client",
           "columns": [
             {
               "expression": "client",
@@ -1423,8 +1423,8 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "x3_keys_key_hash_key": {
-          "name": "x3_keys_key_hash_key",
+        "access_keys_key_hash_key": {
+          "name": "access_keys_key_hash_key",
           "nullsNotDistinct": false,
           "columns": [
             "key_hash"

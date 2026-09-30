@@ -6,7 +6,7 @@
 
 ## 1. Requirements (restated)
 
-1. **Positioning.** iot-pms is the **device management service** over the igloohome API and a **showcase of every device and API**. It will map every device to its room. Reservations and stays live in the separate **Bobobox AU** app (DDD, modular monolith). In Bobobox AU's context map, **X3 "LOCK PLATFORM" is upstream of C1 Access, with an ACL required**; iot-pms is growing into that role. Context only for now; nothing of Bobobox AU is built here.
+1. **Positioning.** iot-pms is the **device management service** over the igloohome API and a **showcase of every device and API**. It will map every device to its room. Reservations and stays live in the separate **Bobobox AU** app (DDD, modular monolith). In Bobobox AU's context map, **Access Platform "LOCK PLATFORM" is upstream of C1 Access, with an ACL required**; iot-pms is growing into that role. Context only for now; nothing of Bobobox AU is built here.
 2. **Store every PIN** that iot-pms creates (algoPIN and custom PIN), encrypted.
    - **Super-admin** can see every PIN and revoke any of them.
    - **Operator** keeps today's rights: creates and manages PINs, sees a PIN once at creation, and sees metadata afterwards.
@@ -197,7 +197,7 @@ Browser pass at 390 px and 1440 px for each role (viewer, operator, super-admin)
 |---|---|---|---|
 | **A. Now** | Postgres, accounts, roles and scopes first (F1–F3), then features | Every later feature builds on the final base; the SQL rewrite is smallest now | 2–3 days with few visible changes |
 | **B. Later** | Build the vault and grouping on SQLite with `.env` users; migrate at the end | Quick visible wins | Per-user scopes and the vault **need** database users anyway, so the work is done twice, and more SQL to rewrite later |
-| **C. Now for infrastructure, later for domain naming** *(recommended)* | Do F1–F3 now. Leave "admin vs operator", the Access vocabulary and the published API for Bobobox AU until its DDD context map fixes the X3 contract | Stable base now, no guessing at DDD terms | Role names may change once more (cheap: a label plus one migration) |
+| **C. Now for infrastructure, later for domain naming** *(recommended)* | Do F1–F3 now. Leave "admin vs operator", the Access vocabulary and the published API for Bobobox AU until its DDD context map fixes the Access Platform contract | Stable base now, no guessing at DDD terms | Role names may change once more (cheap: a label plus one migration) |
 
 iot-pms itself should **not** adopt full DDD. It is an integration service (a supporting subdomain); its current structure (provider adapter → application → storage) fits. DDD belongs in Bobobox AU, which will put an ACL in front of iot-pms.
 
@@ -404,7 +404,7 @@ iot-pms itself should **not** adopt full DDD. It is an integration service (a su
     5. U18: activity endpoint 403.
     6. Remove `IGLOOHOME_ALLOWED_DEVICE_IDS` and `AUTH_FALLBACK_ROLE` from `.env` (both ignored, with warnings).
     7. Per-process state (list/token caches, login rate limiter) needs a shared store before running more than one instance.
-    8. Bobobox AU DDD naming (admin vs operator, Access vocabulary) once its context map fixes the X3 contract.
+    8. Bobobox AU DDD naming (admin vs operator, Access vocabulary) once its context map fixes the Access Platform contract.
     9. The igloohome trial ends **2026-10-17**.
 
 ## After the foundation plan

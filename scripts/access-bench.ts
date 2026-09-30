@@ -1,4 +1,4 @@
-// Access Platform bench driver (plan step 11, docs/research/igloohome/experiments/EXP-20260930-01-x3-v1-bench.md). Run by the user
+// Access Platform bench driver (plan step 11, docs/research/igloohome/experiments/EXP-20260930-01-access-platform-bench.md). Run by the user
 // or by Claude with the user watching the locks. It only writes Access Platform intent to the database; `bun run worker` does the
 // lock work. It never prints a PIN: reveal it in iot-pms → Access → PIN vault.
 //   bun run access:bench issue <start in min> <minutes> [bed]   e.g. issue 3 10
@@ -12,9 +12,9 @@ import { randomUUID } from "node:crypto";
 import { desc, eq, gte } from "drizzle-orm";
 
 import { getDb } from "@/server/storage/db";
-import { providerJobs, webhookEvents, x3Events } from "@/server/storage/schema";
+import { providerJobs, webhookEvents, accessEvents } from "@/server/storage/schema";
 import { redactDeviceId } from "@/server/igloohome/redaction";
-import { addAccessPoint, changeWindow, getCredential, issueCredential, revokeCredential } from "@/server/x3/credentials";
+import { addAccessPoint, changeWindow, getCredential, issueCredential, revokeCredential } from "@/server/access-platform/credentials";
 import { eventOf } from "@/server/igloohome/webhooks";
 
 const CABIN = "SYD01-C01";
@@ -43,12 +43,12 @@ if (command === "issue" && a && b) {
   show(`revoke ${b}`, await revokeCredential(db, { id: a, body: { reason: "other", when: b }, actor: ACTOR }, { now: now() }));
 } else if (command === "status" && a) {
   show("status", await getCredential(db, a));
-  const events = await db.select().from(x3Events).where(eq(x3Events.credentialId, a)).orderBy(x3Events.seq);
+  const events = await db.select().from(accessEvents).where(eq(accessEvents.credentialId, a)).orderBy(accessEvents.seq);
   for (const e of events) console.log(`  #${e.seq} ${e.occurredAt.toISOString()} ${e.type} ${JSON.stringify(e.data)}`);
 } else if (command === "jobs") {
   const since = new Date(Date.now() - Number(a ?? 60) * 60_000);
   const jobs = await db.select().from(providerJobs).where(gte(providerJobs.createdAt, since)).orderBy(desc(providerJobs.id));
-  for (const j of jobs.filter((x) => x.actor === "x3:worker")) {
+  for (const j of jobs.filter((x) => x.actor === "access:worker")) {
     const hook = j.providerJobId
       ? (await db.select().from(webhookEvents).where(eq(webhookEvents.eventType, 3))).find((w) => eventOf(w.body)?.data?.jobId === j.providerJobId)
       : undefined;

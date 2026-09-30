@@ -247,30 +247,30 @@ export const pins = pgTable(
  * Access Platform machine keys (docs/contracts/access-platform-v1.md §2): how Bobobox AU signs in to /api/access/v1. One row per key; a client may
  * have two active keys, so it can switch before the old one is revoked. Only the SHA-256 of the key is stored.
  */
-export const x3Keys = pgTable(
-  "x3_keys",
+export const accessKeys = pgTable(
+  "access_keys",
   {
     id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
     client: text("client").notNull(), // e.g. "au"; the actor is recorded as client:<client>
-    keyHash: text("key_hash").notNull().unique("x3_keys_key_hash_key"),
+    keyHash: text("key_hash").notNull().unique("access_keys_key_hash_key"),
     scopes: text("scopes").array().notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
     revokedAt: ts("revoked_at"),
     revokedBy: text("revoked_by"),
   },
-  (t) => [index("x3_keys_client").on(t.client)],
+  (t) => [index("access_keys_client").on(t.client)],
 );
 
-export type X3AccessPointName = "door" | "bed";
-export type X3Status = "pending" | "installed" | "updating" | "revoking" | "revoked" | "failed" | "unknown";
+export type AccessAccessPointName = "door" | "bed";
+export type AccessStatus = "pending" | "installed" | "updating" | "revoking" | "revoked" | "failed" | "unknown";
 
 /**
  * Access Platform credentials (docs/contracts/access-platform-v1.md §4.3, §4.8): one stay's PIN, in one window, on one cabin. The id is the UUID
  * Bobobox AU chose, so every call is idempotent on it. `revoked_at` is set once the PIN opens nothing any more.
  */
-export const x3Credentials = pgTable(
-  "x3_credentials",
+export const accessCredentials = pgTable(
+  "access_credentials",
   {
     id: uuid("id").primaryKey(),
     spaceId: integer("space_id")
@@ -289,27 +289,27 @@ export const x3Credentials = pgTable(
     revokedAt: ts("revoked_at"),
     windowChangeOpen: boolean("window_change_open").notNull().default(false), // credential.window_changed still owed
   },
-  (t) => [index("x3_credentials_space").on(t.spaceId, t.validFrom)],
+  (t) => [index("access_credentials_space").on(t.spaceId, t.validFrom)],
 );
 
 /**
  * Where a credential lives: one row per access point (door = the cabin's door lock, bed = its keypad). The PIN is in the
  * vault (`pins`, encrypted and bound to this device). The row's status and next_try_at are also the worker's queue.
  */
-export const x3AccessPoints = pgTable(
-  "x3_access_points",
+export const accessPoints = pgTable(
+  "access_points",
   {
     id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
     credentialId: uuid("credential_id")
       .notNull()
-      .references(() => x3Credentials.id, { onDelete: "restrict" }),
-    accessPoint: text("access_point").notNull().$type<X3AccessPointName>(),
+      .references(() => accessCredentials.id, { onDelete: "restrict" }),
+    accessPoint: text("access_point").notNull().$type<AccessAccessPointName>(),
     deviceId: text("device_id").notNull(), // full igloohome id: the database is local
     method: text("method").notNull().default("standard").$type<"standard" | "offline">(),
     pinId: integer("pin_id")
       .notNull()
       .references(() => pins.id),
-    status: text("status").notNull().$type<X3Status>(),
+    status: text("status").notNull().$type<AccessStatus>(),
     // The worker's next lock job for this access point; null while a job waits for the lock's answer, or when done.
     nextAction: text("next_action").$type<"create" | "delete">(),
     since: ts("since").notNull(),
@@ -326,12 +326,12 @@ export const x3AccessPoints = pgTable(
     lastJobId: integer("last_job_id").references(() => providerJobs.id),
   },
   (t) => [
-    uniqueIndex("x3_access_points_credential").on(t.credentialId, t.accessPoint),
-    index("x3_access_points_due").on(t.status, t.nextTryAt),
-    check("x3_access_points_name_check", sql`${t.accessPoint} IN ('door', 'bed')`),
-    check("x3_access_points_method_check", sql`${t.method} IN ('standard', 'offline')`),
-    check("x3_access_points_next_action_check", sql`${t.nextAction} IN ('create', 'delete')`),
-    check("x3_access_points_status_check", sql`${t.status} IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')`),
+    uniqueIndex("access_points_credential").on(t.credentialId, t.accessPoint),
+    index("access_points_due").on(t.status, t.nextTryAt),
+    check("access_points_name_check", sql`${t.accessPoint} IN ('door', 'bed')`),
+    check("access_points_method_check", sql`${t.method} IN ('standard', 'offline')`),
+    check("access_points_next_action_check", sql`${t.nextAction} IN ('create', 'delete')`),
+    check("access_points_status_check", sql`${t.status} IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')`),
   ],
 );
 
@@ -339,9 +339,9 @@ export const x3AccessPoints = pgTable(
  * The Access Platform journal (docs/contracts/access-platform-v1.md §5): events for Bobobox AU, written in the same transaction as the change
  * and never changed or deleted (a trigger refuses it). Never holds a PIN value. AU reads it with GET /events?after=.
  */
-export const x3Events = pgTable("x3_events", {
+export const accessEvents = pgTable("access_events", {
   seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-  id: text("id").notNull().unique("x3_events_id_key"), // evt_<uuid>; AU dedupes by it
+  id: text("id").notNull().unique("access_events_id_key"), // evt_<uuid>; AU dedupes by it
   type: text("type").notNull(),
   credentialId: uuid("credential_id"),
   cabinRef: text("cabin_ref"),
@@ -350,13 +350,13 @@ export const x3Events = pgTable("x3_events", {
 });
 
 /** Read positions of the Access Platform worker, e.g. "webhooks" = the last webhook_events id it has read (plan step 7). */
-export const x3Cursors = pgTable("x3_cursors", {
+export const accessCursors = pgTable("access_cursors", {
   name: text("name").primaryKey(),
   position: bigint("position", { mode: "number" }).notNull(),
 });
 
 /** The link state last reported to Bobobox AU per Access Platform cabin (cabin.connectivity_changed, contract §6). */
-export const x3CabinLinks = pgTable("x3_cabin_links", {
+export const accessCabinLinks = pgTable("access_cabin_links", {
   spaceId: integer("space_id")
     .primaryKey()
     .references(() => spaces.id, { onDelete: "cascade" }),

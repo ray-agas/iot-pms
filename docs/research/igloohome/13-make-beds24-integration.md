@@ -40,10 +40,10 @@ Beds24 (a booking / property-management system)  →  Make.com scenario (automat
 
 | | Beds24 + Make + Igloo app | iot-pms |
 |---|---|---|
-| What it is | A booking system plus no-code glue | The **lock platform + operations dashboard** (Bobobox AU's X3) |
+| What it is | A booking system plus no-code glue | The **lock platform + operations dashboard** (Bobobox AU's Access Platform) |
 | igloohome capability | **The same API** we call (a subset of the same modules) | Same API, plus health checks, Bridge diagnostics, pull logs, webhooks, scope sync |
 | Booking logic | Beds24 (plays AU's role) | None by design (AU owns it) |
-| Revoke on cancel / modify / early check-out | Possible with the delete-PIN module, but **not wired** in the recipe | Planned for the X3 contract (D1: duration PIN + delete) |
+| Revoke on cancel / modify / early check-out | Possible with the delete-PIN module, but **not wired** in the recipe | Planned for the Access Platform contract (D1: duration PIN + delete) |
 | Confirming a job ran | Only if you add "get job status" yourself | Job settles from the webhook; timeouts; "a 200 is not done" handled |
 | Guards and safety | Make filters only | Role, scopes, registry allowlist, one job at a time, rate limits, step-up |
 | PIN storage and attribution | Make run logs | Encrypted vault, audit of every action and person |
@@ -79,8 +79,8 @@ Beds24 (a booking / property-management system)  →  Make.com scenario (automat
 
 ## 4. What to take from it (REC)
 
-1. **It confirms our direction.** igloohome itself recommends a custom PIN with a duration via the Bridge, or hourly/daily algoPINs, for bookings; same-day stays start at the current hour. This matches draft decision D1 in [`docs/plans/bobobox-au-x3-lock-platform-draft.md`](../../plans/bobobox-au-x3-lock-platform-draft.md) and our algoPIN rules.
-2. **Add a per-Bridge job budget** (2/min, DOC) to the X3 design: queue jobs per Bridge rather than failing. Verify the number on the bench (**E-X8**: send 3 jobs within a minute through one Bridge).
+1. **It confirms our direction.** igloohome itself recommends a custom PIN with a duration via the Bridge, or hourly/daily algoPINs, for bookings; same-day stays start at the current hour. This matches draft decision D1 in [`docs/plans/bobobox-au-access-platform-draft.md`](../../plans/bobobox-au-access-platform-draft.md) and our algoPIN rules.
+2. **Add a per-Bridge job budget** (2/min, DOC) to the Access Platform design: queue jobs per Bridge rather than failing. Verify the number on the bench (**E-X8**: send 3 jobs within a minute through one Bridge).
 3. **One writer per lock:** do not connect the Make app or Beds24 to Bobobox locks managed by iot-pms.
 4. **Commercial:** ask igloohome about pricing for direct API use after the trial, and whether iglooconnect is needed at all for our account type.
 5. **Nothing in iot-pms needs to change now.** The Make app offers nothing we cannot already do; it lacks the guards, vault, audit and monitoring.

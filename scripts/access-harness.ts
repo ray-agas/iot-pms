@@ -1,5 +1,5 @@
 // The Access Platform contract harness (plan step 10): `bun run access:harness`, for Bobobox AU's contract suite
-// (`X3_CONTRACT_URL=http://127.0.0.1:3300/api/access/v1 bun test tests/contract` in bobobox-au).
+// (`ACCESS_CONTRACT_URL=http://127.0.0.1:3300/api/access/v1 bun test tests/contract` in bobobox-au).
 // The real /api/access/v1 routes and worker, a scripted lock, on the database in ACCESS_HARNESS_DATABASE_URL or TEST_DATABASE_URL,
 // which must be named *_test: every /__harness/reset wipes it. It never builds an igloohome client, so no lock is touched.
 import { randomBytes } from "node:crypto";
@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
 import postgres from "postgres";
 
 const url = process.env.ACCESS_HARNESS_DATABASE_URL ?? process.env.TEST_DATABASE_URL;
-const { assertTestDatabase, createHarness } = await import("@/server/x3/harness");
+const { assertTestDatabase, createHarness } = await import("@/server/access-platform/harness");
 assertTestDatabase(url);
 process.env.DATABASE_URL = url; // anything that still opens "the" database lands on the test one
 process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64"); // never the real vault key

@@ -716,7 +716,7 @@ function ManagedRow({
 function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace, pending, run }: Props & { pending: boolean; run: Run }) {
   const [draft, setDraft] = useState({ name: "", kind: "cabin" as SpaceKind, timeZone: "", propertyId: "" });
   const [q, setQ] = useState("");
-  const [x3, setX3] = useState<{ id: number; ref: string; timeZone: string } | undefined>();
+  const [access, setCodeEdit] = useState<{ id: number; ref: string; timeZone: string } | undefined>();
   const property = properties.find((p) => p.id === draft.propertyId);
   const listed = spaces.filter((s) => matches(q, s.name, s.propertyName));
   return (
@@ -809,7 +809,7 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace
                   aria-label={`Cabin code for ${s.name}`}
                   title="The cabin name Bobobox AU uses (Access Platform)"
                   disabled={pending}
-                  onClick={() => setX3(x3?.id === s.id ? undefined : { id: s.id, ref: s.ref ?? "", timeZone: s.timeZone ?? "" })}
+                  onClick={() => setCodeEdit(access?.id === s.id ? undefined : { id: s.id, ref: s.ref ?? "", timeZone: s.timeZone ?? "" })}
                 >
                   Access Platform
                 </Button>
@@ -823,25 +823,25 @@ function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace
                 >
                   <X />
                 </Button>
-                {x3?.id === s.id && (
+                {access?.id === s.id && (
                   <form
                     className="flex w-full flex-col gap-2 rounded-lg bg-muted/50 p-2"
                     onSubmit={(e) => {
                       e.preventDefault();
-                      const ref = x3.ref.trim().toUpperCase();
-                      run(() => updateSpace(s.id, { ref, timeZone: x3.timeZone }), () => (ref ? `${s.name} is Access Platform cabin ${ref}` : `${s.name} is no longer an Access Platform cabin`), () => setX3(undefined));
+                      const ref = access.ref.trim().toUpperCase();
+                      run(() => updateSpace(s.id, { ref, timeZone: access.timeZone }), () => (ref ? `${s.name} is Access Platform cabin ${ref}` : `${s.name} is no longer an Access Platform cabin`), () => setCodeEdit(undefined));
                     }}
                   >
                     <label className="flex flex-col gap-1 text-xs font-medium">
                       Cabin code (empty = not a cabin Bobobox AU sells)
-                      <input value={x3.ref} maxLength={40} onChange={(e) => setX3({ ...x3, ref: e.target.value })} placeholder="e.g. SYD01-C07" className={cn(field, "uppercase placeholder:normal-case")} />
+                      <input value={access.ref} maxLength={40} onChange={(e) => setCodeEdit({ ...access, ref: e.target.value })} placeholder="e.g. SYD01-C07" className={cn(field, "uppercase placeholder:normal-case")} />
                     </label>
                     <label className="flex flex-col gap-1 text-xs font-medium">
                       Time zone (required for the Access Platform)
                       {/* A dropdown, not a suggestion list: a filled-in suggestion field only offers zones matching its text. */}
-                      <select value={x3.timeZone} onChange={(e) => setX3({ ...x3, timeZone: e.target.value })} className={field}>
+                      <select value={access.timeZone} onChange={(e) => setCodeEdit({ ...access, timeZone: e.target.value })} className={field}>
                         <option value="">None</option>
-                        {[...new Set([...ZONES, ...(x3.timeZone ? [x3.timeZone] : [])])].map((z) => (
+                        {[...new Set([...ZONES, ...(access.timeZone ? [access.timeZone] : [])])].map((z) => (
                           <option key={z} value={z}>
                             {z}
                           </option>

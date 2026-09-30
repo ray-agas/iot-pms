@@ -1338,8 +1338,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.x3_access_points": {
-      "name": "x3_access_points",
+    "public.access_points": {
+      "name": "access_points",
       "schema": "",
       "columns": {
         "id": {
@@ -1349,7 +1349,7 @@
           "notNull": true,
           "identity": {
             "type": "byDefault",
-            "name": "x3_access_points_id_seq",
+            "name": "access_points_id_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -1465,8 +1465,8 @@
         }
       },
       "indexes": {
-        "x3_access_points_credential": {
-          "name": "x3_access_points_credential",
+        "access_points_credential": {
+          "name": "access_points_credential",
           "columns": [
             {
               "expression": "credential_id",
@@ -1486,8 +1486,8 @@
           "method": "btree",
           "with": {}
         },
-        "x3_access_points_due": {
-          "name": "x3_access_points_due",
+        "access_points_due": {
+          "name": "access_points_due",
           "columns": [
             {
               "expression": "status",
@@ -1509,10 +1509,10 @@
         }
       },
       "foreignKeys": {
-        "x3_access_points_credential_id_x3_credentials_id_fk": {
-          "name": "x3_access_points_credential_id_x3_credentials_id_fk",
-          "tableFrom": "x3_access_points",
-          "tableTo": "x3_credentials",
+        "access_points_credential_id_access_credentials_id_fk": {
+          "name": "access_points_credential_id_access_credentials_id_fk",
+          "tableFrom": "access_points",
+          "tableTo": "access_credentials",
           "columnsFrom": [
             "credential_id"
           ],
@@ -1522,9 +1522,9 @@
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
-        "x3_access_points_pin_id_pins_id_fk": {
-          "name": "x3_access_points_pin_id_pins_id_fk",
-          "tableFrom": "x3_access_points",
+        "access_points_pin_id_pins_id_fk": {
+          "name": "access_points_pin_id_pins_id_fk",
+          "tableFrom": "access_points",
           "tableTo": "pins",
           "columnsFrom": [
             "pin_id"
@@ -1535,9 +1535,9 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "x3_access_points_last_job_id_provider_jobs_id_fk": {
-          "name": "x3_access_points_last_job_id_provider_jobs_id_fk",
-          "tableFrom": "x3_access_points",
+        "access_points_last_job_id_provider_jobs_id_fk": {
+          "name": "access_points_last_job_id_provider_jobs_id_fk",
+          "tableFrom": "access_points",
           "tableTo": "provider_jobs",
           "columnsFrom": [
             "last_job_id"
@@ -1553,27 +1553,27 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "x3_access_points_name_check": {
-          "name": "x3_access_points_name_check",
-          "value": "\"x3_access_points\".\"access_point\" IN ('door', 'bed')"
+        "access_points_name_check": {
+          "name": "access_points_name_check",
+          "value": "\"access_points\".\"access_point\" IN ('door', 'bed')"
         },
-        "x3_access_points_method_check": {
-          "name": "x3_access_points_method_check",
-          "value": "\"x3_access_points\".\"method\" IN ('standard', 'offline')"
+        "access_points_method_check": {
+          "name": "access_points_method_check",
+          "value": "\"access_points\".\"method\" IN ('standard', 'offline')"
         },
-        "x3_access_points_next_action_check": {
-          "name": "x3_access_points_next_action_check",
-          "value": "\"x3_access_points\".\"next_action\" IN ('create', 'delete')"
+        "access_points_next_action_check": {
+          "name": "access_points_next_action_check",
+          "value": "\"access_points\".\"next_action\" IN ('create', 'delete')"
         },
-        "x3_access_points_status_check": {
-          "name": "x3_access_points_status_check",
-          "value": "\"x3_access_points\".\"status\" IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')"
+        "access_points_status_check": {
+          "name": "access_points_status_check",
+          "value": "\"access_points\".\"status\" IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')"
         }
       },
       "isRLSEnabled": false
     },
-    "public.x3_cabin_links": {
-      "name": "x3_cabin_links",
+    "public.access_cabin_links": {
+      "name": "access_cabin_links",
       "schema": "",
       "columns": {
         "space_id": {
@@ -1609,9 +1609,9 @@
       },
       "indexes": {},
       "foreignKeys": {
-        "x3_cabin_links_space_id_spaces_id_fk": {
-          "name": "x3_cabin_links_space_id_spaces_id_fk",
-          "tableFrom": "x3_cabin_links",
+        "access_cabin_links_space_id_spaces_id_fk": {
+          "name": "access_cabin_links_space_id_spaces_id_fk",
+          "tableFrom": "access_cabin_links",
           "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
@@ -1629,8 +1629,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.x3_credentials": {
-      "name": "x3_credentials",
+    "public.access_credentials": {
+      "name": "access_credentials",
       "schema": "",
       "columns": {
         "id": {
@@ -1720,8 +1720,8 @@
         }
       },
       "indexes": {
-        "x3_credentials_space": {
-          "name": "x3_credentials_space",
+        "access_credentials_space": {
+          "name": "access_credentials_space",
           "columns": [
             {
               "expression": "space_id",
@@ -1743,9 +1743,9 @@
         }
       },
       "foreignKeys": {
-        "x3_credentials_space_id_spaces_id_fk": {
-          "name": "x3_credentials_space_id_spaces_id_fk",
-          "tableFrom": "x3_credentials",
+        "access_credentials_space_id_spaces_id_fk": {
+          "name": "access_credentials_space_id_spaces_id_fk",
+          "tableFrom": "access_credentials",
           "tableTo": "spaces",
           "columnsFrom": [
             "space_id"
@@ -1763,8 +1763,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.x3_cursors": {
-      "name": "x3_cursors",
+    "public.access_cursors": {
+      "name": "access_cursors",
       "schema": "",
       "columns": {
         "name": {
@@ -1788,8 +1788,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.x3_events": {
-      "name": "x3_events",
+    "public.access_events": {
+      "name": "access_events",
       "schema": "",
       "columns": {
         "seq": {
@@ -1799,7 +1799,7 @@
           "notNull": true,
           "identity": {
             "type": "always",
-            "name": "x3_events_seq_seq",
+            "name": "access_events_seq_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -1850,8 +1850,8 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "x3_events_id_key": {
-          "name": "x3_events_id_key",
+        "access_events_id_key": {
+          "name": "access_events_id_key",
           "nullsNotDistinct": false,
           "columns": [
             "id"
@@ -1862,8 +1862,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.x3_keys": {
-      "name": "x3_keys",
+    "public.access_keys": {
+      "name": "access_keys",
       "schema": "",
       "columns": {
         "id": {
@@ -1873,7 +1873,7 @@
           "notNull": true,
           "identity": {
             "type": "byDefault",
-            "name": "x3_keys_id_seq",
+            "name": "access_keys_id_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -1928,8 +1928,8 @@
         }
       },
       "indexes": {
-        "x3_keys_client": {
-          "name": "x3_keys_client",
+        "access_keys_client": {
+          "name": "access_keys_client",
           "columns": [
             {
               "expression": "client",
@@ -1947,8 +1947,8 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "x3_keys_key_hash_key": {
-          "name": "x3_keys_key_hash_key",
+        "access_keys_key_hash_key": {
+          "name": "access_keys_key_hash_key",
           "nullsNotDistinct": false,
           "columns": [
             "key_hash"

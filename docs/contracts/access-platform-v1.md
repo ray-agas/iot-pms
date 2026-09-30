@@ -1,15 +1,15 @@
 # Access Platform contract v1: Bobobox AU ↔ iot-pms
 
-> **Status:** v1 agreed with the user (2026-09-30), implemented in iot-pms (plan `docs/plans/x3-v1-implementation-plan.md`). **Renamed 2026-10-01:** formerly "X3" (`x3-v1.md`, `/api/x3/v1`); the API is now `/api/access/v1`.
+> **Status:** v1 agreed with the user (2026-09-30), implemented in iot-pms (plan `docs/plans/access-platform-implementation-plan.md`). **Renamed 2026-10-01:** formerly "Access Platform" (`access-v1.md`, `/api/access/v1`); the API is now `/api/access/v1`.
 > **Parties:** Bobobox AU (the client; its Access module, C1) and iot-pms (the provider, the "Access Platform").
-> **Sources:** AU PRD v2; AU first-slice decisions of 2026-09-29; iot-pms `docs/ai-context.md`; `docs/plans/bobobox-au-x3-lock-platform-draft.md` §7–§8; experiments EXP-20260926-04, EXP-20260928-01, EXP-20260929-01; user bench tests of 2026-09-30.
+> **Sources:** AU PRD v2; AU first-slice decisions of 2026-09-29; iot-pms `docs/ai-context.md`; `docs/plans/bobobox-au-access-platform-draft.md` §7–§8; experiments EXP-20260926-04, EXP-20260928-01, EXP-20260929-01; user bench tests of 2026-09-30.
 > **Evidence labels:** DOC = igloohome documentation · API = a real API response · HW = hardware test · INF = inference, not yet tested.
 
 ## 0. Words used in this contract
 
 | Word | Meaning |
 |---|---|
-| **Access Platform** | The lock platform AU calls for PINs (formerly "X3", AU's code for its third outside system). iot-pms implements it. |
+| **Access Platform** | The lock platform AU calls for PINs (formerly "Access Platform", AU's code for its third outside system). iot-pms implements it. |
 | **C1** | AU's Access module, the only AU code that calls the Access Platform. |
 | **Cabin** | A Bobobox cabin. AU and iot-pms name it with the same `cabinRef` (for example `SYD01-C07`). |
 | **Access point** | A lockable thing in a cabin that accepts a PIN: `door`, or `bed` (the extra-bed lock). AU never sees device IDs, models or Bridges. |

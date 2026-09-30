@@ -11,7 +11,7 @@ import { providerJobs } from "@/server/storage/schema";
 
 import { openTestDb } from "../helpers/db";
 
-// Plan step 4 (docs/plans/x3-v1-implementation-plan.md): the Access Platform worker's machine caller, and submitPinJob, the core of
+// Plan step 4 (docs/plans/access-platform-implementation-plan.md): the Access Platform worker's machine caller, and submitPinJob, the core of
 // the staff PIN-job pipeline keyed by full device ID. Rule 1 (reworded, decision X1): the job row is written before the
 // POST, and the POST is never repeated here.
 
@@ -72,7 +72,7 @@ describe("submitPinJob", () => {
   const JOB = { accessName: "K7M3PQ", pin: "482913", pinType: 4 as const, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T11:15:00+10:00" };
   const decision = { allowed: true as const, jobType: 4, bridgeId: BRIDGE };
   const submit = (db: Db, api: Parameters<typeof submitPinJob>[0]["api"]) =>
-    submitPinJob({ kind: "pin_create", deviceId: LOCK, decision, jobData: JOB, actor: "x3:worker", api, db, now: NOW });
+    submitPinJob({ kind: "pin_create", deviceId: LOCK, decision, jobData: JOB, actor: "access:worker", api, db, now: NOW });
   const rows = (db: Db) => db.select().from(providerJobs);
 
   test("the job row exists before the POST; an accepted job is queued with igloohome's job id", async () => {
@@ -90,7 +90,7 @@ describe("submitPinJob", () => {
     expect(sent).toEqual([[LOCK, BRIDGE, { jobType: 4, jobData: JOB }]]);
     const [row] = await rows(db);
     expect(result).toEqual({ ok: true, id: row.id });
-    expect(row).toMatchObject({ state: "queued", providerJobId: "job-1", httpStatus: 200, kind: "pin_create", jobType: 4, actor: "x3:worker", deviceId: LOCK, bridgeId: BRIDGE, experimental: false });
+    expect(row).toMatchObject({ state: "queued", providerJobId: "job-1", httpStatus: 200, kind: "pin_create", jobType: 4, actor: "access:worker", deviceId: LOCK, bridgeId: BRIDGE, experimental: false });
     expect(row.createdAt).toEqual(NOW);
     expect(row.pinFingerprint).toBe(pinFingerprint("482913", getWebhookConfig().fingerprintKey));
     expect(JSON.stringify(row)).not.toContain("482913");
