@@ -233,7 +233,7 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
   - **No `x3_tasks` table.** An access point's status (`pending`, `updating`, `revoking`) plus `next_try_at` already says what the worker must do, so a task row would only repeat it. Urgent work first = order by status.
   - **The storePin fix (§8)** is done here, not in step 5: X3 writes its vault rows itself inside the request's transaction, so a failure fails the request. The staff `storePin` keeps its "never undo a PIN igloohome accepted" behaviour.
 - **RED:** `bun test tests/unit/x3-credentials.test.ts tests/concurrency` → `Cannot find module '@/server/x3/credentials'` / `'@/server/x3/journal'` (commit `ce79a26`).
-- **GREEN:** the same files: 13 pass; the concurrency test skipped (below). `bun run check`: typecheck + lint clean, 200 pass, 1 skip.
+- **GREEN:** the same files: 13 pass; the concurrency test skipped at first (below), then 1 pass once `iot_pms_test` existed. `bun run check`: typecheck + lint clean, 200 pass, 1 skip (201 pass with `TEST_DATABASE_URL` set).
 
 | # | Guarantee | Test |
 |---|---|---|
@@ -249,7 +249,7 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 | 10 | Status read 200; unknown or non-UUID id 404 | "reads the current state…" |
 | 11 | The feed is ordered by seq, pages with `after`/`limit`, gives `next`, unique `evt_` ids; bad `after`/`limit` 400 | "ordered by seq…", "after and limit…" |
 | 12 | `x3_events` refuses UPDATE, DELETE and TRUNCATE | "the journal is append-only" |
-| 13 | A reader never sees a later event while an earlier one is uncommitted | `tests/concurrency/x3-journal-order.test.ts`: **skipped**; it needs a real Postgres database whose name ends in `_test` (`TEST_DATABASE_URL`), and there is none for iot-pms yet |
+| 13 | A reader never sees a later event while an earlier one is uncommitted | `tests/concurrency/x3-journal-order.test.ts` on real Postgres (`iot_pms_test`, created by the user 2026-09-30; `TEST_DATABASE_URL` in `.env`): **1 pass**. Mutation check: with the advisory lock removed from `appendX3Events` it **fails** (the reader sees `t.second` alone); restored, it passes again |
 
 - **Live check (2026-09-30, local dev on :3000, the real local database; no igloohome call is made in this step):**
   - A temporary key #3 (`verify-tmp`, never printed); Cabin-Testing got the temporary X3 name `VERIFY-CT` (Asia/Jakarta).
