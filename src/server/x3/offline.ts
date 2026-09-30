@@ -17,8 +17,8 @@ import { accessCodes, pins, spaces, x3AccessPoints, x3CabinLinks, x3Credentials 
 import { appendX3Events } from "./journal";
 import { failAccessPoint, windowChangedIfDone } from "./lifecycle";
 
-// The offline PIN (docs/contracts/x3-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
-// stay (or already inside it), X3 stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
+// The offline PIN (docs/contracts/access-platform-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
+// stay (or already inside it), Access Platform stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
 // computes it and the lock checks it on its own, so it works with the Bridge down; nothing has to reach the lock.
 //   - Whole local hours inside the window (start up, end down): never valid outside what AU asked for.
 //   - Never both methods on one access point: only an access point with nothing in flight (next action "create") and

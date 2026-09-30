@@ -93,18 +93,18 @@ describe("device registry", () => {
     expect(await deleteSpace(room.id, "root", db)).toEqual({ ok: true });
   });
 
-  test("X3 cabin name (ref): capitals, unique, needs the cabin's own time zone, audited", async () => {
+  test("Access Platform cabin name (ref): capitals, unique, needs the cabin's own time zone, audited", async () => {
     const db = await openTestDb();
     await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
     await createSpace({ name: "Cabin-02", kind: "cabin", timeZone: "Australia/Sydney" }, "root", db);
     const [c1, c2] = await listSpaces(db);
-    const NEEDS_ZONE = { ok: false, reason: "An X3 cabin needs its own time zone" };
+    const NEEDS_ZONE = { ok: false, reason: "An Access Platform cabin needs its own time zone" };
 
     expect(await updateSpace(c1.id, { ref: "SYD01-C01" }, "root", db)).toEqual(NEEDS_ZONE); // the property's zone is not enough
     expect(await updateSpace(c1.id, { ref: " syd01-c01 ", timeZone: "Australia/Sydney" }, "root", db)).toEqual({ ok: true });
     expect((await listSpaces(db))[0]).toMatchObject({ ref: "SYD01-C01", timeZone: "Australia/Sydney" });
 
-    expect(await updateSpace(c2.id, { ref: "SYD01-C01" }, "root", db)).toEqual({ ok: false, reason: 'X3 name "SYD01-C01" is already used' });
+    expect(await updateSpace(c2.id, { ref: "SYD01-C01" }, "root", db)).toEqual({ ok: false, reason: 'Cabin code "SYD01-C01" is already used' });
     expect(await updateSpace(c2.id, { ref: "SYD 01" }, "root", db)).toMatchObject({ ok: false, reason: expect.stringContaining("capital letters, digits or hyphens") });
     expect(await updateSpace(c1.id, { timeZone: null }, "root", db)).toEqual(NEEDS_ZONE);
     expect(await updateSpace(c1.id, { timeZone: "Mars/Olympus" }, "root", db)).toEqual({ ok: false, reason: "Unknown time zone" });
@@ -115,13 +115,13 @@ describe("device registry", () => {
 
     const updates = (await listAudit(20, db)).filter((e) => e.action === "space.update");
     expect(updates.map((e) => [e.target, e.detail])).toEqual([
-      ["Cabin-02", "X3 name SYD01-C01"],
-      ["Cabin-01", "X3 name removed"],
-      ["Cabin-01", "X3 name SYD01-C01, time zone Australia/Sydney"],
+      ["Cabin-02", "Cabin code SYD01-C01"],
+      ["Cabin-01", "Cabin code removed"],
+      ["Cabin-01", "Cabin code SYD01-C01, time zone Australia/Sydney"],
     ]);
   });
 
-  test("the database also refuses an X3 cabin without a time zone", async () => {
+  test("the database also refuses an Access Platform cabin without a time zone", async () => {
     const db = await openTestDb();
     await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
     const [c1] = await listSpaces(db);

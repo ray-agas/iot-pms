@@ -84,8 +84,8 @@ export async function createSpace(
 const X3_REF = /^[A-Z0-9][A-Z0-9-]{1,39}$/;
 
 /**
- * Sets the X3 cabin name (the `cabinRef` agreed with Bobobox AU, stored upper-case) and the time zone; undefined =
- * unchanged, null or "" = cleared. An X3 cabin needs its own zone: X3 windows are shown in the cabin's time, and the
+ * Sets the Access Platform cabin name (the `cabinRef` agreed with Bobobox AU, stored upper-case) and the time zone; undefined =
+ * unchanged, null or "" = cleared. An Access Platform cabin needs its own zone: Access Platform windows are shown in the cabin's time, and the
  * property fallback is not good enough (the database checks this too).
  */
 export async function updateSpace(id: number, change: { ref?: string | null; timeZone?: string | null }, actor: string, db?: Db): Promise<RegistryResult> {
@@ -94,22 +94,22 @@ export async function updateSpace(id: number, change: { ref?: string | null; tim
   if (!space) return { ok: false, reason: "No such cabin or room" };
   const ref = change.ref === undefined ? space.ref : change.ref?.trim().toUpperCase() || null;
   const timeZone = change.timeZone === undefined ? space.timeZone : change.timeZone?.trim() || null;
-  if (ref && !X3_REF.test(ref)) return { ok: false, reason: "X3 name: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
+  if (ref && !X3_REF.test(ref)) return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
   if (timeZone && !validTimeZone(timeZone)) return { ok: false, reason: "Unknown time zone" };
-  if (ref && !timeZone) return { ok: false, reason: "An X3 cabin needs its own time zone" };
+  if (ref && !timeZone) return { ok: false, reason: "An Access Platform cabin needs its own time zone" };
   if (space.ref && ref !== space.ref) {
     // Bobobox AU knows the cabin by this name; renaming it under a live stay would lose that stay's cabin.
     const [live] = await d.select({ id: x3Credentials.id }).from(x3Credentials).where(and(eq(x3Credentials.spaceId, id), isNull(x3Credentials.revokedAt))).limit(1);
-    if (live) return { ok: false, reason: `${space.ref} has live X3 credentials; its X3 name can't change` };
+    if (live) return { ok: false, reason: `${space.ref} has live Access Platform credentials; its cabin code can't change` };
   }
   try {
     await d.update(spaces).set({ ref, timeZone }).where(eq(spaces.id, id));
   } catch (error) {
-    if (isUniqueViolation(error)) return { ok: false, reason: `X3 name "${ref}" is already used` };
+    if (isUniqueViolation(error)) return { ok: false, reason: `Cabin code "${ref}" is already used` };
     throw error;
   }
   const detail = [
-    ref !== space.ref && (ref ? `X3 name ${ref}` : "X3 name removed"),
+    ref !== space.ref && (ref ? `Cabin code ${ref}` : "Cabin code removed"),
     timeZone !== space.timeZone && (timeZone ? `time zone ${timeZone}` : "time zone removed"),
   ].filter(Boolean);
   if (detail.length) await audit(actor, "space.update", space.name, detail.join(", "), d);

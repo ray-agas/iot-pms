@@ -97,11 +97,11 @@ export const callerOf = cache(async (role: Role | undefined, uid: number | undef
   return { role, scopes: effectiveScopes(role, assigned, ceiling), ceiling, experiments };
 });
 
-/** What the X3 worker's token may carry: writing and deleting PINs, polling their jobs, and the offline PIN (step 8). */
+/** What the Access Platform worker's token may carry: writing and deleting PINs, polling their jobs, and the offline PIN (step 8). */
 export const MACHINE_SCOPES = ["igloohomeapi/create-pin-bridge-proxied-job", "igloohomeapi/delete-pin-bridge-proxied-job", "igloohomeapi/get-job-status", "igloohomeapi/algopin-hourly"];
 
 /**
- * The X3 worker's caller: no person, so no session. Operator role (never super-admin: no lock/unlock, no job 15, no
+ * The Access Platform worker's caller: no person, so no session. Operator role (never super-admin: no lock/unlock, no job 15, no
  * vault reveal), only the MACHINE_SCOPES igloohome grants us, and never experiments.
  */
 export async function machineCaller(db?: Db): Promise<Caller> {

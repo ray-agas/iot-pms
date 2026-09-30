@@ -15,7 +15,7 @@ import { runX3Tick } from "@/server/x3/worker";
 
 import { openTestDb } from "./db";
 
-// Shared X3 test setup: one Sydney cabin with a door lock, a bed keypad + switch and a Bridge; a scripted igloohome.
+// Shared Access Platform test setup: one Sydney cabin with a door lock, a bed keypad + switch and a Bridge; a scripted igloohome.
 // Needs AUTH_SECRET and IOT_PMS_PIN_KEY in process.env (set in the test's beforeAll).
 
 export const DOOR = "IGB401door01";

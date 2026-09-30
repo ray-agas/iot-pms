@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { getDb, type Db } from "../storage/db";
 import { authenticate, type X3Scope } from "./keys";
 
-// The shared frame of every /api/x3/v1 route (docs/contracts/x3-v1.md §2, §7.1): the key and scope check, X-Actor,
+// The shared frame of every /api/access/v1 route (docs/contracts/access-platform-v1.md §2, §7.1): the key and scope check, X-Actor,
 // X-Request-Id, the error envelope and no caching. Route files only say which scope they need and what they answer.
 
 export interface X3Context {
@@ -24,7 +24,7 @@ export interface X3Reply {
 const SAFE = /^[\w.:@-]{1,100}$/;
 
 let harnessDb: Db | undefined;
-/** The contract harness only (src/server/x3/harness.ts, scripts/x3-harness.ts): the routes use its test database. */
+/** The contract harness only (src/server/x3/harness.ts, scripts/access-harness.ts): the routes use its test database. */
 export function setX3Db(db: Db | undefined) {
   harnessDb = db;
 }
@@ -40,7 +40,7 @@ export async function x3Handle(request: Request, scope: X3Scope, fn: (ctx: X3Con
   } catch (error) {
     // Never echo the cause: it can hold hosts, SQL or vendor details.
     console.error(`[x3] ${requestId} failed:`, (error as Error)?.name ?? "error");
-    reply = x3Error(503, "UNAVAILABLE", "X3 cannot accept work right now", true);
+    reply = x3Error(503, "UNAVAILABLE", "Access Platform cannot accept work right now", true);
   }
   const body = isError(reply.body) ? { error: { ...reply.body.error, requestId } } : reply.body;
   return Response.json(body, { status: reply.status, headers: { "x-request-id": requestId, "cache-control": "no-store" } });

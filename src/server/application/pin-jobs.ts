@@ -158,7 +158,7 @@ async function send(
 export type SubmitResult = { ok: true; id: number } | { ok: false; id: number; reason: string; code: ProviderErrorCode; status?: number };
 
 /**
- * The core of every PIN job: the staff forms (through `send`) and the X3 worker. The caller has already passed the
+ * The core of every PIN job: the staff forms (through `send`) and the Access Platform worker. The caller has already passed the
  * guard (checkHealthCheck) and chosen the token. The provider_jobs row is written before the POST, so a crash mid-request
  * leaves "requested", never nothing; the POST is never repeated here (rule 1). No answer at all is "unknown", not
  * "rejected": the job may have reached the Bridge. `onRow` runs between the insert and the POST (the G1 audit line).

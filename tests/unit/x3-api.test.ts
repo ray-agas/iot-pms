@@ -10,15 +10,15 @@ import { authenticate, createKey, listKeys, revokeKey, type X3Scope } from "@/se
 
 import { openTestDb } from "../helpers/db";
 
-// X3 v1 (docs/contracts/x3-v1.md) step 2: machine keys (§2), the error envelope (§7.1) and GET /cabins (§4.1–4.2).
+// Access Platform v1 (docs/contracts/access-platform-v1.md) step 2: machine keys (§2), the error envelope (§7.1) and GET /cabins (§4.1–4.2).
 
 const ALL = ["cabins:read", "credentials:write", "credentials:read", "credentials:reveal", "events:read"];
 
 const call = (db: Db, headers: Record<string, string>, scope: X3Scope, fn = async () => ({ status: 200, body: { ok: true } })) =>
-  x3Handle(new Request("http://localhost/api/x3/v1/cabins", { headers }), scope, fn, { db });
+  x3Handle(new Request("http://localhost/api/access/v1/cabins", { headers }), scope, fn, { db });
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 
-describe("X3 machine keys", () => {
+describe("Access Platform machine keys", () => {
   test("a key is shown once, stored only as a hash, and signs in with its scopes", async () => {
     const db = await openTestDb();
     const created = await createKey({ client: "au", scopes: ALL }, "cli", db);
@@ -61,7 +61,7 @@ describe("X3 machine keys", () => {
   });
 });
 
-describe("X3 request handling (§2, §7.1)", () => {
+describe("Access Platform request handling (§2, §7.1)", () => {
   test("missing or wrong keys get 401, a key without the scope gets 403, in the contract's envelope", async () => {
     const db = await openTestDb();
     const created = await createKey({ client: "au", scopes: ["events:read"] }, "cli", db);
@@ -85,7 +85,7 @@ describe("X3 request handling (§2, §7.1)", () => {
     if (!created.ok) throw new Error(created.reason);
     let seen: unknown;
     const res = await x3Handle(
-      new Request("http://localhost/api/x3/v1/cabins", { headers: { ...bearer(created.key), "x-actor": "scheduler" } }),
+      new Request("http://localhost/api/access/v1/cabins", { headers: { ...bearer(created.key), "x-actor": "scheduler" } }),
       "cabins:read",
       async (ctx) => {
         seen = { client: ctx.client, actor: ctx.actor };
@@ -125,7 +125,7 @@ describe("GET /cabins (§4.1, §4.2)", () => {
     const db = await openTestDb();
     await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
     await createSpace({ name: "Cabin-02", kind: "cabin" }, "root", db);
-    await createSpace({ name: "Lab", kind: "room" }, "root", db); // no X3 name: not listed
+    await createSpace({ name: "Lab", kind: "room" }, "root", db); // no Access Platform name: not listed
     const [c1, c2, lab] = await listSpaces(db);
     await updateSpace(c1.id, { ref: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
     await updateSpace(c2.id, { ref: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
@@ -139,7 +139,7 @@ describe("GET /cabins (§4.1, §4.2)", () => {
     return db;
   }
 
-  test("lists X3 cabins only: door = its door lock, bed = a keypad with a switch; unknown connectivity without signals", async () => {
+  test("lists Access Platform cabins only: door = its door lock, bed = a keypad with a switch; unknown connectivity without signals", async () => {
     const db = await registry();
     expect(await listX3Cabins(db)).toEqual([
       { cabinRef: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"], connectivity: { state: "unknown", since: null } },
@@ -168,7 +168,7 @@ describe("GET /cabins (§4.1, §4.2)", () => {
     expect(c2.accessPoints).toEqual([]);
   });
 
-  test("one cabin by its X3 name (any case); an unknown name is null", async () => {
+  test("one cabin by its Access Platform name (any case); an unknown name is null", async () => {
     const db = await registry();
     expect(await getX3Cabin(db, "syd01-c02")).toMatchObject({ cabinRef: "SYD01-C02", accessPoints: ["door"] });
     expect(await getX3Cabin(db, "SYD01-C99")).toBeNull();

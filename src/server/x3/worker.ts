@@ -23,7 +23,7 @@ import { failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReas
 import { offlineFallback } from "./offline";
 import { checkConnectivity, readWebhooks } from "./reader";
 
-// The X3 worker (docs/plans/x3-v1-implementation-plan.md §5), one tick about every second (`bun run worker`):
+// The Access Platform worker (docs/plans/x3-v1-implementation-plan.md §5), one tick about every second (`bun run worker`):
 //   1. ends: an at_end revoke whose end has passed becomes revoked (the lock enforces the end, HW E-X6);
 //   2. settle: a job the lock answered (type-3 webhook) moves its access point on: a write (job 4, result 0) installs
 //      it, a delete (job 5, result 0 or 3) removes it; events go to the journal in the same transaction;
@@ -171,7 +171,7 @@ async function again(tx: Db, ap: typeof x3AccessPoints.$inferSelect, action: "cr
 }
 
 /**
- * 9 on a first write, not a check: the value is on that lock already, but not ours (a PIN made outside X3). Pick another
+ * 9 on a first write, not a check: the value is on that lock already, but not ours (a PIN made outside Access Platform). Pick another
  * value; sibling access points not sent yet take it too, so door and bed keep the same value.
  * ponytail: a sibling already on its lock keeps the old value; AU reads each access point's value (§4.7).
  */

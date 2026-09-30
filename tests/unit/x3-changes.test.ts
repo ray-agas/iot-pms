@@ -10,7 +10,7 @@ import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCr
 
 import { DOOR, KEYPAD, NOW, errorCode, events, fakeIgloohome, installedDoor, issue, later, lockAnswers, tick, vaultPin, x3Cabin } from "../helpers/x3";
 
-// Plan step 6 (docs/contracts/x3-v1.md §4.4–§4.6): add the bed, change the window, revoke now or at the end. The API
+// Plan step 6 (docs/contracts/access-platform-v1.md §4.4–§4.6): add the bed, change the window, revoke now or at the end. The API
 // only writes intent (each access point's next action); the worker does the lock work, one job per Bridge.
 
 beforeAll(() => {

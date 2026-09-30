@@ -2,14 +2,14 @@ import "server-only";
 
 import { and, eq } from "drizzle-orm";
 
-import * as cabinRoute from "@/app/api/x3/v1/cabins/[cabinRef]/route";
-import * as cabinsRoute from "@/app/api/x3/v1/cabins/route";
-import * as accessPointRoute from "@/app/api/x3/v1/credentials/[credentialId]/access-points/[accessPoint]/route";
-import * as revokeRoute from "@/app/api/x3/v1/credentials/[credentialId]/revoke/route";
-import * as credentialRoute from "@/app/api/x3/v1/credentials/[credentialId]/route";
-import * as secretRoute from "@/app/api/x3/v1/credentials/[credentialId]/secret/route";
-import * as windowRoute from "@/app/api/x3/v1/credentials/[credentialId]/window/route";
-import * as eventsRoute from "@/app/api/x3/v1/events/route";
+import * as cabinRoute from "@/app/api/access/v1/cabins/[cabinRef]/route";
+import * as cabinsRoute from "@/app/api/access/v1/cabins/route";
+import * as accessPointRoute from "@/app/api/access/v1/credentials/[credentialId]/access-points/[accessPoint]/route";
+import * as revokeRoute from "@/app/api/access/v1/credentials/[credentialId]/revoke/route";
+import * as credentialRoute from "@/app/api/access/v1/credentials/[credentialId]/route";
+import * as secretRoute from "@/app/api/access/v1/credentials/[credentialId]/secret/route";
+import * as windowRoute from "@/app/api/access/v1/credentials/[credentialId]/window/route";
+import * as eventsRoute from "@/app/api/access/v1/events/route";
 
 import { adoptDevice, createSpace, listSpaces, updateSpace } from "../application/device-registry";
 import { MACHINE_SCOPES, recordSync } from "../application/scopes";
@@ -21,10 +21,10 @@ import { setX3Db } from "./http";
 import { createKey, X3_SCOPES } from "./keys";
 import { runX3Tick } from "./worker";
 
-// The X3 contract harness (plan step 10). The real /api/x3/v1 route files, on a test database, with the real worker
-// on a clock the harness moves and a scripted igloohome: Bobobox AU's contract suite runs against the real X3 without
-// touching a lock. Controls under /__harness/ stand in for the lock and time (the same ones AU's fake X3 has).
-// Never imported by the app. Started by scripts/x3-harness.ts, which accepts only a database named *_test.
+// The Access Platform contract harness (plan step 10). The real /api/access/v1 route files, on a test database, with the real worker
+// on a clock the harness moves and a scripted igloohome: Bobobox AU's contract suite runs against the real Access Platform without
+// touching a lock. Controls under /__harness/ stand in for the lock and time (the same ones AU's fake Access Platform has).
+// Never imported by the app. Started by scripts/access-harness.ts, which accepts only a database named *_test.
 
 export function assertTestDatabase(url: string | undefined): void {
   let name = "";
@@ -33,7 +33,7 @@ export function assertTestDatabase(url: string | undefined): void {
   } catch {
     // not a URL
   }
-  if (!/^\w+_test$/.test(name)) throw new Error("The X3 harness runs only on a database whose name ends in _test");
+  if (!/^\w+_test$/.test(name)) throw new Error("The Access Platform harness runs only on a database whose name ends in _test");
 }
 
 type Handler = (request: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
@@ -162,8 +162,8 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
       if (!db && pathname !== "/__harness/reset") return reply({ error: "call /__harness/reset first" }, 409);
       return control(((await request.json().catch(() => ({}))) ?? {}) as Parameters<typeof control>[0]);
     }
-    if (!pathname.startsWith("/api/x3/v1/")) return reply({ error: "not found" }, 404);
-    const path = pathname.slice("/api/x3/v1".length);
+    if (!pathname.startsWith("/api/access/v1/")) return reply({ error: "not found" }, 404);
+    const path = pathname.slice("/api/access/v1".length);
     for (const [method, pattern, handler, names] of ROUTES) {
       const match = request.method === method && path.match(pattern);
       if (!match) continue;
@@ -171,7 +171,7 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
       const params = Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(match[i + 1])]));
       return handler(request, { params: Promise.resolve(params) });
     }
-    return reply({ error: { code: "NOT_FOUND", message: "No such X3 route", retryable: false } }, 404);
+    return reply({ error: { code: "NOT_FOUND", message: "No such Access Platform route", retryable: false } }, 404);
   }
 
   return { fetch };

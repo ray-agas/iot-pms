@@ -11,7 +11,7 @@ import { providerJobs } from "@/server/storage/schema";
 
 import { openTestDb } from "../helpers/db";
 
-// Plan step 4 (docs/plans/x3-v1-implementation-plan.md): the X3 worker's machine caller, and submitPinJob, the core of
+// Plan step 4 (docs/plans/x3-v1-implementation-plan.md): the Access Platform worker's machine caller, and submitPinJob, the core of
 // the staff PIN-job pipeline keyed by full device ID. Rule 1 (reworded, decision X1): the job row is written before the
 // POST, and the POST is never repeated here.
 
@@ -48,7 +48,7 @@ const guard = (caller: Awaited<ReturnType<typeof machineCaller>>, kind: "pin_cre
     now: NOW,
   });
 
-describe("the X3 machine caller", () => {
+describe("the Access Platform machine caller", () => {
   test("operator, only the PIN job and job-status scopes the ceiling grants, never experiments", async () => {
     const { caller } = await machine();
     expect(caller).toEqual({ role: "operator", scopes: [s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status")], ceiling: [...CEILING].sort(), experiments: false });

@@ -12,7 +12,7 @@ import { getCredential, revokeCredential } from "@/server/x3/credentials";
 
 import { DOOR, events, fakeIgloohome, installedDoor, issue, later, lockAnswers, tick, x3Cabin } from "../helpers/x3";
 
-// Plan step 9 (docs/contracts/x3-v1.md §7.2; decision X1): what the worker does with each answer from the lock, and when
+// Plan step 9 (docs/contracts/access-platform-v1.md §7.2; decision X1): what the worker does with each answer from the lock, and when
 // it gives up. A job that did not run is tried again as a new job. A job whose outcome is unknown is checked by sending
 // the same action once more: the lock can't hold a value twice (9 = it is there) and can't delete one twice (3).
 

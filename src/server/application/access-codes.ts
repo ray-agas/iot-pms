@@ -212,7 +212,7 @@ export interface AccessCodeView {
 }
 
 // LOG_TYPES 19–26: "Unlocked with PIN", "One-time PIN used", first use of permanent/duration/weekly/… PINs.
-/** Lock-log types of a successful PIN entry (16/17 are refusals). Also read by X3's credential.used. */
+/** Lock-log types of a successful PIN entry (16/17 are refusals). Also read by the Access Platform's credential.used. */
 export const PIN_SUCCESS = new Set([19, 20, 21, 22, 23, 24, 25, 26]);
 
 /**
@@ -237,7 +237,7 @@ async function deletesOf(fingerprint: string, deviceId: string, database?: Db) {
 
 /**
  * When the same PIN was last deleted from this device before `issuedAt` (result 0 or 3), if ever. An algoPIN deleted
- * once is refused by that device for good (EXP-20260928-01 K8); the X3 offline fallback then takes the next variance.
+ * once is refused by that device for good (EXP-20260928-01 K8); the Access Platform offline fallback then takes the next variance.
  */
 export async function deletedBeforeOf(fingerprint: string, deviceId: string, issuedAt: Date, db?: Db) {
   const hit = (await deletesOf(fingerprint, deviceId, db)).find((d) => d.createdAt < issuedAt && (d.jobStatus === 0 || d.jobStatus === 3));

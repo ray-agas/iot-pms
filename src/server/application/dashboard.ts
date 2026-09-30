@@ -213,7 +213,7 @@ export interface SiteView {
   fetchedAt: string;
 }
 
-/** Online state per Bridge (full ID), from the newest signal (lib/bridge-status.ts). Also read by X3's GET /cabins. */
+/** Online state per Bridge (full ID), from the newest signal (lib/bridge-status.ts). Also read by the Access Platform's GET /cabins. */
 export async function latestBridgeStatus(database?: Db): Promise<Map<string, BridgeStatus>> {
   const db = database ?? (await getDb());
   const signals: BridgeSignalRow[] = [];

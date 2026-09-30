@@ -123,7 +123,7 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
     if (now < until) return deny("igloohome asked us to wait (429)", new Date(until).toISOString());
   }
 
-  // At most 2 job starts per Bridge in any rolling minute, whoever sends them (the X3 worker, staff forms, health
+  // At most 2 job starts per Bridge in any rolling minute, whoever sends them (the Access Platform worker, staff forms, health
   // checks). Refused jobs never ran, so they don't count. The API itself doesn't enforce it (no 429 seen); over it,
   // jobs are likely to run late, time out, or come back "another operation is in progress" (INF, research 13).
   const lastMinute = input.recentJobs

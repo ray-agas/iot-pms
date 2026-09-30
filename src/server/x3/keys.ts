@@ -8,8 +8,8 @@ import { getDb, type Db } from "../storage/db";
 import { x3Keys } from "../storage/schema";
 import { audit } from "../users";
 
-// X3 machine keys (docs/contracts/x3-v1.md §2). A key is 32 random bytes, shown once when created; only its SHA-256 is
-// stored (a slow hash like bcrypt adds nothing for a random 256-bit secret). Created and revoked with `bun run x3:key`.
+// Access Platform machine keys (docs/contracts/access-platform-v1.md §2). A key is 32 random bytes, shown once when created; only its SHA-256 is
+// stored (a slow hash like bcrypt adds nothing for a random 256-bit secret). Created and revoked with `bun run access:key`.
 
 export const X3_SCOPES = ["cabins:read", "credentials:write", "credentials:read", "credentials:reveal", "events:read"] as const;
 export type X3Scope = (typeof X3_SCOPES)[number];

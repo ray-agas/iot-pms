@@ -13,7 +13,7 @@ import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCr
 
 import { BRIDGE, DOOR, KEYPAD, NOW, algoPinOf, events, fakeIgloohome, issue, later, tick, x3Cabin } from "../helpers/x3";
 
-// Plan step 8a (docs/contracts/x3-v1.md §4.9): when the cabin is offline 30 minutes before the stay (or already inside
+// Plan step 8a (docs/contracts/access-platform-v1.md §4.9): when the cabin is offline 30 minutes before the stay (or already inside
 // it), the worker stops retrying the standard PIN and issues an offline PIN (an hourly algoPIN): whole hours inward,
 // its own value, installed at once (the vendor computes it; nothing has to reach the lock).
 

@@ -35,7 +35,7 @@ export interface StoreInput {
   actor: string;
 }
 
-/** The encrypted vault row for a PIN. storePin inserts it after igloohome accepted a PIN; X3 before its first job. */
+/** The encrypted vault row for a PIN. storePin inserts it after igloohome accepted a PIN; Access Platform before its first job. */
 export function vaultRow(input: StoreInput, key: Buffer): typeof pins.$inferInsert {
   return {
     createdBy: input.actor,

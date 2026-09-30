@@ -8,7 +8,7 @@ import type { Db } from "../storage/db";
 import { x3Events } from "../storage/schema";
 import { x3Error, type X3Reply } from "./http";
 
-// The X3 journal (docs/contracts/x3-v1.md §5): written in the same transaction as the change it reports, read by
+// The Access Platform journal (docs/contracts/access-platform-v1.md §5): written in the same transaction as the change it reports, read by
 // Bobobox AU with GET /events?after=<seq>. The feed never skips an event (tests/concurrency/x3-journal-order.test.ts).
 
 export interface X3EventInput {

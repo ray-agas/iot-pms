@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { openPostgres, type Db } from "@/server/storage/db";
 import { appendX3Events, readX3Feed } from "@/server/x3/journal";
 
-// X3 feed guarantee (docs/contracts/x3-v1.md §5.1): "the feed never skips an event". Real Postgres only: PGlite has
+// Access Platform feed guarantee (docs/contracts/access-platform-v1.md §5.1): "the feed never skips an event". Real Postgres only: PGlite has
 // one connection and cannot interleave transactions. Runs when TEST_DATABASE_URL points at a database whose name ends
 // in _test (its public and drizzle schemas are wiped first). Same technique and test as Bobobox AU's journal.
 const url = process.env.TEST_DATABASE_URL;

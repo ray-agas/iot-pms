@@ -1,12 +1,12 @@
-// X3 bench driver (plan step 11, docs/research/igloohome/experiments/EXP-20260930-01-x3-v1-bench.md). Run by the user
-// or by Claude with the user watching the locks. It only writes X3 intent to the database; `bun run worker` does the
+// Access Platform bench driver (plan step 11, docs/research/igloohome/experiments/EXP-20260930-01-x3-v1-bench.md). Run by the user
+// or by Claude with the user watching the locks. It only writes Access Platform intent to the database; `bun run worker` does the
 // lock work. It never prints a PIN: reveal it in iot-pms → Access → PIN vault.
-//   bun run x3:bench issue <start in min> <minutes> [bed]   e.g. issue 3 10
-//   bun run x3:bench bed <credentialId>
-//   bun run x3:bench extend <credentialId> <extra minutes>
-//   bun run x3:bench revoke <credentialId> now|at_end
-//   bun run x3:bench status <credentialId>
-//   bun run x3:bench jobs [minutes back]            the worker's jobs, newest first
+//   bun run access:bench issue <start in min> <minutes> [bed]   e.g. issue 3 10
+//   bun run access:bench bed <credentialId>
+//   bun run access:bench extend <credentialId> <extra minutes>
+//   bun run access:bench revoke <credentialId> now|at_end
+//   bun run access:bench status <credentialId>
+//   bun run access:bench jobs [minutes back]            the worker's jobs, newest first
 import { randomUUID } from "node:crypto";
 
 import { desc, eq, gte } from "drizzle-orm";
@@ -56,7 +56,7 @@ if (command === "issue" && a && b) {
     console.log(`#${j.id} ${j.createdAt.toISOString()} ${j.kind} ${redactDeviceId(j.deviceId)} ${j.state} ${j.errorCode ?? ""} ${result}`);
   }
 } else {
-  console.error("Usage: bun run x3:bench issue <start in min> <minutes> [bed] | bed <id> | extend <id> <min> | revoke <id> now|at_end | status <id> | jobs [min]");
+  console.error("Usage: bun run access:bench issue <start in min> <minutes> [bed] | bed <id> | extend <id> <min> | revoke <id> now|at_end | status <id> | jobs [min]");
   process.exitCode = 1;
 }
 process.exit();

@@ -6,9 +6,9 @@ import { assertTestDatabase, createHarness } from "@/server/x3/harness";
 
 import { openTestDb } from "../helpers/db";
 
-// Plan step 10 (docs/plans/x3-v1-implementation-plan.md): the contract harness. The real /api/x3/v1 route files on a
+// Plan step 10 (docs/plans/x3-v1-implementation-plan.md): the contract harness. The real /api/access/v1 route files on a
 // test database, the real worker on a clock the harness moves, and a scripted igloohome, so Bobobox AU's contract suite
-// can run against the real X3 without touching a lock. Controls live under /__harness/.
+// can run against the real Access Platform without touching a lock. Controls live under /__harness/.
 // openTestDb is one shared in-process database: each test starts one harness and finishes with it.
 
 beforeAll(() => {
@@ -26,7 +26,7 @@ async function started(cabins?: unknown) {
   const h = createHarness({ openDb: openTestDb });
   const { body } = await json(await call(h, "POST", "/__harness/reset", cabins ? { cabins } : {}));
   const key = body.clientKey as string;
-  const x3 = (method: string, path: string, b?: unknown, actor = "guest:acc-1") => call(h, method, `/api/x3/v1${path}`, b, { authorization: `Bearer ${key}`, "x-actor": actor });
+  const x3 = (method: string, path: string, b?: unknown, actor = "guest:acc-1") => call(h, method, `/api/access/v1${path}`, b, { authorization: `Bearer ${key}`, "x-actor": actor });
   const control = async (name: string, b: unknown = {}) => json(await call(h, "POST", `/__harness/${name}`, b));
   return { h, x3, control };
 }
@@ -47,7 +47,7 @@ describe("the real routes behind the harness", () => {
     const { h, x3 } = await started();
     expect(await json(await x3("GET", "/cabins"))).toMatchObject({ status: 200, body: { cabins: [{ cabinRef: "SYD01-C01", accessPoints: ["door", "bed"] }] } });
     expect((await x3("GET", "/cabins")).headers.get("x-request-id")).toBeTruthy();
-    expect((await call(h, "GET", "/api/x3/v1/nothing-here")).status).toBe(404);
+    expect((await call(h, "GET", "/api/access/v1/nothing-here")).status).toBe(404);
     expect((await call(h, "GET", "/devices")).status).toBe(404); // nothing of the staff dashboard
   });
 
@@ -92,7 +92,7 @@ describe("the real routes behind the harness", () => {
     ]);
   });
 
-  test("the last X3 request and its actor are logged, like the fake's", async () => {
+  test("the last Access Platform request and its actor are logged, like the fake's", async () => {
     const { x3, control } = await started();
     const id = randomUUID();
     await x3("PUT", `/credentials/${id}`, stay(), "guest:acc-9");

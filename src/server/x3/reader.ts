@@ -9,10 +9,10 @@ import { pins, spaces, webhookEvents, x3AccessPoints, x3CabinLinks, x3Credential
 import { x3CabinLinks as cabinLinksNow } from "./cabins";
 import { appendX3Events } from "./journal";
 
-// The X3 worker's readers (plan step 7). Webhook intake only stores (rule 12); these interpret, for Bobobox AU:
-//   credential.used: a successful PIN entry (lock log 19–26) whose fingerprint is an X3 credential's PIN on the same
+// The Access Platform worker's readers (plan step 7). Webhook intake only stores (rule 12); these interpret, for Bobobox AU:
+//   credential.used: a successful PIN entry (lock log 19–26) whose fingerprint is an Access Platform credential's PIN on the same
 //     lock, not older than the credential (rule 10: PIN values repeat across locks and time);
-//   cabin.connectivity_changed: an X3 cabin's newest Bridge signal (the same rule as GET /cabins) moved to another state.
+//   cabin.connectivity_changed: an Access Platform cabin's newest Bridge signal (the same rule as GET /cabins) moved to another state.
 
 const CURSOR = "webhooks";
 const BATCH = 200;
@@ -74,7 +74,7 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
 export const OFFLINE_HOLD_MS = 60_000;
 
 /**
- * cabin.connectivity_changed when an X3 cabin's link state differs from the last one reported. On first sight only
+ * cabin.connectivity_changed when an Access Platform cabin's link state differs from the last one reported. On first sight only
  * "offline" is reported (a start-up "online" or "unknown" is not news). An offline is held for OFFLINE_HOLD_MS and
  * dropped if the link is back first; the worker's own offline handling reads the reported state, so it waits too.
  * ponytail: recomputed every tick from the stored signals; cheap at a few cabins, cache it if the fleet grows.

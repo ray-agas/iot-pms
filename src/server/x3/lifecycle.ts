@@ -9,7 +9,7 @@ import { spaces, x3AccessPoints, x3Credentials } from "../storage/schema";
 import { audit } from "../users";
 import { appendX3Events } from "./journal";
 
-// Credential-level outcomes that depend on every access point (docs/contracts/x3-v1.md §4.5, §4.6). Both the API and
+// Credential-level outcomes that depend on every access point (docs/contracts/access-platform-v1.md §4.5, §4.6). Both the API and
 // the worker call these inside the transaction that changed an access point.
 
 async function load(tx: Db, credentialId: string) {

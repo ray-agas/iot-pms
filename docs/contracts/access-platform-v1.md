@@ -1,7 +1,7 @@
-# X3 contract v1: Bobobox AU ↔ iot-pms
+# Access Platform contract v1: Bobobox AU ↔ iot-pms
 
-> **Status:** v1 agreed with the user (2026-09-30). Not implemented yet; the iot-pms X3 v1 implementation plan comes next.
-> **Parties:** Bobobox AU (the client; its Access module, C1) and iot-pms (the provider, "X3 Lock Platform").
+> **Status:** v1 agreed with the user (2026-09-30), implemented in iot-pms (plan `docs/plans/x3-v1-implementation-plan.md`). **Renamed 2026-10-01:** formerly "X3" (`x3-v1.md`, `/api/x3/v1`); the API is now `/api/access/v1`.
+> **Parties:** Bobobox AU (the client; its Access module, C1) and iot-pms (the provider, the "Access Platform").
 > **Sources:** AU PRD v2; AU first-slice decisions of 2026-09-29; iot-pms `docs/ai-context.md`; `docs/plans/bobobox-au-x3-lock-platform-draft.md` §7–§8; experiments EXP-20260926-04, EXP-20260928-01, EXP-20260929-01; user bench tests of 2026-09-30.
 > **Evidence labels:** DOC = igloohome documentation · API = a real API response · HW = hardware test · INF = inference, not yet tested.
 
@@ -9,29 +9,29 @@
 
 | Word | Meaning |
 |---|---|
-| **X3** | AU's name for the external lock platform. iot-pms is the X3 implementation. |
-| **C1** | AU's Access module, the only AU code that calls X3. |
+| **Access Platform** | The lock platform AU calls for PINs (formerly "X3", AU's code for its third outside system). iot-pms implements it. |
+| **C1** | AU's Access module, the only AU code that calls the Access Platform. |
 | **Cabin** | A Bobobox cabin. AU and iot-pms name it with the same `cabinRef` (for example `SYD01-C07`). |
 | **Access point** | A lockable thing in a cabin that accepts a PIN: `door`, or `bed` (the extra-bed lock). AU never sees device IDs, models or Bridges. |
 | **Credential** | One stay's access: normally **one PIN value**, valid in one time window, on one or more access points of one cabin. |
-| **Standard PIN** | A 6-digit PIN that X3 generates and writes to the lock through the cabin's link. The normal case. |
+| **Standard PIN** | A 6-digit PIN that the Access Platform generates and writes to the lock through the cabin's link. The normal case. |
 | **Offline PIN** | A backup PIN the vendor computes without reaching the lock, used only when the cabin is offline (§4.9). It is longer, works in whole hours only, and its value can't be chosen. |
 | **Holder** | AU's reference for who the credential is for (a reservation ID). It is opaque to iot-pms. |
 | **Journal** | iot-pms's append-only event table. AU reads it as a feed. |
 | **FR-xxx** | A numbered requirement in the AU PRD. |
-| **D1–D5** | The decisions in the X3 draft §7 (D1 door PIN type, D2 how the PIN reaches AU, D3 sign-in, D4 event delivery, D5 who generates the PIN). |
+| **D1–D5** | The decisions in the Access Platform draft §7 (D1 door PIN type, D2 how the PIN reaches AU, D3 sign-in, D4 event delivery, D5 who generates the PIN). |
 
 **Vendor neutrality.** Nothing in this contract names igloohome. There are no job types, Bridge IDs, algoPINs or vendor error codes, and AU never branches on vendor behaviour. "Offline PIN" and "cabin connectivity" (§6) are the neutral names for the algoPIN and "the Bridge is offline". Another lock vendor can be added behind the same contract; a vendor with no offline PIN simply never uses `method: offline`.
 
 ## 1. Principles
 
-1. **AU owns stays; X3 owns locks.** X3 has no reservations, check-in logic or emails. AU asks for PINs on cabins, with windows.
+1. **AU owns stays; Access Platform owns locks.** Access Platform has no reservations, check-in logic or emails. AU asks for PINs on cabins, with windows.
 2. **Every command is idempotent.** AU names each credential with its own ID. Repeating a request with the same body changes nothing, so AU's outbox worker can retry safely.
 3. **Accepted is not done.** Mutations answer `202 Accepted`; the lock outcome arrives later as an event. The lock work runs through the cabin's Bridge in the background, and a Bridge answer means "sent", not "done" (API, EXP-20260927-02).
-4. **AU decides the window; X3 adds nothing.** `validUntil` is the moment the PIN stops working.
+4. **AU decides the window; Access Platform adds nothing.** `validUntil` is the moment the PIN stops working.
    - AU adds a **check-out grace**: the PIN keeps working a little after check-out time. It is a per-property AU setting, **default 15 minutes** and configurable (user decision, 2026-09-30).
    - Example: check-out 11:00 → `validUntil` 11:15.
-   - X3 has no grace of its own. The grace is not FR-605's 15-minute undo window for a guest who checks out early; that one is separate AU policy.
+   - Access Platform has no grace of its own. The grace is not FR-605's 15-minute undo window for a guest who checks out early; that one is separate AU policy.
 5. **PIN values never appear in events, logs or errors.** AU reads a PIN value only through the audited secret endpoint (§4.7).
 6. **Same PIN on every access point** (AU decision, 2026-09-29): the bed lock gets the door's value when the extra bed is bought. The only exception is an offline PIN (§4.9).
 
@@ -56,7 +56,7 @@
 
 ## 3. Common rules
 
-- **Base path:** `/api/x3/v1`. JSON bodies. Times in RFC 3339 with an offset (`2026-10-02T15:00:00+10:00`).
+- **Base path:** `/api/access/v1`. JSON bodies. Times in RFC 3339 with an offset (`2026-10-02T15:00:00+10:00`).
 - **Windows are whole minutes.** A time with seconds is rejected (`WINDOW_INVALID`). A standard PIN takes minutes (API, HW); an offline PIN takes whole hours only (§4.9).
 - **A start in the past** means "from now": the effective start becomes the current minute. Proven for the current minute (HW, E-X2b); a start 1 minute in the past is still open (E-X2b).
 - **Minimum window: 5 minutes** from the effective start. This is enough for the showcase's short stays and leaves room for the Bridge work (about 6 s per step, results within 4–38 s; API).
@@ -92,7 +92,7 @@ Used at online check-in (FR-302 step 3). Creates the credential on the door.
 - **Same ID, same body:** `200` with the current state; nothing is repeated.
 - **Same ID, different body:** `409 CREDENTIAL_CONFLICT`.
 - **iot-pms generates the value** (D5): 6 random digits, not easy to guess, and not already taken on any access point of that cabin. It checks the bed lock too, so adding the bed later can't collide.
-- **Cabin offline:** X3 keeps retrying the standard PIN. If the cabin is still offline 30 minutes before `validFrom` (or already inside the window), it issues an offline PIN instead (§4.9).
+- **Cabin offline:** Access Platform keeps retrying the standard PIN. If the cabin is still offline 30 minutes before `validFrom` (or already inside the window), it issues an offline PIN instead (§4.9).
 
 ### 4.4 `PUT /credentials/{credentialId}/access-points/{accessPoint}`: add the bed lock
 Used when the extra bed is bought (FR-702). No body. The **same value** goes onto the `bed` access point, valid **from now until the credential's `validUntil`**.
@@ -110,7 +110,7 @@ Used for extend stay (FR-604).
 - **Applies to every access point** the credential is on. For a standard PIN, the value does not change.
 - `202` → `credential.window_changed` once every access point has the new window. Repeating the same window is a no-op.
 - **Honest side effect:** on the current vendor, each access point loses its PIN for **about 12–15 s** while the change is applied (HW, EXP-20260929-01).
-- **Offline PIN:** its window can't change. X3 issues a new offline PIN that starts when the old one ends, so the two never overlap. The **value changes**, and X3 emits `credential.value_changed` (§4.9).
+- **Offline PIN:** its window can't change. Access Platform issues a new offline PIN that starts when the old one ends, so the two never overlap. The **value changes**, and Access Platform emits `credential.value_changed` (§4.9).
 - `409 CREDENTIAL_REVOKED`; `422 WINDOW_INVALID` if `validUntil` is in the past.
 
 ### 4.6 `POST /credentials/{credentialId}/revoke`: revoke
@@ -119,7 +119,7 @@ Removes the credential from every access point.
 { "reason": "checkout", "when": "at_end" }
 ```
 - **`reason`:** `checkout`, `cancel`, `lost_pin` or `other`.
-- **`when: "now"`** stops the PIN as soon as possible. Used for early check-out, cancel and a lost PIN. X3 sends a lock command to each access point.
+- **`when: "now"`** stops the PIN as soon as possible. Used for early check-out, cancel and a lost PIN. Access Platform sends a lock command to each access point.
 - **`when: "at_end"`** lets the PIN stop at its own `validUntil`, with no lock command. Used for the normal scheduled check-out (FR-801). The lock refuses the PIN after its end on its own, even with the Bridge offline (HW, E-X6), so no lock work is needed. It also keeps any grace AU added (principle 4). The credential moves to `revoked` when `validUntil` passes.
 - **`202`** → `credential.revoked`. Revoking an already revoked credential is `200` (no-op). A `now` after an `at_end` upgrades it.
 - **Guarantee:** after `credential.revoked`, the PIN opens nothing. The event's `how` says which way it went.
@@ -135,13 +135,13 @@ Requires `credentials:reveal`. Every call is audited with `X-Actor`.
 - `409 NOT_INSTALLED` until `credential.installed` has happened for at least one access point. `410 CREDENTIAL_REVOKED` after revoke. Sent with `Cache-Control: no-store`.
 
 **When AU reads it (change from D2).**
-1. AU asks for the PIN; X3 answers "accepted" at once.
-2. 5–40 s later the lock confirms, and X3 emits `credential.installed`.
+1. AU asks for the PIN; Access Platform answers "accepted" at once.
+2. 5–40 s later the lock confirms, and Access Platform emits `credential.installed`.
 3. **Only then** AU calls this endpoint once, stores the value encrypted, and emails it.
 
-The value is **final** once it is on the lock. Before that, X3 may still change it: if the vendor says the value is already taken on that lock (API, 406), or if the cabin is offline and an offline PIN is used. If AU emailed the value from the first answer, the guest could get a PIN that never works.
+The value is **final** once it is on the lock. Before that, Access Platform may still change it: if the vendor says the value is already taken on that lock (API, 406), or if the cabin is offline and an offline PIN is used. If AU emailed the value from the first answer, the guest could get a PIN that never works.
 
-AU reads it again only when X3 emits `credential.value_changed`, and for a lost email.
+AU reads it again only when Access Platform emits `credential.value_changed`, and for a lost email.
 
 ### 4.8 `GET /credentials/{credentialId}`: status (no PIN)
 ```json
@@ -167,12 +167,12 @@ AU reads it again only when X3 emits `credential.value_changed`, and for a lost 
 | `revoking` | Revoke in progress |
 | `revoked` | Removed, or its end is enforced by the lock (§4.6) |
 | `failed` | Could not be installed; see the event's `reason` |
-| `unknown` | The lock never confirmed the outcome; X3 is re-checking and has raised an alert internally |
+| `unknown` | The lock never confirmed the outcome; Access Platform is re-checking and has raised an alert internally |
 
 **"Active" is not a status here.** Whether a PIN is live is AU's rule (FR-502: installed, and `effectiveFrom` passed). AU computes it and emits its own `PinActivated`.
 
 ### 4.9 Offline PIN (backup when the cabin is offline)
-- **When:** X3 uses it only when a standard PIN can't reach the lock in time (§4.3), or when the bed is bought while the cabin is offline. Never in advance, and never alongside a standard PIN on the same access point, so FR-504's "one valid door PIN" still holds.
+- **When:** Access Platform uses it only when a standard PIN can't reach the lock in time (§4.3), or when the bed is bought while the cabin is offline. Never in advance, and never alongside a standard PIN on the same access point, so FR-504's "one valid door PIN" still holds.
 - **Limits AU and the guest will see** (DOC, HW; shown on purpose in the showcase):
 
 | Limit | Effect |
@@ -198,10 +198,10 @@ AU reads it again only when X3 emits `credential.value_changed`, and for a lost 
   "next": 1042 }
 ```
 - **Polling:** AU polls every 2–5 s and stores `next` as its read position.
-- **Ordered by `seq`.** The feed never skips an event. X3 only returns events whose transaction has committed and that no earlier-numbered transaction can still overtake.
+- **Ordered by `seq`.** The feed never skips an event. Access Platform only returns events whose transaction has committed and that no earlier-numbered transaction can still overtake.
 - **Written in the same transaction as the change** (journal = outbox that is never deleted), and kept.
 - **At-least-once:** AU dedupes by `id`, in the same transaction as its own change (AU Sprint 6).
-- **Only this client's events:** X3 filters by the key's cabins.
+- **Only this client's events:** Access Platform filters by the key's cabins.
 - **Upgrade path:** a broker (for example NATS) can later carry the same event JSON. Only the delivery part changes; the shape and `id` stay.
 
 ### 5.2 Types (v1)
@@ -210,22 +210,22 @@ AU reads it again only when X3 emits `credential.value_changed`, and for a lost 
 |---|---|---|
 | `credential.installed` | An access point confirmed the PIN | `accessPoint`, `method`: `standard` / `offline`, `effectiveFrom`, `effectiveUntil` |
 | `credential.value_changed` | An access point now has a different PIN value (offline PIN, or an offline-PIN extend) | `accessPoint`, `method`, `effectiveFrom`, `effectiveUntil`: when the **new** value works; the old one keeps working until then (never the value) |
-| `credential.failed` | An access point could not get the PIN, after X3's own retries | `accessPoint`, `reason` (§7.2) |
+| `credential.failed` | An access point could not get the PIN, after Access Platform's own retries | `accessPoint`, `reason` (§7.2) |
 | `credential.window_changed` | Every access point has the new window | `validFrom`, `validUntil` |
 | `credential.revoked` | The PIN opens nothing any more | `reason`, `how`: `removed` / `end_enforced_by_lock` |
 | `credential.used` | The PIN opened an access point | `accessPoint`, `usedAt`, `firstUse` (true on the first use on that access point), `verified` (§8) |
-| `cabin.connectivity_changed` | X3 lost or regained its link to the cabin's locks | `state`: `online` / `offline` / `unknown`, `since`, `signal` (§6) |
+| `cabin.connectivity_changed` | Access Platform lost or regained its link to the cabin's locks | `state`: `online` / `offline` / `unknown`, `since`, `signal` (§6) |
 
 - **Consumers:** AU uses `credential.used` with `firstUse` for "first entry" on My Bookings (the PRD's own use, FR-404, is out of the slice), and `cabin.connectivity_changed` for an ops alert. On `credential.value_changed`, AU reads §4.7 again and emails the new PIN.
 - **Versioning:** new types and new `data` fields may be added; AU must ignore what it doesn't know. Removing or renaming anything needs `/v2`.
 
 ## 6. Cabin connectivity (the neutral name for "Bridge offline")
 
-X3 believes a cabin is `offline` when its link to the cabin's locks is down. On the current vendor, it takes the newest of three signals: the vendor's connection event, lock-log uploads (possible only when online), and a lock command refused as "offline" (API).
+Access Platform believes a cabin is `offline` when its link to the cabin's locks is down. On the current vendor, it takes the newest of three signals: the vendor's connection event, lock-log uploads (possible only when online), and a lock command refused as "offline" (API).
 
-**Limit:** the vendor does not always announce a drop (API, 2026-09-29). An offline cabin can therefore be noticed **late**, sometimes only when the next lock command fails. `since` is when X3 noticed, not the moment it happened.
+**Limit:** the vendor does not always announce a drop (API, 2026-09-29). An offline cabin can therefore be noticed **late**, sometimes only when the next lock command fails. `since` is when Access Platform noticed, not the moment it happened.
 
-**Short drops are not reported:** X3 sends `cabin.connectivity_changed` `offline` only once the cabin has been offline for 1 minute, and sends nothing if the link is back sooner (a 1.7 s drop was seen on the bench, EXP-20260930-01). `since` is still when the drop was first noticed. `online` is reported at once. `GET /cabins` shows the newest signal without waiting. A regular health probe is X3's own design, not part of this contract.
+**Short drops are not reported:** Access Platform sends `cabin.connectivity_changed` `offline` only once the cabin has been offline for 1 minute, and sends nothing if the link is back sooner (a 1.7 s drop was seen on the bench, EXP-20260930-01). `since` is still when the drop was first noticed. `online` is reported at once. `GET /cabins` shows the newest signal without waiting. A regular health probe is Access Platform's own design, not part of this contract.
 
 ## 7. Errors
 
@@ -247,13 +247,13 @@ X3 believes a cabin is `offline` when its link to the cabin's locks is down. On 
 | 410 | `CREDENTIAL_REVOKED` | Secret asked after revoke | no |
 | 422 | `WINDOW_INVALID` | Seconds, end ≤ start, shorter than 5 min, or end in the past | no |
 | 422 | `ACCESS_POINT_MISSING` | The cabin has no such access point | no |
-| 422 | `CABIN_DISABLED` | The cabin is taken out of service in X3 | no |
+| 422 | `CABIN_DISABLED` | The cabin is taken out of service in the Access Platform | no |
 | 429 | `RATE_LIMITED` | Too many requests; see `Retry-After` | yes |
-| 503 | `UNAVAILABLE` | X3 cannot accept work right now | yes, with backoff |
+| 503 | `UNAVAILABLE` | Access Platform cannot accept work right now | yes, with backoff |
 
 ### 7.2 Asynchronous (`credential.failed` `reason`)
 
-| `reason` | Meaning | What X3 already did |
+| `reason` | Meaning | What the Access Platform already did |
 |---|---|---|
 | `LOCK_UNREACHABLE` | Offline, and no offline PIN was possible | Retried the standard PIN; tried an offline PIN |
 | `OFFLINE_WINDOW_TOO_SHORT` | Offline, and the window holds no whole hour (§4.9) | Retried the standard PIN until the window began |

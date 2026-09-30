@@ -1,5 +1,5 @@
-// The X3 worker (docs/plans/x3-v1-implementation-plan.md §5): `bun run worker`, a separate process next to Next.js.
-// It sends real PIN jobs to real locks when IGLOOHOME_ENABLE_PIN_JOBS=true and an X3 credential is pending, so run it
+// The Access Platform worker (docs/plans/x3-v1-implementation-plan.md §5): `bun run worker`, a separate process next to Next.js.
+// It sends real PIN jobs to real locks when IGLOOHOME_ENABLE_PIN_JOBS=true and an Access Platform credential is pending, so run it
 // only on purpose, with the bench cabin confirmed (CLAUDE.md §6). Ctrl-C stops it after the current tick.
 import { igloohomeAs } from "@/server/application/dashboard";
 import { machineCaller } from "@/server/application/scopes";
@@ -13,7 +13,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => (s
 
 const db = await getDb();
 const enabled = Boolean(getIgloohomeConfig()?.enablePinJobs);
-console.info(`[x3-worker] started; PIN jobs ${enabled ? "ON: pending X3 credentials will be written to their locks" : "off (IGLOOHOME_ENABLE_PIN_JOBS is not true)"}`);
+console.info(`[x3-worker] started; PIN jobs ${enabled ? "ON: pending Access Platform credentials will be written to their locks" : "off (IGLOOHOME_ENABLE_PIN_JOBS is not true)"}`);
 
 while (!stopping) {
   try {

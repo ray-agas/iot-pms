@@ -143,7 +143,7 @@ export const spaces = pgTable(
     kind: text("kind").notNull().$type<SpaceKind>(),
     propertyId: text("property_id"), // igloohome property, optional
     timeZone: text("time_zone"), // IANA; falls back to the property's
-    ref: text("ref").unique("spaces_ref_key"), // X3 cabinRef agreed with Bobobox AU (docs/contracts/x3-v1.md); null = not an X3 cabin
+    ref: text("ref").unique("spaces_ref_key"), // Access Platform cabinRef agreed with Bobobox AU (docs/contracts/access-platform-v1.md); null = not an Access Platform cabin
     notes: text("notes"),
     createdAt: ts("created_at").notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
@@ -151,7 +151,7 @@ export const spaces = pgTable(
   (t) => [
     uniqueIndex("spaces_name").on(sql`lower(${t.name})`),
     check("spaces_kind_check", sql`${t.kind} IN ('cabin', 'room')`),
-    check("spaces_ref_needs_time_zone", sql`${t.ref} IS NULL OR ${t.timeZone} IS NOT NULL`), // X3 windows use the cabin's own zone
+    check("spaces_ref_needs_time_zone", sql`${t.ref} IS NULL OR ${t.timeZone} IS NOT NULL`), // Access Platform windows use the cabin's own zone
   ],
 );
 
@@ -244,7 +244,7 @@ export const pins = pgTable(
 );
 
 /**
- * X3 machine keys (docs/contracts/x3-v1.md §2): how Bobobox AU signs in to /api/x3/v1. One row per key; a client may
+ * Access Platform machine keys (docs/contracts/access-platform-v1.md §2): how Bobobox AU signs in to /api/access/v1. One row per key; a client may
  * have two active keys, so it can switch before the old one is revoked. Only the SHA-256 of the key is stored.
  */
 export const x3Keys = pgTable(
@@ -266,7 +266,7 @@ export type X3AccessPointName = "door" | "bed";
 export type X3Status = "pending" | "installed" | "updating" | "revoking" | "revoked" | "failed" | "unknown";
 
 /**
- * X3 credentials (docs/contracts/x3-v1.md §4.3, §4.8): one stay's PIN, in one window, on one cabin. The id is the UUID
+ * Access Platform credentials (docs/contracts/access-platform-v1.md §4.3, §4.8): one stay's PIN, in one window, on one cabin. The id is the UUID
  * Bobobox AU chose, so every call is idempotent on it. `revoked_at` is set once the PIN opens nothing any more.
  */
 export const x3Credentials = pgTable(
@@ -336,7 +336,7 @@ export const x3AccessPoints = pgTable(
 );
 
 /**
- * The X3 journal (docs/contracts/x3-v1.md §5): events for Bobobox AU, written in the same transaction as the change
+ * The Access Platform journal (docs/contracts/access-platform-v1.md §5): events for Bobobox AU, written in the same transaction as the change
  * and never changed or deleted (a trigger refuses it). Never holds a PIN value. AU reads it with GET /events?after=.
  */
 export const x3Events = pgTable("x3_events", {
@@ -349,13 +349,13 @@ export const x3Events = pgTable("x3_events", {
   occurredAt: ts("occurred_at").notNull(),
 });
 
-/** Read positions of the X3 worker, e.g. "webhooks" = the last webhook_events id it has read (plan step 7). */
+/** Read positions of the Access Platform worker, e.g. "webhooks" = the last webhook_events id it has read (plan step 7). */
 export const x3Cursors = pgTable("x3_cursors", {
   name: text("name").primaryKey(),
   position: bigint("position", { mode: "number" }).notNull(),
 });
 
-/** The link state last reported to Bobobox AU per X3 cabin (cabin.connectivity_changed, contract §6). */
+/** The link state last reported to Bobobox AU per Access Platform cabin (cabin.connectivity_changed, contract §6). */
 export const x3CabinLinks = pgTable("x3_cabin_links", {
   spaceId: integer("space_id")
     .primaryKey()

@@ -81,7 +81,7 @@ export function localHourStart(ms: number, timeZone: string): number {
 }
 
 /**
- * The whole local hours inside [fromMs, untilMs] (X3 offline PIN, contract §4.9): the start rounds up, the end rounds
+ * The whole local hours inside [fromMs, untilMs] (Access Platform offline PIN, contract §4.9): the start rounds up, the end rounds
  * down, so the PIN is never valid outside the window asked for. At most HOURLY_MAX_H (a longer stay is covered in
  * parts); null when no whole hour fits.
  */

@@ -14,7 +14,7 @@ import { appendX3Events, readX3Feed } from "@/server/x3/journal";
 
 import { openTestDb } from "../helpers/db";
 
-// X3 v1 step 3 (docs/contracts/x3-v1.md §3, §4.3, §4.8, §5): credentials are accepted and stored, with the PIN in the
+// Access Platform v1 step 3 (docs/contracts/access-platform-v1.md §3, §4.3, §4.8, §5): credentials are accepted and stored, with the PIN in the
 // vault; no lock work yet (that is the worker, step 5). The journal feed is ordered and append-only.
 
 beforeAll(() => {
@@ -171,11 +171,11 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(await db.select().from(x3AccessPoints)).toEqual([]);
   });
 
-  test("a cabin with a live credential keeps its X3 name", async () => {
+  test("a cabin with a live credential keeps its cabin code", async () => {
     const db = await cabins();
     await issue(db, stay());
     const [c1] = await listSpaces(db);
-    expect(await updateSpace(c1.id, { ref: "SYD01-C77" }, "root", db)).toEqual({ ok: false, reason: "SYD01-C01 has live X3 credentials; its X3 name can't change" });
+    expect(await updateSpace(c1.id, { ref: "SYD01-C77" }, "root", db)).toEqual({ ok: false, reason: "SYD01-C01 has live Access Platform credentials; its cabin code can't change" });
     expect(await updateSpace(c1.id, { ref: null }, "root", db)).toMatchObject({ ok: false });
     expect(await updateSpace(c1.id, { timeZone: "Australia/Melbourne" }, "root", db)).toEqual({ ok: true }); // the name stays
   });

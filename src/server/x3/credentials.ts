@@ -15,7 +15,7 @@ import { audit } from "../users";
 import { x3Error, type X3Reply } from "./http";
 import { finishRevokeIfDone } from "./lifecycle";
 
-// PUT /credentials/{id} and GET /credentials/{id} (docs/contracts/x3-v1.md §3, §4.3, §4.8). Accepting a credential
+// PUT /credentials/{id} and GET /credentials/{id} (docs/contracts/access-platform-v1.md §3, §4.3, §4.8). Accepting a credential
 // only writes intent: the credential, one access point row per lock (status pending) and the PIN in the vault. The
 // worker (plan step 5) does the lock work and reports it as events.
 

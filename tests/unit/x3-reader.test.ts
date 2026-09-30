@@ -11,7 +11,7 @@ import { addAccessPoint, getCredential } from "@/server/x3/credentials";
 
 import { BRIDGE, DOOR, KEYPAD, NOW, events, fakeIgloohome, installedDoor, later, lockAnswers, tick, x3Cabin } from "../helpers/x3";
 
-// Plan step 7 (docs/contracts/x3-v1.md §5.2, §6): the worker reads stored webhooks (intake only stores, rule 12) and
+// Plan step 7 (docs/contracts/access-platform-v1.md §5.2, §6): the worker reads stored webhooks (intake only stores, rule 12) and
 // reports credential.used from lock logs, and cabin.connectivity_changed from the Bridge's signals.
 
 beforeAll(() => {
@@ -118,7 +118,7 @@ describe("cabin.connectivity_changed (§6)", () => {
     expect(reported.every((e) => e.credentialId === null)).toBe(true);
   });
 
-  test("an X3 cabin seen offline the first time is reported; cabins without an X3 name never are", async () => {
+  test("an Access Platform cabin seen offline the first time is reported; cabins without an Access Platform name never are", async () => {
     const db = await x3Cabin();
     await createSpace({ name: "Lab", kind: "room" }, "root", db);
     const lab = (await listSpaces(db)).find((s) => s.name === "Lab")!;

@@ -1,12 +1,12 @@
-// The X3 contract harness (plan step 10): `bun run x3:harness`, for Bobobox AU's contract suite
-// (`X3_CONTRACT_URL=http://127.0.0.1:3300/api/x3/v1 bun test tests/contract` in bobobox-au).
-// The real /api/x3/v1 routes and worker, a scripted lock, on the database in X3_HARNESS_DATABASE_URL or TEST_DATABASE_URL,
+// The Access Platform contract harness (plan step 10): `bun run access:harness`, for Bobobox AU's contract suite
+// (`X3_CONTRACT_URL=http://127.0.0.1:3300/api/access/v1 bun test tests/contract` in bobobox-au).
+// The real /api/access/v1 routes and worker, a scripted lock, on the database in ACCESS_HARNESS_DATABASE_URL or TEST_DATABASE_URL,
 // which must be named *_test: every /__harness/reset wipes it. It never builds an igloohome client, so no lock is touched.
 import { randomBytes } from "node:crypto";
 
 import postgres from "postgres";
 
-const url = process.env.X3_HARNESS_DATABASE_URL ?? process.env.TEST_DATABASE_URL;
+const url = process.env.ACCESS_HARNESS_DATABASE_URL ?? process.env.TEST_DATABASE_URL;
 const { assertTestDatabase, createHarness } = await import("@/server/x3/harness");
 assertTestDatabase(url);
 process.env.DATABASE_URL = url; // anything that still opens "the" database lands on the test one
@@ -25,7 +25,7 @@ async function freshDatabase() {
   return db;
 }
 
-const port = Number(process.env.X3_HARNESS_PORT ?? 3300);
+const port = Number(process.env.ACCESS_HARNESS_PORT ?? 3300);
 const harness = createHarness({ openDb: freshDatabase });
 Bun.serve({ port, hostname: "127.0.0.1", fetch: harness.fetch });
-console.info(`[x3-harness] http://127.0.0.1:${port}/api/x3/v1 on ${new URL(url!).pathname.slice(1)}; POST /__harness/reset first`);
+console.info(`[access-harness] http://127.0.0.1:${port}/api/access/v1 on ${new URL(url!).pathname.slice(1)}; POST /__harness/reset first`);

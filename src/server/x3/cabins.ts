@@ -6,9 +6,9 @@ import { latestBridgeStatus } from "../application/dashboard";
 import type { Db } from "../storage/db";
 import { managedDevices, spaces } from "../storage/schema";
 
-// GET /cabins (docs/contracts/x3-v1.md §4.1–4.2): spaces with an X3 name, in vendor-neutral words. Only enabled
+// GET /cabins (docs/contracts/access-platform-v1.md §4.1–4.2): spaces with an Access Platform name, in vendor-neutral words. Only enabled
 // managed devices count. `door` = a door lock; `bed` = a keypad plus a switch (a PIN typed on the keypad opens the
-// switch, HW EXP-20260928-01; plan decision X3).
+// switch, HW EXP-20260928-01; plan decision the Access Platform).
 // ponytail: the bed comes from registry roles only; the keypad → switch link is checked live when a PIN is sent (step 5).
 
 export type AccessPoint = "door" | "bed";
@@ -19,14 +19,14 @@ export interface X3Cabin {
   connectivity: { state: "online" | "offline" | "unknown"; since: string | null };
 }
 
-/** Vendor-neutral names for how X3 learned the link state (contract §6). */
+/** Vendor-neutral names for how Access Platform learned the link state (contract §6). */
 const SIGNAL = { connection_event: "link_report", lock_logs: "lock_activity", rejected_offline: "command_refused" } as const;
 
 export async function listX3Cabins(db: Db, onlyRef?: string): Promise<X3Cabin[]> {
   return (await loadCabins(db, onlyRef)).map(({ cabinRef, timeZone, accessPoints, connectivity: { state, since } }) => ({ cabinRef, timeZone, accessPoints, connectivity: { state, since } }));
 }
 
-/** Every X3 cabin's link state and the signal it came from; the worker compares it with the last one it reported. */
+/** Every Access Platform cabin's link state and the signal it came from; the worker compares it with the last one it reported. */
 export async function x3CabinLinks(db: Db) {
   return (await loadCabins(db)).map((c) => ({ spaceId: c.spaceId, cabinRef: c.cabinRef, ...c.connectivity }));
 }

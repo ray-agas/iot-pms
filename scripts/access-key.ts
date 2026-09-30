@@ -1,7 +1,7 @@
-// X3 machine keys for Bobobox AU (docs/contracts/x3-v1.md §2). Run by an iot-pms super-admin on the server:
-//   bun run x3:key create au cabins:read,credentials:write,credentials:read,credentials:reveal,events:read
-//   bun run x3:key list
-//   bun run x3:key revoke <id>
+// Access Platform machine keys for Bobobox AU (docs/contracts/access-platform-v1.md §2). Run by an iot-pms super-admin on the server:
+//   bun run access:key create au cabins:read,credentials:write,credentials:read,credentials:reveal,events:read
+//   bun run access:key list
+//   bun run access:key revoke <id>
 // A new key is printed once and never stored in plain text; put it in AU's .env and nowhere else.
 import { X3_SCOPES, createKey, listKeys, revokeKey } from "@/server/x3/keys";
 
@@ -21,7 +21,7 @@ async function main() {
     if (!result.ok) return fail(result.reason);
     console.log(`Key #${a} revoked`);
   } else {
-    return fail(`Usage: bun run x3:key create <client> <scope,scope…> | list | revoke <id>\nScopes: ${X3_SCOPES.join(", ")}`);
+    return fail(`Usage: bun run access:key create <client> <scope,scope…> | list | revoke <id>\nScopes: ${X3_SCOPES.join(", ")}`);
   }
 }
 
