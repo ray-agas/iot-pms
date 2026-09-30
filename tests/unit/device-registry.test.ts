@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
+import { eq } from "drizzle-orm";
+
 import {
   adoptBundle,
   adoptDevice,
@@ -13,9 +15,11 @@ import {
   managedAllowlist,
   removeManaged,
   updateManaged,
+  updateSpace,
 } from "@/server/application/device-registry";
 import { checkAlgoPinIssue, checkHealthCheck } from "@/server/application/safety";
 import type { VendorDevice } from "@/server/igloohome/schemas";
+import { spaces } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
 
 import { openTestDb } from "../helpers/db";
@@ -87,6 +91,42 @@ describe("device registry", () => {
     expect(await deleteSpace(room.id, "root", db)).toMatchObject({ ok: false, reason: "Move or remove its 1 device first" });
     await removeManaged((await listManaged(db))[0].id, "root", db);
     expect(await deleteSpace(room.id, "root", db)).toEqual({ ok: true });
+  });
+
+  test("X3 cabin name (ref): capitals, unique, needs the cabin's own time zone, audited", async () => {
+    const db = await openTestDb();
+    await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
+    await createSpace({ name: "Cabin-02", kind: "cabin", timeZone: "Australia/Sydney" }, "root", db);
+    const [c1, c2] = await listSpaces(db);
+    const NEEDS_ZONE = { ok: false, reason: "An X3 cabin needs its own time zone" };
+
+    expect(await updateSpace(c1.id, { ref: "SYD01-C01" }, "root", db)).toEqual(NEEDS_ZONE); // the property's zone is not enough
+    expect(await updateSpace(c1.id, { ref: " syd01-c01 ", timeZone: "Australia/Sydney" }, "root", db)).toEqual({ ok: true });
+    expect((await listSpaces(db))[0]).toMatchObject({ ref: "SYD01-C01", timeZone: "Australia/Sydney" });
+
+    expect(await updateSpace(c2.id, { ref: "SYD01-C01" }, "root", db)).toEqual({ ok: false, reason: 'X3 name "SYD01-C01" is already used' });
+    expect(await updateSpace(c2.id, { ref: "SYD 01" }, "root", db)).toMatchObject({ ok: false, reason: expect.stringContaining("capital letters, digits or hyphens") });
+    expect(await updateSpace(c1.id, { timeZone: null }, "root", db)).toEqual(NEEDS_ZONE);
+    expect(await updateSpace(c1.id, { timeZone: "Mars/Olympus" }, "root", db)).toEqual({ ok: false, reason: "Unknown time zone" });
+    expect(await updateSpace(999, { ref: "SYD01-C09" }, "root", db)).toEqual({ ok: false, reason: "No such cabin or room" });
+
+    expect(await updateSpace(c1.id, { ref: null }, "root", db)).toEqual({ ok: true });
+    expect(await updateSpace(c2.id, { ref: "SYD01-C01" }, "root", db)).toEqual({ ok: true }); // free again
+
+    const updates = (await listAudit(20, db)).filter((e) => e.action === "space.update");
+    expect(updates.map((e) => [e.target, e.detail])).toEqual([
+      ["Cabin-02", "X3 name SYD01-C01"],
+      ["Cabin-01", "X3 name removed"],
+      ["Cabin-01", "X3 name SYD01-C01, time zone Australia/Sydney"],
+    ]);
+  });
+
+  test("the database also refuses an X3 cabin without a time zone", async () => {
+    const db = await openTestDb();
+    await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
+    const [c1] = await listSpaces(db);
+    const bypass = db.update(spaces).set({ ref: "SYD01-C01" }).where(eq(spaces.id, c1.id)).execute();
+    await expect(bypass).rejects.toBeDefined();
   });
 
   test("imported rows get name, kind, model and role from the live device list", async () => {
