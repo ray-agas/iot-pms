@@ -174,6 +174,9 @@ export async function changeWindow(db: Db, input: { id: string; body: unknown; a
   const windowError = checkWindow({ validFrom: credential.validFrom, validUntil } as IssueRequest, deps.now);
   if (windowError) return x3Error(422, "WINDOW_INVALID", windowError);
   if (validUntil.getTime() === credential.validUntil.getTime()) return { status: 200, body: await view(db, credential.id) };
+  // An offline PIN can't be shortened while the cabin is offline: its window is fixed by the vendor (§4.9).
+  const offlinePins = await db.select({ until: x3AccessPoints.effectiveUntil }).from(x3AccessPoints).where(and(eq(x3AccessPoints.credentialId, credential.id), eq(x3AccessPoints.method, "offline"), eq(x3AccessPoints.status, "installed")));
+  if (offlinePins.some((p) => p.until && validUntil < p.until)) return x3Error(422, "WINDOW_INVALID", "An offline PIN's end can't be moved earlier than it already covers");
 
   const outcome = await db.transaction(async (t) => {
     const tx = t as unknown as Db;
@@ -188,10 +191,11 @@ export async function changeWindow(db: Db, input: { id: string; body: unknown; a
     if (aps.length) await tx.update(pins).set({ endAt: validUntil.toISOString() }).where(inArray(pins.id, aps.map((a) => a.pinId)));
     // Installed: delete, then write again. Pending or already updating: the next write reads the new end, and a write
     // in flight with the old end is rewritten once the lock answers (worker `wrote`).
+    // An offline PIN stays as it is; the worker adds the next part before it ends (offline.ts).
     await tx
       .update(x3AccessPoints)
       .set({ status: "updating", nextAction: "delete", nextTryAt: null, since: deps.now })
-      .where(and(eq(x3AccessPoints.credentialId, credential.id), eq(x3AccessPoints.status, "installed")));
+      .where(and(eq(x3AccessPoints.credentialId, credential.id), eq(x3AccessPoints.status, "installed"), eq(x3AccessPoints.method, "standard")));
     return "changed" as const;
   });
   if (outcome === "overlap") return x3Error(409, "CABIN_HAS_ACTIVE_CREDENTIAL", "This cabin already has a credential in that window");

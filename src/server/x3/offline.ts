@@ -15,6 +15,7 @@ import { ProviderError } from "../igloohome/errors";
 import type { Db } from "../storage/db";
 import { accessCodes, pins, spaces, x3AccessPoints, x3CabinLinks, x3Credentials } from "../storage/schema";
 import { appendX3Events } from "./journal";
+import { windowChangedIfDone } from "./lifecycle";
 
 // The offline PIN (docs/contracts/x3-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
 // stay (or already inside it), X3 stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
@@ -69,7 +70,42 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
       continue;
     }
     if (!deps.algoPin || !deps.api?.createAlgoPin) continue;
-    if (await issue(deps, r, window)) done++;
+    if (await issue(deps, r, window, "first")) done++;
+  }
+  return done + (await nextParts(deps));
+}
+
+/**
+ * An offline PIN's window can't change (§4.5). When the credential now ends later than the PIN covers (an extend, or a
+ * stay longer than 672 h), a new offline PIN starts where the current one ends. It is issued 30 minutes before that,
+ * not earlier: the current one keeps working until its own end, and a PIN issued more than 256 h ahead could never be
+ * deleted (DOC). credential.value_changed tells AU to read the new value (§4.7).
+ * ponytail: a revoke-now in those 30 minutes deletes the new part only; the old one still ends on its own.
+ */
+async function nextParts(deps: OfflineDeps): Promise<number> {
+  const { db, now } = deps;
+  if (!deps.algoPin || !deps.api?.createAlgoPin) return 0;
+  const rows = await db
+    .select({ ap: x3AccessPoints, credential: x3Credentials, timeZone: spaces.timeZone, cabinRef: spaces.ref })
+    .from(x3AccessPoints)
+    .innerJoin(x3Credentials, eq(x3Credentials.id, x3AccessPoints.credentialId))
+    .innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId))
+    .where(
+      and(
+        eq(x3AccessPoints.status, "installed"),
+        eq(x3AccessPoints.method, "offline"),
+        isNull(x3Credentials.revokedAt),
+        or(isNull(x3Credentials.revokeWhen), eq(x3Credentials.revokeWhen, "at_end")),
+      ),
+    );
+  let done = 0;
+  for (const r of rows) {
+    const tz = r.timeZone!;
+    const covered = r.ap.effectiveUntil!.getTime();
+    if (covered >= localHourStart(r.credential.validUntil.getTime(), tz)) continue; // it already covers every whole hour
+    if (now.getTime() < covered - LEAD_MS) continue;
+    const window = inwardHours(covered, r.credential.validUntil.getTime(), tz);
+    if (window && (await issue(deps, r, window, "next"))) done++;
   }
   return done;
 }
@@ -81,7 +117,7 @@ async function methodOf(db: Db, credentialId: string, accessPoint: "door" | "bed
   return row?.method;
 }
 
-async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs: number }): Promise<boolean> {
+async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs: number }, part: "first" | "next"): Promise<boolean> {
   const { db, now } = deps;
   const key = getPinKey();
   if (!key) return false;
@@ -149,16 +185,23 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
         .insert(pins)
         .values(vaultRow({ deviceId: r.ap.deviceId, kind: "algopin", pinType: "hourly", pin: created.pin, accessName: check.body!.accessName, startAt: check.body!.startDate, endAt: check.body!.endDate, accessCodeId: code.id, actor: ACTOR }, key))
         .returning({ id: pins.id });
-      // The standard value never reached the lock (every write was refused, or none was sent): release it.
-      await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
-      const effectiveFrom = new Date(window.startMs);
       const effectiveUntil = new Date(window.endMs);
-      await tx
-        .update(x3AccessPoints)
-        .set({ method: "offline", pinId: vault.id, status: "installed", since: now, effectiveFrom, effectiveUntil, nextAction: null, nextTryAt: null })
-        .where(eq(x3AccessPoints.id, r.ap.id));
-      const data = { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: effectiveFrom.toISOString(), effectiveUntil: effectiveUntil.toISOString() };
-      await appendX3Events(tx, [{ type: "credential.installed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data }], now);
+      if (part === "next") {
+        // The previous part stays in the vault as it was: it keeps working until its own end.
+        await tx.update(x3AccessPoints).set({ pinId: vault.id, since: now, effectiveUntil }).where(eq(x3AccessPoints.id, r.ap.id));
+        await appendX3Events(tx, [{ type: "credential.value_changed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data: { accessPoint: r.ap.accessPoint, method: "offline" } }], now);
+      } else {
+        // The standard value never reached the lock (every write was refused, or none was sent): release it.
+        await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
+        const effectiveFrom = new Date(window.startMs);
+        await tx
+          .update(x3AccessPoints)
+          .set({ method: "offline", pinId: vault.id, status: "installed", since: now, effectiveFrom, effectiveUntil, nextAction: null, nextTryAt: null })
+          .where(eq(x3AccessPoints.id, r.ap.id));
+        const data = { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: effectiveFrom.toISOString(), effectiveUntil: effectiveUntil.toISOString() };
+        await appendX3Events(tx, [{ type: "credential.installed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data }], now);
+      }
+      await windowChangedIfDone(tx, r.credential.id, now);
     });
     return true;
   }

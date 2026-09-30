@@ -405,3 +405,46 @@ Also this plan's progress log, and "Order" item (3) in the X3 draft §7.
 - **Checked against the real data (the user's database, inside one transaction that was rolled back, so nothing stayed):** with Cabin-01 named `VERIFY-C1` inside the transaction, the reader worked through all 649 stored webhooks in 4 batches without an error: 0 `credential.used` (no X3 credentials exist), 0 connectivity events (Cabin-01's Bridge is online and a first-sight online is silent). After the rollback: 0 events, no cursor, Cabin-01 has no X3 name.
 - **For the bench:** B7 (unplug/replug the Bridge) and B8 (type the PIN at the door) now have their events; the delays are measured there.
 
+### Step 8: the offline PIN (done 2026-09-30)
+- **8a, the fallback (`src/server/x3/offline.ts`, a worker step before sending):**
+  - **When:** an access point with nothing in flight (`pending`, next action `create`, method `standard`), in a cabin whose last reported link state is `offline` (`x3_cabin_links`, refreshed the same tick), from 30 minutes before `validFrom`.
+  - **What:** an hourly algoPIN.
+    - It starts at the stay's start, or at the current hour if the stay already began (an hourly algoPIN may start up to 1 h ago).
+    - It is rounded **inward** to whole local hours (`inwardHours` in `lib/algopin-rules.ts`: start up, end down, half-hour zones use their own hours), at most 672 h.
+    - The staff form's `checkAlgoPin` builds the request.
+    - It is guarded by `checkAlgoPinIssue` as the machine caller, which now also has `algopin-hourly`, and needs `IGLOOHOME_ENABLE_ALGOPIN`.
+  - **Result:** the access point becomes `installed` with `method: offline` and the effective window, and `credential.installed` goes to the journal. The algoPIN gets its own vault row and an `access_codes` row, so the staff Access page shows it with its 24 h activation rule. The standard value, which never reached the lock, is released.
+  - **Never both methods:** a write in flight, or an unknown outcome, blocks the fallback.
+  - **A dead algoPIN:** if the returned PIN was deleted from that lock before (`deletedBeforeOf`, now with a `db` parameter), the next variance is taken (1–3; K8). If all three are dead, `credential.failed PROVIDER_ERROR`.
+  - **No whole hour in the window:** the standard PIN is retried until the window begins, then `credential.failed OFFLINE_WINDOW_TOO_SHORT` (§7.2).
+  - **The bed of an offline door** gets its own offline PIN too, even if the cabin is back online: an algoPIN can't be written as a 6-digit custom PIN.
+- **8b, the next part:**
+  - An offline access point whose coverage ends before the credential's last whole hour (an extend, or a stay over 672 h) gets a new algoPIN that starts where the current one ends. It is issued 30 minutes before that: the current one keeps working until its own end, and one issued more than 256 h ahead could never be deleted (DOC). `credential.value_changed` goes to the journal, then `credential.window_changed` once every access point reaches the new end's hour (`windowChangedIfDone` now compares an offline PIN with the end's whole hour).
+  - An extend no longer deletes an offline PIN.
+  - Moving an offline PIN's end earlier than it already covers is refused (422 `WINDOW_INVALID`).
+  - Revoke now needs no new code: the existing delete (job 5) carries the algoPIN value and waits for the Bridge like any delete.
+- **RED:**
+  - 8a: `bun test tests/unit/x3-offline.test.ts` → `Export named 'inwardHours' not found` (commit `a6b044d`).
+  - 8b: 3 fail (commit `80748fe`); the revoke test passed at once, which is the proof that the existing path works.
+- **GREEN:** 8a commit `8e48a0b` (248 pass); 8b: 13 pass in the file, `bun run check` 252 pass, typecheck + lint clean.
+
+| # | Guarantee | Test |
+|---|---|---|
+| 1 | Inward whole hours (contract example 15:20–11:40 → 16:00–11:00); a half-hour zone's own hours; no whole hour = null; 672 h cap | `x3-offline.test.ts` "inwardHours" (3 tests) |
+| 2 | Offline at T-30 (not at T-31): an hourly algoPIN, `installed` with `method: offline` and the rounded window; the secret gives it; the standard value released; an `access_codes` row; never both methods, never twice | "offline at T-30…" |
+| 3 | Not while online; not while a standard write is in flight | "not while the cabin is online…" |
+| 4 | No whole hour: pending until the window begins, then `credential.failed OFFLINE_WINDOW_TOO_SHORT` | "no whole hour…" |
+| 5 | A dead algoPIN (deleted from that lock before) → the next variance | "an algoPIN once deleted…" |
+| 6 | The bed of an offline door: its own offline PIN from the current hour, even online again | "the bed of an offline door…" |
+| 7 | algoPINs switched off: nothing issued, the standard PIN keeps being tried | "with algoPINs switched off…" |
+| 8 | Extend: the new part from the old end, 30 min before it; `value_changed` then `window_changed`; the secret gives the new value | "an extend: the current PIN keeps working…" |
+| 9 | An offline PIN's end can't move earlier (422) | "an offline PIN's end can't be moved earlier…" |
+| 10 | Over 672 h: parts, each 30 min before the previous ends; no `window_changed` | "a stay longer than 672 hours…" |
+| 11 | Revoke now deletes the algoPIN with job 5 once the Bridge is back | "revoke now deletes the offline PIN…" |
+
+- **Not run live, on purpose:** the fallback asks igloohome for a real algoPIN for a real lock. That is bench B6 (unplug the Bridge, then issue), run by the user.
+- **Known limits (INF, for the bench and AU):**
+  - An algoPIN valid for more than 24 h must be typed within 24 h of its start (DOC); each new part has the same rule.
+  - The secret gives the newest part only; AU's email should say from when it works.
+  - A revoke-now in the 30 minutes before a switch deletes the new part only; the old one still ends by itself.
+

@@ -2,6 +2,8 @@ import "server-only";
 
 import { and, eq, isNull } from "drizzle-orm";
 
+import { localHourStart } from "@/lib/algopin-rules";
+
 import type { Db } from "../storage/db";
 import { spaces, x3AccessPoints, x3Credentials } from "../storage/schema";
 import { appendX3Events } from "./journal";
@@ -10,7 +12,7 @@ import { appendX3Events } from "./journal";
 // the worker call these inside the transaction that changed an access point.
 
 async function load(tx: Db, credentialId: string) {
-  const [c] = await tx.select({ credential: x3Credentials, cabinRef: spaces.ref }).from(x3Credentials).innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId)).where(eq(x3Credentials.id, credentialId));
+  const [c] = await tx.select({ credential: x3Credentials, cabinRef: spaces.ref, timeZone: spaces.timeZone }).from(x3Credentials).innerJoin(spaces, eq(spaces.id, x3Credentials.spaceId)).where(eq(x3Credentials.id, credentialId));
   const aps = await tx.select().from(x3AccessPoints).where(eq(x3AccessPoints.credentialId, credentialId));
   return { ...c, aps };
 }
@@ -29,10 +31,12 @@ export async function finishRevokeIfDone(tx: Db, credentialId: string, now: Date
 
 /** Once every access point holds the new window: credential.window_changed (once per change). */
 export async function windowChangedIfDone(tx: Db, credentialId: string, now: Date): Promise<void> {
-  const { credential, cabinRef, aps } = await load(tx, credentialId);
+  const { credential, cabinRef, timeZone, aps } = await load(tx, credentialId);
   if (!credential.windowChangeOpen) return;
   const live = aps.filter((a) => a.status !== "revoked");
-  if (live.length === 0 || live.some((a) => a.status !== "installed" || a.effectiveUntil?.getTime() !== credential.validUntil.getTime())) return;
+  // An offline PIN covers whole hours only (§4.9): it holds the new end once it reaches the end's hour.
+  const target = (a: (typeof aps)[number]) => (a.method === "offline" ? localHourStart(credential.validUntil.getTime(), timeZone!) : credential.validUntil.getTime());
+  if (live.length === 0 || live.some((a) => a.status !== "installed" || a.effectiveUntil?.getTime() !== target(a))) return;
   await tx.update(x3Credentials).set({ windowChangeOpen: false }).where(eq(x3Credentials.id, credentialId));
   const data = { validFrom: credential.validFrom.toISOString(), validUntil: credential.validUntil.toISOString() };
   await appendX3Events(tx, [{ type: "credential.window_changed", credentialId, cabinRef: cabinRef ?? undefined, data }], now);
