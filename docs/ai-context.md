@@ -1,5 +1,7 @@
 # iot-pms — AI context
 
+> **Words:** the glossary (`../bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`) fixes the project's words; `tests/language/` guards them.
+
 > **Purpose of this file:** persistent context for AI agents and engineers working on iot-pms. It is a living document: read "Keeping This Document Updated" (§17) before you change the code, and update this file in the same change.
 >
 > **Sources:** written from the code (paths below) and cross-checked with `docs/architecture/*`, `docs/plans/*` and `docs/research/igloohome/*`. Where the two disagree, the code is described and the gap is listed in §15.

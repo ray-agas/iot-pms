@@ -5,6 +5,8 @@ Next.js 16 rules for coding agents (read before writing Next.js code): @AGENTS.m
 
 Current system overview (architecture, flows, rules, status; keep it updated with every change): [docs/ai-context.md](docs/ai-context.md)
 
+**Language:** this project's words are fixed in the ubiquitous-language glossary (`../bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`). Use them in code, database, API, events, screens and docs; a new domain word goes into the glossary, with its source, before it appears in code. `tests/language/` fails on words the glossary replaced: fix the word, never raise `baseline.json`.
+
 ## 1. Project Overview
 
 This project explores and develops a PMS-style IoT management platform built around the Igloohome ecosystem.
