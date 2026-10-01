@@ -158,7 +158,7 @@ When vendor docs change: re-download the corpus, compare checksums, diff, update
 
 ## 7. Persistence
 
-SQLite file at `DATABASE_PATH` (default `./var/iot-pms.db`, git-ignored). Two tables in slice 1.
+SQLite file at `DATABASE_PATH` (default `./var/access-platform.db`, git-ignored). Two tables in slice 1.
 
 `api_calls`
 | Column | Notes |

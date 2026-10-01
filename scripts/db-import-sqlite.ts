@@ -1,4 +1,4 @@
-// One-time copy of the Slice 1 / M5 SQLite file (var/iot-pms.db) into Postgres (plan F1), so the experiment
+// One-time copy of the Slice 1 / M5 SQLite file (var/access-platform.db) into Postgres (plan F1), so the experiment
 // evidence is kept. Ids are preserved; re-running is safe (existing ids are skipped). The SQLite file is not changed.
 import { createClient } from "@libsql/client";
 
@@ -6,7 +6,7 @@ import postgres from "postgres";
 
 import { getDb } from "@/server/storage/db";
 
-const path = process.env.SQLITE_IMPORT_PATH || "./var/iot-pms.db";
+const path = process.env.SQLITE_IMPORT_PATH || "./var/access-platform.db";
 const sqlite = createClient({ url: `file:${path}` });
 await getDb(); // runs migrations first
 // Generic column copy, so raw postgres.js rather than the typed Drizzle tables.

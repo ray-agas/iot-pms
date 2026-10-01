@@ -162,7 +162,7 @@ export function parseWebhookConfig(env: Env): WebhookConfig {
   return {
     publicKeyBase64,
     requireValidSignature,
-    fingerprintKey: createHmac("sha256", env.AUTH_SECRET).update("iot-pms/pin-fingerprint/v1").digest("hex"), // language-allow(own-name): a hash label; changing it would change every stored fingerprint
+    fingerprintKey: createHmac("sha256", env.AUTH_SECRET).update("access-platform/pin-fingerprint/v1").digest("hex"), // changing this label changes every fingerprint: old algoPIN rows stop matching door-use events
     maxBodyBytes: 256 * 1024,
   };
 }
