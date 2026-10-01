@@ -198,7 +198,7 @@ const report = sanitize(
       battery: s.batteryPercent,
       lastSync: s.lastSyncAt,
       lockState: s.lockState,
-      properties: s.propertyIds,
+      properties: s.vendorPropertyIds,
       linked: s.linkedDeviceIds,
       algoPinDocumented: s.capabilities.algoPin,
     })),

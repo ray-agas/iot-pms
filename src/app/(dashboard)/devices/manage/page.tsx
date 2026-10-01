@@ -51,7 +51,7 @@ export default async function ManageDevicesPage() {
     ref: s.ref ?? undefined,
     siteName: s.siteName ?? undefined,
     active: s.active,
-    propertyName: properties.find((p) => p.id === s.propertyId)?.name,
+    vendorPropertyName: properties.find((p) => p.id === s.vendorPropertyId)?.name,
     devices: s.devices,
     bridges: managedRows.filter((m) => m.spaceId === s.id && m.kind === "bridge").length,
   }));

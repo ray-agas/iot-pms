@@ -120,7 +120,7 @@ Each job family has its own method, so no path reaches a job type it was not bui
 | Model | Fields (ours) | From vendor |
 |---|---|---|
 | `ConnectionStatus` | ok, flow, grantedScopes, tier, subscriptionEndsAt, checkedAt | token response + H6 |
-| `DeviceSnapshot` | providerDeviceId, modelPrefix, kind (lock/keypad/bridge/fob/switch/unknown), name, batteryPercent?, lastSyncAt?, lockState? (locked/unlocked), propertyIds, capabilities, fetchedAt | H10/H12 + supported-devices table |
+| `DeviceSnapshot` | providerDeviceId, modelPrefix, kind (lock/keypad/bridge/fob/switch/unknown), name, batteryPercent?, lastSyncAt?, lockState? (locked/unlocked), vendorPropertyIds, capabilities, fetchedAt | H10/H12 + supported-devices table |
 | `TopologyEdge` | fromDevice, toDevice, relation ("linked"), source ("api" \| "app") | `linkedDevices` + manual app record |
 | `ActivityEntry` | occurredAt, kind, description | H14 |
 | `ProviderJob` | id, providerJobId, deviceId, bridgeId, kind, createdAt, rawStatus, interpretedStatus, statusConfidence, expiresAt, result | H28/H29/H30 |

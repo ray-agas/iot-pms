@@ -52,7 +52,7 @@ export interface DeviceSnapshot {
   batteryPercent?: number;
   lastSyncAt?: string;
   lockState?: "locked" | "unlocked" | "unknown";
-  propertyIds: string[];
+  vendorPropertyIds: string[];
   linkedDeviceIds: string[];
   capabilities: DocumentedCapabilities;
   fetchedAt: string;
@@ -71,7 +71,7 @@ export interface ActivityEntry {
   description?: string;
 }
 
-export interface PropertySummary {
+export interface VendorPropertySummary {
   id: string;
   name?: string;
   timezone?: string;

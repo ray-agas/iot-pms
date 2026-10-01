@@ -360,9 +360,9 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
       });
 
     const rooms: RoomView[] = properties.payload.map((property) => {
-      const roomDevices = devices.filter((d) => d.propertyIds.includes(property.id));
+      const roomDevices = devices.filter((d) => d.vendorPropertyIds.includes(property.id));
       const roomBridges = bridges.filter((b) => b.linked.some((id) => roomDevices.some((d) => d.id === id)));
-      return { id: property.id, name: property.name ?? "Unnamed property", timezone: property.timezone, devices: roomDevices, bridges: roomBridges };
+      return { id: property.id, name: property.name ?? "Unnamed vendor property", timezone: property.timezone, devices: roomDevices, bridges: roomBridges };
     });
 
     // Registry grouping. A Bridge shows in every space where it serves a device, even if it is placed elsewhere.
@@ -372,9 +372,9 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
       const spaceBridges = bridges.filter((b) => ids.has(b.id) || b.linked.some((id) => spaceDevices.some((d) => d.id === id)));
       return { devices: spaceDevices, bridges: spaceBridges };
     };
-    const propertyName = new Map(properties.payload.map((p) => [p.id, p]));
+    const vendorPropertyById = new Map(properties.payload.map((p) => [p.id, p]));
     const spaces: RoomView[] = spaceRows.map((row) => {
-      const property = row.propertyId ? propertyName.get(row.propertyId) : undefined;
+      const property = row.vendorPropertyId ? vendorPropertyById.get(row.vendorPropertyId) : undefined;
       return {
         id: `space-${row.id}`,
         spaceId: row.id,
@@ -393,7 +393,7 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
         rooms,
         spaces,
         unmanaged: [...bridges, ...devices].filter((d) => !d.managed),
-        unassigned: devices.filter((d) => d.propertyIds.length === 0),
+        unassigned: devices.filter((d) => d.vendorPropertyIds.length === 0),
         devices,
         bridges,
         fetchedAt,

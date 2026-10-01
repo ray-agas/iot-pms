@@ -146,7 +146,7 @@ export default async function OverviewPage() {
 
       {/* Stat tiles */}
       <Stagger className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={House} label="Rooms" value={site.data?.rooms.length} tint="bg-primary/10 text-primary" />
+        <Stat icon={House} label="Vendor properties" value={site.data?.rooms.length} tint="bg-primary/10 text-primary" />
         <Stat icon={Cpu} label="Devices" value={site.data?.devices.length} tint="bg-info/10 text-info" />
         <Stat
           icon={RadioTower}
@@ -172,7 +172,7 @@ export default async function OverviewPage() {
         {/* Rooms */}
         <FadeIn delay={0.15} className="lg:col-span-2">
           <section aria-labelledby="rooms-title" className="flex h-full flex-col gap-3 rounded-2xl border bg-card p-5">
-            <SectionTitle id="rooms-title" title="Rooms" href="/devices" linkLabel="Topology" />
+            <SectionTitle id="rooms-title" title="Vendor properties" href="/devices" linkLabel="Topology" />
             {site.error && <LoadError error={site.error} />}
             <ul className="flex flex-col gap-2">
               {site.data?.rooms.map((room) => (

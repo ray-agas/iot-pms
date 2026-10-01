@@ -47,7 +47,7 @@ async function context(caller: Caller) {
   const targets = capable.payload.map((device) => {
     const ref = redactDeviceId(device.deviceId);
     const view = byRef.get(ref);
-    const tz = view?.propertyIds.map((id) => roomTz.get(id)).find(Boolean) ?? FALLBACK_TZ;
+    const tz = view?.vendorPropertyIds.map((id) => roomTz.get(id)).find(Boolean) ?? FALLBACK_TZ;
     return { device, ref, view, tz };
   });
   // Creating uses a token with only this user's scopes (plan F3); reading the capable list uses the read token.

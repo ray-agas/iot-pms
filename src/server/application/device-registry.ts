@@ -41,7 +41,7 @@ export async function listSpaces(db?: Db) {
       id: spaces.id,
       name: spaces.name,
       kind: spaces.kind,
-      propertyId: spaces.propertyId,
+      vendorPropertyId: spaces.vendorPropertyId,
       timeZone: spaces.timeZone,
       ref: spaces.ref,
       notes: spaces.notes,
@@ -57,7 +57,7 @@ export async function listSpaces(db?: Db) {
 export type SpaceRow = Awaited<ReturnType<typeof listSpaces>>[number];
 
 export async function createSpace(
-  input: { name: string; kind: SpaceKind; propertyId?: string; timeZone?: string; notes?: string },
+  input: { name: string; kind: SpaceKind; vendorPropertyId?: string; timeZone?: string; notes?: string },
   actor: string,
   db?: Db,
 ): Promise<RegistryResult> {
@@ -70,7 +70,7 @@ export async function createSpace(
     await d.insert(spaces).values({
       name,
       kind: input.kind,
-      propertyId: input.propertyId || null,
+      vendorPropertyId: input.vendorPropertyId || null,
       timeZone: input.timeZone || null,
       notes: input.notes?.trim() || null,
       createdBy: actor,

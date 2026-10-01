@@ -16,6 +16,12 @@ export const RULES: Rule[] = [
   rule({ id: "x3", prefer: "Access Platform", pattern: /\bx3\b/i, exemptLine: formerly }),
   rule({ id: "lock-platform", prefer: "Access Platform", pattern: /lock platform|Lock Platform|lock-platform|LockPlatform/, exemptLine: formerly }),
   rule({
+    id: "property",
+    prefer: "vendor property (igloohome's word, kept in the vendor adapter and developer tools); the PMS's word is site",
+    pattern: /\bpropertyIds?\b|\bproperty_id\b|\bPropertySummary\b|\btoPropertySummary\b|\bpropertyName\b|label="Rooms"|title="Rooms"|Unnamed property/,
+    exclude: /^(src\/server\/igloohome\/(catalog|client|schemas)|tests\/fixtures\/|scripts\/experiment|src\/server\/application\/try-it|src\/components\/developer\/|src\/app\/\(dashboard\)\/developer\/)/,
+  }),
+  rule({
     id: "space",
     prefer: "cabin (the only thing the Access Platform serves; rooms are not used)",
     pattern: /\bspaces?\b|\bSpace[A-Z]\w*|\bspaceId\b|\bspace_id\b|\b(create|update|delete|list)Spaces?\b/,

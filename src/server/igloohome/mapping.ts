@@ -5,7 +5,7 @@ import type {
   ConnectionStatus,
   DeviceKind,
   DeviceSnapshot,
-  PropertySummary,
+  VendorPropertySummary,
   ProviderJobStatus,
   TopologyEdge,
 } from "../domain/models";
@@ -38,7 +38,7 @@ export function toDeviceSnapshot(device: VendorDevice, fetchedAt: string): Devic
     batteryPercent: device.batteryLevel,
     lastSyncAt: device.lastSync ?? undefined,
     lockState: lockState(device.lockStatus),
-    propertyIds: device.homeId ?? [],
+    vendorPropertyIds: device.homeId ?? [],
     linkedDeviceIds: device.linkedDevices.flatMap((linked) => (linked.deviceId ? [linked.deviceId] : [])),
     capabilities: {
       algoPin: model ? model.algoPin : "unknown",
@@ -84,7 +84,7 @@ export function toConnectionStatus(
   };
 }
 
-export function toPropertySummary(property: VendorProperty): PropertySummary {
+export function toVendorPropertySummary(property: VendorProperty): VendorPropertySummary {
   return { id: property.id, name: property.name, timezone: property.timezone };
 }
 

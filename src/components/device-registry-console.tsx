@@ -32,7 +32,7 @@ export interface SpaceItem {
   kind: SpaceKind;
   timeZone?: string;
   ref?: string; // the cabin code (from Bobobox PMS)
-  propertyName?: string;
+  vendorPropertyName?: string;
   siteName?: string; // the Bobobox PMS site
   active?: boolean; // false: switched off in the PMS
   devices: number;

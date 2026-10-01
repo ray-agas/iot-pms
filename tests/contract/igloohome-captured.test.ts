@@ -57,7 +57,7 @@ describe("observed behaviour", () => {
 
   test("Bridges have no property and no battery", () => {
     for (const bridge of snapshots.filter((s) => s.kind === "bridge")) {
-      expect(bridge.propertyIds).toEqual([]);
+      expect(bridge.vendorPropertyIds).toEqual([]);
       expect(bridge.batteryPercent).toBeUndefined();
     }
   });

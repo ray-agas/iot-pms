@@ -83,7 +83,7 @@ async function decide(kind: PinKind, caller: Caller) {
         name: view?.name ?? ref,
         opens: opensOf(view, (r) => views.get(r)?.name),
         bridgeName: t.bridge ? views.get(redactDeviceId(t.bridge.deviceId))?.name ?? t.bridge.deviceName : undefined,
-        timeZone: view?.propertyIds.map((id) => roomTz.get(id)).find(Boolean) ?? "Asia/Jakarta",
+        timeZone: view?.vendorPropertyIds.map((id) => roomTz.get(id)).find(Boolean) ?? "Asia/Jakarta",
         place: places.get(ref),
         decision,
       };

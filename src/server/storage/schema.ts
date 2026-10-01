@@ -141,8 +141,8 @@ export const spaces = pgTable(
     id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
     name: text("name").notNull(),
     kind: text("kind").notNull().$type<SpaceKind>(),
-    propertyId: text("property_id"), // igloohome property, optional
-    timeZone: text("time_zone"), // IANA; falls back to the property's
+    vendorPropertyId: text("vendor_property_id"), // the igloohome property this cabin links to, optional
+    timeZone: text("time_zone"), // IANA; falls back to the vendor property's
     ref: text("ref").unique("spaces_ref_key"), // Access Platform cabinRef agreed with Bobobox PMS (docs/contracts/access-platform-v1.md); null = not an Access Platform cabin
     notes: text("notes"),
     siteName: text("site_name"), // the Bobobox PMS site this cabin belongs to (catalog plan step 6)
