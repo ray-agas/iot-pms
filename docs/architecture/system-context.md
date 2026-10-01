@@ -13,7 +13,7 @@ The Access Platform is the **device management service** in front of the iglooho
 
 ## 2. What Access Platform is not
 
-Reservations, stays, guests, check-in/out, billing, deposits, housekeeping and notifications belong to **Bobobox PMS**, a separate application. Its knowledge base is `Desktop/BOBOBOX/backend/Inter/bobobox-au-architecture`; the PRD is `knowledge/00-source-of-truth/bobobox-au-guest-journey-prd-v2.md`. Bobobox PMS is a modular monolith with 15 bounded contexts, and DDD is mandatory there.
+Reservations, stays, guests, check-in/out, billing, deposits, housekeeping and notifications belong to **Bobobox PMS**, a separate application. Its knowledge base is `Desktop/BOBOBOX/backend/Inter/bobobox-pms-architecture`; the PRD is `knowledge/00-source-of-truth/bobobox-au-guest-journey-prd-v2.md`. Bobobox PMS is a modular monolith with 15 bounded contexts, and DDD is mandatory there.
 
 ## 3. How the two relate
 
@@ -33,7 +33,7 @@ Reservations, stays, guests, check-in/out, billing, deposits, housekeeping and n
 
 ## 4. Data
 
-- One Postgres server on Docker (Colima), shared by both apps, with **separate databases and separate roles**: `iot_pms` now, and a database for Bobobox PMS later.
+- One Postgres server on Docker (Colima), shared by both apps, with **separate databases and separate roles**: `access_platform` now, and a database for Bobobox PMS later.
 - **No cross-database reads or shared tables.** A fact Bobobox PMS needs from the Access Platform comes through the API.
 - PINs are stored in the Access Platform only, encrypted (AES-256-GCM). Plain text is readable by the super-admin role only; every reveal is audited.
 

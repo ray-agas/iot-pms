@@ -1,5 +1,5 @@
 // The Access Platform contract harness (plan step 10): `bun run access:harness`, for Bobobox PMS's contract suite
-// (`ACCESS_CONTRACT_URL=http://127.0.0.1:3300/api/access/v1 bun test tests/contract` in bobobox-au).
+// (`ACCESS_PLATFORM_CONTRACT_URL=http://127.0.0.1:3300/api/access/v1 bun test tests/contract` in bobobox-pms).
 // The real /api/access/v1 routes and worker, a scripted lock, on the database in ACCESS_HARNESS_DATABASE_URL or TEST_DATABASE_URL,
 // which must be named *_test: every /__harness/reset wipes it. It never builds an igloohome client, so no lock is touched.
 import { randomBytes } from "node:crypto";

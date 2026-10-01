@@ -9,7 +9,7 @@ import { createKey } from "@/server/access-platform/keys";
 
 import { openTestDb } from "../helpers/db";
 
-// Catalog plan step 6 (bobobox-au docs/plans/catalog-plan.md; contract §4.1a): cabins come from Bobobox PMS. PMS puts each
+// Catalog plan step 6 (bobobox-pms docs/plans/catalog-plan.md; contract §4.1a): cabins come from Bobobox PMS. PMS puts each
 // cabin by its code; Access Platform keeps one cabin per code and staff only attach devices to it. The Access Platform creates no cabins.
 
 afterEach(() => setAccessDb(undefined));

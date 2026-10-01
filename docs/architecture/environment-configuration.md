@@ -26,8 +26,8 @@ All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` val
 | Variable | Required | Secret | Default | Meaning |
 |---|---|---|---|---|
 | `LOG_LEVEL` | no | no | `info` | pino level |
-| `DATABASE_URL` | yes | **secret** | *(none)* | Postgres connection (role `iot_pms`, database `iot_pms`), Colima/Docker: see `db/README.md`. Checked at startup |
-| `POSTGRES_SUPERUSER_PASSWORD`, `ACCESS_PLATFORM_DB_PASSWORD` | for `docker compose` | **secret** | *(none)* | Used once, when the data volume is created (`db/init/10-iot-pms.sh`). Letters and digits only |
+| `DATABASE_URL` | yes | **secret** | *(none)* | Postgres connection (role `access_platform`, database `access_platform`), Colima/Docker: see `db/README.md`. Checked at startup |
+| `POSTGRES_SUPERUSER_PASSWORD`, `ACCESS_PLATFORM_DB_PASSWORD` | for `docker compose` | **secret** | *(none)* | Used once, when the data volume is created (`db/init/10-access-platform.sh`). Letters and digits only |
 | `SQLITE_IMPORT_PATH` | no | no | `./var/iot-pms.db` | Legacy SQLite file read by `bun run db:import-sqlite` |
 
 ### Dashboard login
@@ -68,7 +68,7 @@ PIN fingerprints in stored webhook events use a key derived from `AUTH_SECRET`; 
 
 | Variable | Required | Secret | Default | Meaning |
 |---|---|---|---|---|
-| `DATABASE_URL` | yes | **yes** | *(none)* | Postgres as role `iot_pms` (plan F1). Migrations run at startup |
+| `DATABASE_URL` | yes | **yes** | *(none)* | Postgres as role `access_platform` (plan F1). Migrations run at startup |
 | `ACCESS_PLATFORM_PIN_KEY` | while algoPIN or PIN jobs are on | **yes** | *(none)* | Plan F4 vault key: 32 random bytes, base64 (`openssl rand -base64 32`). Losing it makes stored PINs unreadable in the Access Platform; the PINs keep working on the locks |
 | `ACCESS_PLATFORM_MONITOR_MAX` | no | no | `3` | Plan F7b: how many cabin the Devices page watches live at once (1–10) |
 

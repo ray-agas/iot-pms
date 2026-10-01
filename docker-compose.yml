@@ -1,5 +1,5 @@
 # Local Postgres for the Access Platform (plan F1). One server; each app gets its own database and role
-# (iot_pms now, Bobobox PMS later). Passwords come from .env (git-ignored). Start with: docker compose up -d db
+# (access_platform now, Bobobox PMS later). Passwords come from .env (git-ignored). Start with: docker compose up -d db
 name: iot-pms # language-allow(own-name): compose project name (container and volume names) until step L8
 services:
   db:

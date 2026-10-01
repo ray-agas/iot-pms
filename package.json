@@ -1,5 +1,5 @@
 {
-  "name": "iot-pms",
+  "name": "access-platform",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -10,7 +10,6 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "bun test",
     "check": "bun run typecheck && bun run lint && bun test",
-    "language:baseline": "bun tests/language/update-baseline.ts",
     "hash-password": "bun scripts/hash-password.ts",
     "access:key": "bun --conditions=react-server scripts/access-key.ts",
     "worker": "bun --conditions=react-server scripts/access-worker.ts",

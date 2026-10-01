@@ -1,6 +1,6 @@
 # Access Platform — AI context
 
-> **Words:** the glossary (`../bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`) fixes the project's words; `tests/language/` guards them.
+> **Words:** the glossary (`../bobobox-pms-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`) fixes the project's words; `tests/language/` guards them.
 >
 > **Two audiences (L7):** the staff console (these dashboard pages) is *engineer copy*: it may say igloohome, Bridge, algoPIN or webhook. The contract and the machine API (`/api/access/v1`) are *neutral*: no vendor words (guard rule `vendor-words-in-neutral-layers`). Audit actions are `<noun>.<what happened, past tense>` and are listed in `src/server/audit-actions.ts`; contract event types are listed in contract §5.2 and checked against the code by `tests/unit/audit-actions.test.ts`.
 
@@ -20,7 +20,7 @@
 
 - **Owner and context:** Bobobox (internal). It runs on a lab setup with real hardware: a Bridge, a door lock (IGB4), a bedlock switch (SW1X) with its keypad (EK2X), and a second test room (Bridge + DBX2 lock).
 - **Goal stated by the user:** show everything the igloohome API can do, safely.
-- **Relationship to Bobobox PMS** (a separate app, repo `../bobobox-au-architecture`, read-only from here): The Access Platform is the lock system the PMS calls ("LOCK PLATFORM" in the PRD's context map, formerly called "X3 Lock Platform"; renamed 2026-10-01), upstream of the Access context, with an anti-corruption layer. See [`docs/architecture/system-context.md`](architecture/system-context.md).
+- **Relationship to Bobobox PMS** (a separate app, repo `../bobobox-pms-architecture`, read-only from here): The Access Platform is the lock system the PMS calls ("LOCK PLATFORM" in the PRD's context map, formerly called "X3 Lock Platform"; renamed 2026-10-01), upstream of the Access context, with an anti-corruption layer. See [`docs/architecture/system-context.md`](architecture/system-context.md).
 - **Out of scope:** reservations, stays and guests. Those belong to Bobobox PMS. Do not add stay or reservation logic here.
 
 ## 2. Architecture at a glance
@@ -238,7 +238,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0012` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `iot_pms`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0012` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `access_platform`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "iot-pms-scaffold",
+      "name": "access-platform",
       "dependencies": {
         "bcryptjs": "^3.0.3",
         "class-variance-authority": "^0.7.1",

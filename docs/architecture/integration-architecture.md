@@ -38,7 +38,7 @@ Exact package versions are chosen at M1 and recorded in `package.json`; nothing 
 ## 3. Layers and layout (proposed, created in M1)
 
 ```
-iot-pms/
+access-platform/
   src/
     app/                          # Next.js routes (UI)
       login/page.tsx

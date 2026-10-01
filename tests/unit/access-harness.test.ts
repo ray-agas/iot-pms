@@ -36,8 +36,8 @@ const stay = () => ({ cabinCode: "SYD01-C01", holderRef: "res-1", label: "K7M3PQ
 
 describe("the harness guard", () => {
   test("only a database whose name ends in _test", () => {
-    expect(() => assertTestDatabase("postgres://u:p@127.0.0.1:5432/iot_pms_test")).not.toThrow();
-    for (const url of ["postgres://u:p@127.0.0.1:5432/iot_pms", "postgres://u:p@127.0.0.1:5432/iot_pms_test_copy", undefined, "not a url"])
+    expect(() => assertTestDatabase("postgres://u:p@127.0.0.1:5432/access_platform_test")).not.toThrow();
+    for (const url of ["postgres://u:p@127.0.0.1:5432/access_platform", "postgres://u:p@127.0.0.1:5432/access_platform_test_copy", undefined, "not a url"])
       expect(() => assertTestDatabase(url)).toThrow();
   });
 });
