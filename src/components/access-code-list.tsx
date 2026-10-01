@@ -17,7 +17,7 @@ const STATUS: Record<CodeStatus, { label: string; tone: string }> = {
   active: { label: "Active", tone: "bg-success/12 text-success" },
   needs_activation: { label: "Enter on lock within 24 h", tone: "bg-warning/15 text-warning" },
   activation_missed: { label: "Activation window missed", tone: "bg-destructive/12 text-destructive" },
-  expired: { label: "Ended", tone: "bg-muted text-muted-foreground" },
+  expired: { label: "Expired", tone: "bg-muted text-muted-foreground" },
   deleted: { label: "Deleted from lock", tone: "bg-muted text-muted-foreground" },
   previously_deleted: { label: "Refused: deleted before", tone: "bg-destructive/12 text-destructive" },
   rejected: { label: "Rejected", tone: "bg-destructive/12 text-destructive" },

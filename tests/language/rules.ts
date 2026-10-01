@@ -34,6 +34,7 @@ export const RULES: Rule[] = [
   rule({ id: "cabin-ref", prefer: "cabin code (cabinCode, cabin_code)", pattern: /\bcabinRefs?\b|\bcabin_ref\b/ }),
   rule({ id: "vendor-view-names", prefer: "vendor property / vendor site view: these are igloohome's, not the cabins'", pattern: /\b(RoomView|SiteView)\b/ }),
   rule({ id: "dead-bed-lock-role", prefer: "the bed access point (keypad + switch); the bed_lock role is never used", pattern: /\bbed_lock\b/ }),
+  rule({ id: "status-label", prefer: "Expired: one label for the 'expired' state on every staff screen", pattern: /label: "Ended"/ }),
   rule({ id: "name-stutter", prefer: "AccessPointName", pattern: /AccessAccess/ }),
   rule({
     id: "vendor-words-in-neutral-layers",
