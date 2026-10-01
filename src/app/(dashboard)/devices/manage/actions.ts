@@ -147,6 +147,6 @@ export async function revealDeviceIdAction(ref: string): Promise<{ ok: true; id:
   if (!session) return DENIED;
   const device = (await listAllDevicesOnce()).find((d) => redactDeviceId(d.deviceId) === str(ref));
   if (!device) return { ok: false, reason: "Not on the igloohome account" };
-  await audit(actorOf(session), "device.reveal_id", redactDeviceId(device.deviceId));
+  await audit(actorOf(session), "device.id_revealed", redactDeviceId(device.deviceId));
   return { ok: true, id: device.deviceId };
 }

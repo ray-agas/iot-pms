@@ -108,7 +108,7 @@ export async function revokePinAction(id: number, rawConfirm?: { reason: string;
   const session = await superAdmin();
   if (!session) return { ok: false, reason: "Super-admin role required" };
   const confirm = confirmOf(rawConfirm);
-  const refused = await checkConfirmation(confirm, { uid: session.user.uid, actor: actorOf(session) }, { action: "pin.revoke", deviceRef: `vault #${Number(id)}` });
+  const refused = await checkConfirmation(confirm, { uid: session.user.uid, actor: actorOf(session) }, { action: "pin.revoked", deviceRef: `vault #${Number(id)}` });
   if (refused) return { ok: false, reason: refused };
   const stored = await pinForRevoke(Number(id)).catch(() => undefined);
   if (!stored) return { ok: false, reason: "This PIN is not in the vault or cannot be decrypted" };
@@ -124,7 +124,7 @@ export async function revokePinAction(id: number, rawConfirm?: { reason: string;
   });
   await audit(
     actorOf(session),
-    "pin.revoke",
+    "pin.revoked",
     redactDeviceId(stored.row.deviceId),
     `vault #${stored.row.id}${result.ok ? ` · job #${result.id}` : ` · refused: ${result.reason}`} · ${confirm!.reason.trim()}`,
   );

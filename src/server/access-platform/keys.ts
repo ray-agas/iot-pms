@@ -34,7 +34,7 @@ export async function createKey(input: { client: string; scopes: string[] }, act
 
   const key = `access_${randomBytes(32).toString("base64url")}`;
   const [row] = await d.insert(accessKeys).values({ client: input.client, keyHash: hashOf(key), scopes, createdBy: actor }).returning({ id: accessKeys.id });
-  await audit(actor, "access.key_create", input.client, `key #${row.id}: ${scopes.join(" ")}`, d);
+  await audit(actor, "api_key.created", input.client, `key #${row.id}: ${scopes.join(" ")}`, d);
   return { ok: true, id: row.id, key };
 }
 
@@ -46,7 +46,7 @@ export async function revokeKey(id: number, actor: string, db?: Db): Promise<{ o
     .where(and(eq(accessKeys.id, id), isNull(accessKeys.revokedAt)))
     .returning({ client: accessKeys.client });
   if (!row) return { ok: false, reason: "No such active key" };
-  await audit(actor, "access.key_revoke", row.client, `key #${id}`, d);
+  await audit(actor, "api_key.revoked", row.client, `key #${id}`, d);
   return { ok: true };
 }
 

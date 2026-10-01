@@ -61,7 +61,7 @@ describe("PUT /cabins/{cabinCode}", () => {
     expect((await put(headers, "SYD01-C01", { ...CABIN, timeZone: "Mars/Olympus" })).status).toBe(400);
     expect((await put(headers, "SYD01-C01", { ...CABIN, onSale: "yes" })).status).toBe(400);
     await put(headers, "SYD01-C01", CABIN);
-    expect((await listAudit(10, db)).filter((a) => a.action === "access.cabin_put").map((a) => [a.actor, a.target])).toEqual([["client:pms/staff:owner@bobobox.test", "SYD01-C01"]]);
+    expect((await listAudit(10, db)).filter((a) => a.action === "cabin.synced").map((a) => [a.actor, a.target])).toEqual([["client:pms/staff:owner@bobobox.test", "SYD01-C01"]]);
   });
 
   test("needs cabins:write", async () => {

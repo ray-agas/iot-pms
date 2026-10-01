@@ -232,10 +232,10 @@ export function PeopleConsole({ users, events, selfId, create, update, reset, sc
 
 type AuditEvent = Props["events"][number];
 const AUDIT_GROUPS: { id: string; label: string; test: (action: string) => boolean }[] = [
-  { id: "sign_in", label: "Sign-ins", test: (a) => a.startsWith("sign_in") },
-  { id: "accounts", label: "Accounts", test: (a) => a.startsWith("user.") && a !== "user.scopes" },
-  { id: "scopes", label: "Scopes", test: (a) => a.startsWith("scopes.") || a === "user.scopes" },
-  { id: "pins", label: "PINs", test: (a) => a.startsWith("pin.") },
+  { id: "sign_in", label: "Sign-ins", test: (a) => a.startsWith("user.signed_in") || a === "user.break_glass_signed_in" },
+  { id: "accounts", label: "Accounts", test: (a) => a.startsWith("user.") && !a.includes("signed_in") && a !== "user.scopes_changed" },
+  { id: "scopes", label: "Scopes", test: (a) => a.startsWith("scopes.") || a === "user.scopes_changed" },
+  { id: "pins", label: "PINs", test: (a) => a.startsWith("pin.") || a.startsWith("credential.") },
   { id: "devices", label: "Devices and jobs", test: (a) => /^(device|cabin|registry)\./.test(a) },
 ];
 const AUDIT_PAGE = 10;

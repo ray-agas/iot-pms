@@ -7,7 +7,7 @@ import { FilterBar } from "@/components/filter-bar";
 import { FadeIn, Stagger, StaggerItem } from "@/components/motion";
 import { LiveRefresh } from "@/components/live-refresh";
 import { RefreshAt } from "@/components/refresh-at";
-import { RoomPanel } from "@/components/room-topology";
+import { DeviceGroupPanel } from "@/components/device-group-panel";
 import { CabinList } from "@/components/cabin-list";
 import { Button } from "@/components/ui/button";
 import { DeviceGlyph, EvidenceBadge, LoadError, RelativeTime } from "@/components/visuals";
@@ -15,7 +15,7 @@ import { KIND_LABEL } from "@/lib/device-kinds";
 import { filterCabins, PAGE_SIZE, parseWatch, summarize } from "@/lib/cabin-summary";
 import { auth } from "@/auth";
 import { callerOf } from "@/server/application/scopes";
-import { getSite, latestEventByDevice } from "@/server/application/dashboard";
+import { getTopology, latestEventByDevice } from "@/server/application/dashboard";
 import { experimentFindings, healthCheckOptions, listJobs } from "@/server/application/health-check";
 import { listCabins } from "@/server/application/device-registry";
 import { remoteLockOptions } from "@/server/application/remote-lock";
@@ -40,8 +40,8 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
   const cabinIds = (await listCabins()).map((s) => s.id);
   const watched = parseWatch(one(params.watch), cabinIds, max);
 
-  const [site, options, jobs, latest] = await Promise.all([
-    getSite(watched.join(",")),
+  const [topology, options, jobs, latest] = await Promise.all([
+    getTopology(watched.join(",")),
     healthCheckOptions(caller),
     listJobs(1),
     latestEventByDevice(),
@@ -59,12 +59,12 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
     .filter((x): x is string => Boolean(x))
     .sort()[0]; // only set while disabled, so it is in the future; RefreshAt ignores anything past
 
-  const rows = (site.data?.cabins ?? []).map((room) => summarize(room, latest.events));
+  const rows = (topology.data?.cabins ?? []).map((room) => summarize(room, latest.events));
   const filtered = filterCabins(rows, { q: one(params.q), bridge: one(params.bridge), attention: one(params.attention) === "1" });
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(one(params.page)) || 1));
   const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const watchedRooms = (site.data?.cabins ?? []).filter((r) => r.cabinId !== undefined && watched.includes(r.cabinId));
+  const watchedRooms = (topology.data?.cabins ?? []).filter((r) => r.cabinId !== undefined && watched.includes(r.cabinId));
   const watchRefs = watchedRooms.flatMap((r) => [...r.bridges, ...r.devices].map((d) => d.id));
 
   const href = (changes: Record<string, string | undefined>) => {
@@ -83,7 +83,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="flex flex-col gap-6">
-      <LiveRefresh lastRowId={latest.lastRowId} names={site.data ? namesOf(site.data) : {}} watchRefs={watchRefs} />
+      <LiveRefresh lastRowId={latest.lastRowId} names={topology.data ? namesOf(topology.data) : {}} watchRefs={watchRefs} />
       <RefreshAt at={nextRetry} />
       <FadeIn className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -104,20 +104,20 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
           <Link href="/jobs" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
             Health checks{jobs.length ? "" : " (none yet)"} <ArrowRight className="size-3.5" aria-hidden />
           </Link>
-          {site.data && (
+          {topology.data && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              Device list from <RelativeTime iso={site.data.fetchedAt} /> (refreshed at most every minute) <EvidenceBadge level="API" />
+              Device list from <RelativeTime iso={topology.data.fetchedAt} /> (refreshed at most every minute) <EvidenceBadge level="API" />
             </p>
           )}
         </div>
       </FadeIn>
 
-      {site.error && <LoadError error={site.error} />}
+      {topology.error && <LoadError error={topology.error} />}
 
-      {site.data && (
+      {topology.data && (
         <>
           <Stagger className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
-            {kindCounts([...site.data.bridges, ...site.data.devices]).map(([kind, count]) => (
+            {kindCounts([...topology.data.bridges, ...topology.data.devices]).map(([kind, count]) => (
               <StaggerItem key={kind}>
                 <span className="flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1">
                   <DeviceGlyph kind={kind} className="size-7 rounded-full [&_svg]:size-3.5" />
@@ -151,7 +151,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 {watchedRooms.map((room, i) => (
-                  <RoomPanel key={room.id} room={room} names={namesOf(site.data!)} checks={checks} index={i} />
+                  <DeviceGroupPanel key={room.id} room={room} names={namesOf(topology.data!)} checks={checks} index={i} />
                 ))}
               </div>
             </section>
@@ -225,11 +225,11 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             )}
           </section>
 
-          {site.data.unmanaged.length > 0 && (
+          {topology.data.unmanaged.length > 0 && (
             <section aria-labelledby="unmanaged" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed p-4">
               <p id="unmanaged" className="text-sm">
-                <span className="font-medium">{site.data.unmanaged.length}</span> device{site.data.unmanaged.length === 1 ? "" : "s"} on the igloohome
-                account {site.data.unmanaged.length === 1 ? "is" : "are"} not managed by the Access Platform. No jobs run on them.
+                <span className="font-medium">{topology.data.unmanaged.length}</span> device{topology.data.unmanaged.length === 1 ? "" : "s"} on the igloohome
+                account {topology.data.unmanaged.length === 1 ? "is" : "are"} not managed by the Access Platform. No jobs run on them.
               </p>
               {canManage && (
                 <Link href="/devices/manage" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">

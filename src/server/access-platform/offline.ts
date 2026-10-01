@@ -13,7 +13,7 @@ import { getPinKey } from "../config";
 import type { IgloohomeClient } from "../igloohome/client";
 import { ProviderError } from "../igloohome/errors";
 import type { Db } from "../storage/db";
-import { accessCodes, pins, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
+import { algopinRequests, pins, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
 import { failAccessPoint, windowChangedIfDone } from "./lifecycle";
 
@@ -152,7 +152,7 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
     }
     // Like the staff algoPIN form: the row first, then the call; shown on the Access page with its activation rule.
     const [code] = await db
-      .insert(accessCodes)
+      .insert(algopinRequests)
       .values({
         createdAt: now,
         actor: ACTOR,
@@ -167,25 +167,25 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
         activateByMs: check.activateBy ?? null,
         state: "requested",
       })
-      .returning({ id: accessCodes.id });
+      .returning({ id: algopinRequests.id });
     let created: { pin: string; pinId?: string };
     try {
       created = await deps.api!.createAlgoPin!(r.ap.deviceId, "hourly", check.body);
     } catch (error) {
       const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
-      await db.update(accessCodes).set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message }).where(eq(accessCodes.id, code.id));
+      await db.update(algopinRequests).set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message }).where(eq(algopinRequests.id, code.id));
       console.warn(`[access] access point #${r.ap.id}: offline PIN refused: ${e.code}`);
       return false; // tried again next tick (plan step 9 adds the backoff and the give-up)
     }
     const fingerprint = vaultFingerprint(created.pin);
-    await db.update(accessCodes).set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 }).where(eq(accessCodes.id, code.id));
+    await db.update(algopinRequests).set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 }).where(eq(algopinRequests.id, code.id));
     if (await deletedBeforeOf(fingerprint, r.ap.deviceId, now, db)) continue; // dead on this lock: next variance
 
     await db.transaction(async (t) => {
       const tx = t as unknown as Db;
       const [vault] = await tx
         .insert(pins)
-        .values(vaultRow({ deviceId: r.ap.deviceId, kind: "algopin", pinType: "hourly", pin: created.pin, accessName: check.body!.accessName, startAt: check.body!.startDate, endAt: check.body!.endDate, accessCodeId: code.id, actor: ACTOR }, key))
+        .values(vaultRow({ deviceId: r.ap.deviceId, kind: "algopin", pinType: "hourly", pin: created.pin, accessName: check.body!.accessName, startAt: check.body!.startDate, endAt: check.body!.endDate, algopinRequestId: code.id, actor: ACTOR }, key))
         .returning({ id: pins.id });
       const effectiveUntil = new Date(window.endMs);
       if (part === "next") {

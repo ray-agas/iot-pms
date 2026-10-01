@@ -37,7 +37,7 @@ export async function resetCabins(db: Db, actor: string) {
     await tx.delete(accessEvents);
     await tx.execute(sql`ALTER TABLE access_events ENABLE TRIGGER access_events_no_change`);
     await tx.delete(cabins);
-    await audit(actor, "access.cabin_reset", "all cabins", JSON.stringify(plan), tx);
+    await audit(actor, "cabin.reset", "all cabins", JSON.stringify(plan), tx);
   });
   return plan;
 }

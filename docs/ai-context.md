@@ -1,6 +1,8 @@
 # Access Platform — AI context
 
 > **Words:** the glossary (`../bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`) fixes the project's words; `tests/language/` guards them.
+>
+> **Two audiences (L7):** the staff console (these dashboard pages) is *engineer copy*: it may say igloohome, Bridge, algoPIN or webhook. The contract and the machine API (`/api/access/v1`) are *neutral*: no vendor words (guard rule `vendor-words-in-neutral-layers`). Audit actions are `<noun>.<what happened, past tense>` and are listed in `src/server/audit-actions.ts`; contract event types are listed in contract §5.2 and checked against the code by `tests/unit/audit-actions.test.ts`.
 
 > **Purpose of this file:** persistent context for AI agents and engineers working on the Access Platform. It is a living document: read "Keeping This Document Updated" (§17) before you change the code, and update this file in the same change.
 >
@@ -96,7 +98,7 @@ flowchart LR
 | **Bridge** | Wi-Fi hub. Every remote job (1/2/4/5/9/10/15) goes igloohome cloud → Bridge → device over Bluetooth. Links are reported **on the Bridge and keypad records, not on locks** (API) | `health-check.ts` `loadTargets` |
 | **Switch SW1X + keypad EK2X** | **The keypad holds and checks PINs; the switch is the motor.** A PIN typed on the keypad → keypad log 19/20 → switch log 11 (open) → switch log 48 (auto-relock, 4–6 s). The switch cannot hold PINs; the keypad cannot move anything (HW, EXP-20260928-01) | `src/lib/device-support.ts` |
 | **Cabin** | A Bobobox **cabin** (`kind cabin | room`), optionally linked to an igloohome property and time zone. An **Access Platform cabin** also has `ref`, the `cabinCode` agreed with Bobobox PMS (e.g. `SYD01-C07`), and must have its own time zone | `cabins` table, `device-registry.ts` |
-| **Device registry** | Devices the Access Platform manages, placed in a cabin with a role (door_lock, bed_lock, keypad, switch, bridge) and `enabled | disabled`. **Enabled managed devices are the allowlist** every guard reads. Adding a Bridge can bring its linked devices along | `managed_devices`, `device-registry.ts` |
+| **Device registry** | Devices the Access Platform manages, placed in a cabin with a role (door_lock, keypad, switch, bridge; the bed is the keypad plus the switch) and `enabled | disabled`. **Enabled managed devices are the allowlist** every guard reads. Adding a Bridge can bring its linked devices along | `managed_devices`, `device-registry.ts` |
 | **Job** | A Bridge job row (`provider_jobs`), written *before* the POST (so a crash shows "unknown", never nothing). States: `requested → queued → completed | expired | rejected | unknown`. **Settled from the job-complete webhook on read** (`settle()`), otherwise from polling `GET /jobs/{id}` | `health-check.ts` |
 | **algoPIN** | A PIN computed by igloohome, checked offline by the device (no Bridge). Types: one-time, hourly, daily, permanent. Start is hour-aligned. Hourly/daily/permanent must be **typed once within 24 h** or they stop working. **Deterministic:** same device + type + start hour + variance → same PIN; **a deleted algoPIN stays refused** by the device even if re-issued (HW, K8) | `src/lib/algopin-rules.ts`, `access-codes.ts` |
 | **Custom PIN** | A PIN written to the device by Bridge job 4 and deleted by job 5. One-time (`1`, used up by its first entry), duration (`4`), permanent (`2`). igloohome reserves a PIN value per device until it is deleted: a duplicate gets **406** (API) | `src/lib/pin-job-rules.ts`, `pin-jobs.ts` |
@@ -117,13 +119,13 @@ flowchart LR
 4. A **temporary password** (new or reset account) sets `mustChangePassword`. `proxy.ts` (`authorized` in `src/auth.ts`) redirects **every request**, including action POSTs, to `/account/password` until it is changed.
 
 ### 5.2 Viewing devices (built for many devices)
-- `getSite(watch)` (`dashboard.ts`) builds the site from:
+- `getTopology(watch)` (`dashboard.ts`) builds the site from:
   - the device and property lists (**cached 60 s** in-process);
   - the registry, Bridge status (the newest of: type 10 connection event, type 5 lock-log upload = online, a job refused with 406 = offline; `src/lib/bridge-status.ts`), and the last-known state (`device_state`).
 - **No per-device igloohome call** happens in an ordinary render.
 - `/devices` shows **compact cabin rows** with URL filters and paging. **Watching** up to `ACCESS_PLATFORM_MONITOR_MAX` (default 3) cabins loads live detail (`GET /devices/{id}`, reused 30 s unless the device sent an event) and the full topology panel.
 - Live updates: `LiveRefresh` polls `/api/activity?after=` every 4 s (database only). It re-renders at once for watched devices; other events refresh at most every 30 s.
-- Lock state on Devices (`getSite`): for locks and switches, the newest report from the device itself wins, from a lock log that locks or unlocks (type 5, `LOCK_STATE_OF_LOG`) or a status check's `lockOpen` (type 3), over the last 7 days (`latestLockEvidence`, `storage/events.ts`). igloohome's `lockStatus` is the fallback, because it lags (the switch's auto-relock never reached it). The detail says which report set it.
+- Lock state on Devices (`getTopology`): for locks and switches, the newest report from the device itself wins, from a lock log that locks or unlocks (type 5, `LOCK_STATE_OF_LOG`) or a status check's `lockOpen` (type 3), over the last 7 days (`latestLockEvidence`, `storage/events.ts`). igloohome's `lockStatus` is the fallback, because it lags (the switch's auto-relock never reached it). The detail says which report set it.
 - Custom PIN form: start and end have a minute field (job 4 takes minutes; algoPINs stay whole hours).
 - Access page: PIN actions call `revalidatePath("/access")`. The PIN vault tab stays mounted while hidden, so its 4 s status poll keeps running; when nothing waits for the lock any more it calls `router.refresh()`, which re-enables devices in the other tabs. The vault also has a Refresh button.
 - `/activity` filters by Bridge (`?bridge=`), then by a device seen through it (`?device=`), then by event group. `/people` account activity filters by person (actor or target), type and date; `/access` Issued list by text, device, status and created date; PIN pickers are searchable and show what a keypad opens (`opensOf`).
@@ -155,7 +157,7 @@ action (role check) → use case → checkHealthCheck (pure guard) → [step-up 
 `access/actions.ts createAlgoPinAction` → `issueAlgoPin`:
 1. `checkAlgoPinIssue` (role, flag, managed, capable, scope);
 2. `checkAlgoPin` rules (window, variance, 24 h activation);
-3. insert `access_codes` → `POST /devices/{id}/algopin/{type}` with the caller's token → store fingerprint and **vault entry**;
+3. insert `algopin_requests` → `POST /devices/{id}/algopin/{type}` with the caller's token → store fingerprint and **vault entry**;
 4. warn if the returned PIN was deleted from this device before.
 
 The PIN is shown once to the creator. Status comes from logs: first use (log 19–26), deletes (job 5 on the same device, after issue), the activation window.
@@ -179,7 +181,7 @@ The PIN is shown once to the creator. Status comes from logs: first use (log 19�
 
 | Module | Responsibility |
 |---|---|
-| `dashboard.ts` | igloohome clients per scope set (`igloohomeAs`, `tokenScopes`), 60 s list caches, `getSite`, `liveDetails` (30 s + event invalidation, writes `device_state`), connection, activity feed, developer call log, `readCeilingFromIgloohome` |
+| `dashboard.ts` | igloohome clients per scope set (`igloohomeAs`, `tokenScopes`), 60 s list caches, `getTopology`, `liveDetails` (30 s + event invalidation, writes `device_state`), connection, activity feed, developer call log, `readCeilingFromIgloohome` |
 | `health-check.ts` | Targets (device → Bridge), `recentJobs`, `settle`, `startHealthCheck` (9/10/Bridge diagnostics/15), `getJob`, `listJobs`, `refreshJob` (polling), `experimentFindings` |
 | `safety.ts` | Pure guards (§5.3), `JOB_TYPE_FOR`, `JOB_SCOPE`, `CONFIRM_KINDS` |
 | `pin-jobs.ts` | Custom PIN (job 4) and delete (job 5): targets, guard, step-up for experiments, vault write and revoke-link. `submitPinJob` is the shared core (row before POST, one POST, `queued` / `rejected` / `unknown`), used by the staff forms and the Access Platform worker |
@@ -243,7 +245,7 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `webhook_events` | Every webhook, sanitized (`body` jsonb), verification result | Unique `dedupe_key` |
 | `api_calls` | Request inspector: every igloohome call, excerpts redacted and IDs masked | Keeps the latest 2,000 rows |
 | `provider_jobs` | Every Bridge job: kind, type, device, Bridge, state, polls, errors, `pin_fingerprint`, `experimental` | Written before the POST |
-| `access_codes` | Issued algoPINs (fingerprint only) | Status derived |
+| `algopin_requests` | Issued algoPINs (fingerprint only) | Status derived |
 | `pins` | **Vault:** AES-256-GCM ciphertext (`v1.<iv>.<tag>.<ct>`, device ID as AAD), key version, fingerprint, links to code or jobs | Key `ACCESS_PLATFORM_PIN_KEY` |
 | `users` | Accounts (bcrypt), role, status, `must_change_password` | Case-insensitive unique username and email |
 | `audit_events` | Who did what: sign-in, users, scopes, registry, PIN reveal/revoke, emergency actions, experiments, ID reveals | Display IDs only, never PINs |

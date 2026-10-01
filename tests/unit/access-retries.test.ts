@@ -99,7 +99,7 @@ describe("the lock's answers", () => {
     expect(calls).toHaveLength(1);
     expect(await status(db, id)).toBe("failed");
     expect(await failed(db)).toEqual([{ accessPoint: "door", reason: "LOCK_STORAGE_FULL" }]);
-    expect((await listAudit(20, db)).find((e) => e.action === "access.failed")).toMatchObject({ actor: "access:worker", target: "SYD01-C01", detail: "door: LOCK_STORAGE_FULL" });
+    expect((await listAudit(20, db)).find((e) => e.action === "credential.failed")).toMatchObject({ actor: "access:worker", target: "SYD01-C01", detail: "door: LOCK_STORAGE_FULL" });
   });
 
   test("9 on a first write: the value is someone else's on that lock; a new value is picked and sent", async () => {

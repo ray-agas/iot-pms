@@ -12,20 +12,22 @@ await getDb(); // runs migrations first
 // Generic column copy, so raw postgres.js rather than the typed Drizzle tables.
 const pg = postgres(process.env.DATABASE_URL!, { max: 1, onnotice: () => {} });
 
-const TABLES: Record<string, { jsonb?: string[] }> = {
+// Key = the Postgres table; `from` = its name in the old SQLite file when that differs.
+const TABLES: Record<string, { jsonb?: string[]; from?: string }> = {
   webhook_events: { jsonb: ["body"] },
   api_calls: {},
   provider_jobs: {},
-  access_codes: {},
+  algopin_requests: { from: "access_codes" }, // language-allow(access-prefix): the Slice 1 SQLite file's name
 };
 
 for (const [table, opts] of Object.entries(TABLES)) {
-  const exists = await sqlite.execute({ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", args: [table] });
+  const source = opts.from ?? table;
+  const exists = await sqlite.execute({ sql: "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?", args: [source] });
   if (!exists.rows.length) {
     console.log(`${table}: not in SQLite, skipped`);
     continue;
   }
-  const { rows, columns } = await sqlite.execute(`SELECT * FROM ${table} ORDER BY id`);
+  const { rows, columns } = await sqlite.execute(`SELECT * FROM ${source} ORDER BY id`);
   let copied = 0;
   for (const row of rows) {
     const values = columns.map((c) => row[c] ?? null);

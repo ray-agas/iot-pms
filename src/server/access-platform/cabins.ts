@@ -19,8 +19,9 @@ export interface AccessCabin {
   connectivity: { state: "online" | "offline" | "unknown"; since: string | null };
 }
 
-/** Vendor-neutral names for how Access Platform learned the link state (contract §6). */
-const SIGNAL = { connection_event: "link_report", lock_logs: "lock_activity", rejected_offline: "command_refused" } as const;
+/** Vendor-neutral names for how Access Platform learned the link state (contract §6, which lists these values). */
+export const CONNECTIVITY_SIGNALS = { connection_event: "link_report", lock_logs: "lock_activity", rejected_offline: "command_refused" } as const;
+const SIGNAL = CONNECTIVITY_SIGNALS;
 
 export async function listAccessCabins(db: Db, onlyCode?: string): Promise<AccessCabin[]> {
   return (await loadCabins(db, onlyCode)).map(({ cabinCode, timeZone, accessPoints, connectivity: { state, since } }) => ({ cabinCode, timeZone, accessPoints, connectivity: { state, since } }));

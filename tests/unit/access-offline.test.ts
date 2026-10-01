@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { inwardHours } from "@/lib/algopin-rules";
 import { ProviderError } from "@/server/igloohome/errors";
 import type { Db } from "@/server/storage/db";
-import { accessCodes, pins, providerJobs, webhookEvents } from "@/server/storage/schema";
+import { algopinRequests, pins, providerJobs, webhookEvents } from "@/server/storage/schema";
 import { vaultFingerprint } from "@/server/application/pin-vault";
 import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCredential } from "@/server/access-platform/credentials";
 
@@ -85,7 +85,7 @@ describe("the offline fallback (§4.9)", () => {
       ["custom", false],
       ["algopin", true],
     ]);
-    const [code] = await db.select().from(accessCodes);
+    const [code] = await db.select().from(algopinRequests);
     expect(code).toMatchObject({ deviceId: DOOR, pinType: "hourly", state: "issued", actor: "access:worker", pinFingerprint: vaultFingerprint(pin) });
 
     const sent = calls.length;

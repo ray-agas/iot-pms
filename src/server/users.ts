@@ -7,6 +7,7 @@ import type { Role } from "./domain/models";
 import { and, count, desc, eq, ne, sql } from "drizzle-orm";
 
 import { getDb, isUniqueViolation, iso, type Db } from "./storage/db";
+import type { AuditAction } from "./audit-actions";
 import { auditEvents, users } from "./storage/schema";
 
 // Accounts and audit trail (plan F2). Every function takes an optional Db so tests run on PGlite.
@@ -63,7 +64,7 @@ export function temporaryPassword(): string {
   return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
 }
 
-export async function audit(actor: string, action: string, target?: string, detail?: string, db?: Db) {
+export async function audit(actor: string, action: AuditAction, target?: string, detail?: string, db?: Db) {
   await (db ?? (await getDb())).insert(auditEvents).values({ actor, action, target: target ?? null, detail: detail ?? null });
 }
 
@@ -127,7 +128,7 @@ export async function createUser(
         createdBy: actor,
       })
       .returning();
-    await audit(actor, "user.create", username, `role ${input.role}`, d);
+    await audit(actor, "user.created", username, `role ${input.role}`, d);
     return { ok: true, user: toUser(row), temporaryPassword: password };
   } catch (error) {
     if (isUniqueViolation(error)) return { ok: false, reason: "That username or e-mail is already used" };
@@ -164,7 +165,7 @@ export async function updateUser(
     .where(eq(users.id, id))
     .returning();
   const what = [change.role && `role ${user.role} → ${change.role}`, change.status && `status → ${change.status}`, change.displayName && "name"].filter(Boolean).join(", ");
-  await audit(actor.name, "user.update", user.username, what, d);
+  await audit(actor.name, "user.updated", user.username, what, d);
   return { ok: true, user: toUser(row) };
 }
 
@@ -177,7 +178,7 @@ export async function resetPassword(id: number, actor: string, db?: Db): Promise
     .where(eq(users.id, id))
     .returning();
   if (!row) return { ok: false, reason: "No such user" };
-  await audit(actor, "user.reset_password", row.username, undefined, d);
+  await audit(actor, "user.password_reset", row.username, undefined, d);
   return { ok: true, user: toUser(row), temporaryPassword: password };
 }
 
@@ -193,7 +194,7 @@ export async function changeOwnPassword(id: number, current: string, next: strin
     .set({ passwordHash: await bcrypt.hash(next, 12), mustChangePassword: false, updatedAt: sql`now()` })
     .where(eq(users.id, id))
     .returning();
-  await audit(user.username, "user.change_password", user.username, undefined, d);
+  await audit(user.username, "user.password_changed", user.username, undefined, d);
   return { ok: true, user: toUser(row) };
 }
 
@@ -207,6 +208,6 @@ export async function ensureBootstrap(config: AuthConfig, db?: Db): Promise<"cre
     .insert(users)
     .values({ username: config.fallback.username, displayName: config.fallback.username, passwordHash: config.fallback.passwordHash, role: "super_admin", createdBy: "bootstrap" })
     .onConflictDoNothing();
-  await audit("bootstrap", "user.create", config.fallback.username, "role super_admin (from .env fallback)", d);
+  await audit("bootstrap", "user.created", config.fallback.username, "role super_admin (from .env fallback)", d);
   return "created";
 }

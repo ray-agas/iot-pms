@@ -10,7 +10,7 @@ import { getPinKey } from "../config";
 import { decryptPin } from "../crypto/pin-cipher";
 import { vaultFingerprint, vaultRow } from "../application/pin-vault";
 import { isUniqueViolation, type Db } from "../storage/db";
-import { managedDevices, pins, cabins, accessPoints, accessCredentials, type AccessAccessPointName, type AccessStatus } from "../storage/schema";
+import { managedDevices, pins, cabins, accessPoints, accessCredentials, type AccessPointName, type AccessStatus } from "../storage/schema";
 import { audit } from "../users";
 import { accessError, type AccessReply } from "./http";
 import { finishRevokeIfDone } from "./lifecycle";
@@ -23,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HOLDER = /^[\w.:-]{1,100}$/;
 const LABEL = /^[A-Za-z0-9 _.-]{1,32}$/; // becomes the lock's access name: a booking code, never a guest name
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/; // RFC 3339 with an offset
-const ORDER: AccessAccessPointName[] = ["door", "bed"];
+const ORDER: AccessPointName[] = ["door", "bed"];
 const MINUTE = 60_000;
 const MIN_WINDOW = 5 * MINUTE;
 const CABIN_LOCK = 7_431_004; // with the cabin id: one issue at a time per cabin, so two overlapping stays can't both pass
@@ -39,7 +39,7 @@ interface IssueRequest {
   label: string;
   validFrom: Date;
   validUntil: Date;
-  accessPoints: AccessAccessPointName[];
+  accessPoints: AccessPointName[];
 }
 
 export async function issueCredential(db: Db, input: { id: string; body: unknown; actor: string; client: string }, deps: IssueDeps): Promise<AccessReply> {
@@ -125,8 +125,8 @@ const closed = (c: typeof accessCredentials.$inferSelect) => c.revokedAt !== nul
  * credential's end (the worker sends it after the door; one job per Bridge). Adding what is already there is a no-op.
  */
 export async function addAccessPoint(db: Db, input: { id: string; accessPoint: string; actor: string }, deps: { now: Date }): Promise<AccessReply> {
-  if (!ORDER.includes(input.accessPoint as AccessAccessPointName)) return accessError(400, "VALIDATION", 'accessPoint: "door" or "bed"');
-  const ap = input.accessPoint as AccessAccessPointName;
+  if (!ORDER.includes(input.accessPoint as AccessPointName)) return accessError(400, "VALIDATION", 'accessPoint: "door" or "bed"');
+  const ap = input.accessPoint as AccessPointName;
   const c = await findCredential(db, input.id);
   if (!c) return accessError(404, "CREDENTIAL_NOT_FOUND", "No such credential");
   if (closed(c.credential)) return accessError(409, "CREDENTIAL_REVOKED", "This credential is revoked");
@@ -268,7 +268,7 @@ export async function revealCredential(db: Db, id: string, actor: string): Promi
   const key = getPinKey();
   if (!key) return accessError(503, "UNAVAILABLE", "The PIN vault is not configured", true);
   const values = aps.map((a) => ({ accessPoint: a.accessPoint, pin: decryptPin(a.ciphertext, a.deviceId, key), method: a.method }));
-  await audit(actor, "access.reveal", c.cabinCode ?? undefined, `credential ${c.credential.id}: ${aps.map((a) => a.accessPoint).join(", ")}`, db);
+  await audit(actor, "credential.revealed", c.cabinCode ?? undefined, `credential ${c.credential.id}: ${aps.map((a) => a.accessPoint).join(", ")}`, db);
   return { status: 200, body: { credentialId: c.credential.id, values } };
 }
 
@@ -323,7 +323,7 @@ export async function cabinDevices(db: Db, cabinId: number) {
     .where(and(eq(managedDevices.cabinId, cabinId), eq(managedDevices.status, "enabled")))
     .orderBy(asc(managedDevices.id));
   const first = (role: string) => rows.find((r) => r.role === role)?.deviceId;
-  const accessPoints: Partial<Record<AccessAccessPointName, string>> = { door: first("door_lock") };
+  const accessPoints: Partial<Record<AccessPointName, string>> = { door: first("door_lock") };
   if (first("switch")) accessPoints.bed = first("keypad");
   return { all: rows.map((r) => r.deviceId), accessPoints };
 }

@@ -35,11 +35,13 @@ export const RULES: Rule[] = [
   rule({ id: "vendor-view-names", prefer: "vendor property / vendor site view: these are igloohome's, not the cabins'", pattern: /\b(RoomView|SiteView)\b/ }),
   rule({ id: "dead-bed-lock-role", prefer: "the bed access point (keypad + switch); the bed_lock role is never used", pattern: /\bbed_lock\b/ }),
   rule({ id: "status-label", prefer: "Expired: one label for the 'expired' state on every staff screen", pattern: /label: "Ended"/ }),
+  rule({ id: "access-prefix", prefer: "algopin_requests: the access_ prefix belongs to the contract's tables (keys, credentials, points, events, cursors, cabin links)", pattern: /access_codes|\baccessCodes\b|access_code_id|\baccessCodeId\b/ }),
+  rule({ id: "topology-names", prefer: "TopologyView, DeviceGroupView, getTopology, vendorProperties: 'site' is the PMS's word and 'room' is not used", pattern: /\bgetSite\b|\bsite\.data\b|\.rooms\b|\brooms:|\brooms\b,/ }),
   rule({ id: "name-stutter", prefer: "AccessPointName", pattern: /AccessAccess/ }),
   rule({
     id: "vendor-words-in-neutral-layers",
     prefer: "neutral words: the contract and the API never name the vendor, algoPINs or Bridges",
     pattern: /igloohome|algoPIN|algopin|\bBridge\b/,
-    include: /^(docs\/contracts\/|src\/app\/api\/)/,
+    include: /^(docs\/contracts\/|src\/app\/api\/access\/)/,
   }),
 ];

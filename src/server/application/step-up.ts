@@ -1,3 +1,4 @@
+import { REFUSED_AS, type ConfirmedAction } from "../audit-actions";
 import "server-only";
 
 import bcrypt from "bcryptjs";
@@ -38,19 +39,19 @@ export async function confirmPassword(uid: number | undefined, password: string,
 export async function checkConfirmation(
   confirm: Confirmation | undefined,
   who: { uid?: number; actor: string },
-  what: { action: string; deviceRef: string },
+  what: { action: ConfirmedAction; deviceRef: string },
   db?: Db,
 ): Promise<string | undefined> {
   const reason = confirm?.reason?.trim() ?? "";
   if (reason.length < REASON_MIN || reason.length > 200) return `Give a reason (${REASON_MIN}–200 characters)`;
   const key = `step-up|${who.uid ?? who.actor}`;
   if (stepUpLimiter.isBlocked(key)) {
-    await audit(who.actor, `${what.action}_refused`, what.deviceRef, "too many wrong passwords", db);
+    await audit(who.actor, REFUSED_AS[what.action], what.deviceRef, "too many wrong passwords", db);
     return "Too many wrong passwords. Wait 15 minutes, or sign out and in again later.";
   }
   if (!(await confirmPassword(who.uid, confirm?.password ?? "", db))) {
     stepUpLimiter.recordFailure(key);
-    await audit(who.actor, `${what.action}_refused`, what.deviceRef, "wrong password", db);
+    await audit(who.actor, REFUSED_AS[what.action], what.deviceRef, "wrong password", db);
     return "Password is not correct";
   }
   stepUpLimiter.reset(key);

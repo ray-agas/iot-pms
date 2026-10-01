@@ -11,7 +11,7 @@ import { FadeIn } from "@/components/motion";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EvidenceBadge } from "@/components/visuals";
 import { cn } from "@/lib/utils";
-import { getSite, recentApiCalls } from "@/server/application/dashboard";
+import { getTopology, recentApiCalls } from "@/server/application/dashboard";
 import { isTryItOperation, TRY_IT_FIELDS, type TryItField } from "@/server/application/try-it";
 import { getIgloohomeConfig } from "@/server/config";
 import { isDeveloperMode } from "@/server/dev-mode";
@@ -52,7 +52,7 @@ const SUPER_ADMIN_JOB_TYPES = [
 export default async function DeveloperPage({ searchParams }: PageProps<"/developer">) {
   const requested = (await searchParams).tab;
   const tab = typeof requested === "string" && TABS.includes(requested) ? requested : "try";
-  const [session, calls, site, devMode] = await Promise.all([auth(), recentApiCalls({ limit: 100 }), getSite(), isDeveloperMode()]);
+  const [session, calls, topology, devMode] = await Promise.all([auth(), recentApiCalls({ limit: 100 }), getTopology(), isDeveloperMode()]);
   // Plan G1: super-admins may send every supported proxied job to any managed lock, switch or keypad.
   const superAdmin = atLeast(session?.user?.role, "super_admin");
   const findings = superAdmin ? await experimentFindings() : {};
@@ -79,8 +79,8 @@ export default async function DeveloperPage({ searchParams }: PageProps<"/develo
         ? "Bridge jobs are off. Set IGLOOHOME_ENABLE_BRIDGE_JOBS=true in .env and restart to enable health checks."
         : undefined,
   }));
-  const devices = [...(site.data?.devices ?? []), ...(site.data?.bridges ?? [])].map((d) => ({ id: d.id, kind: d.kind, label: `${d.name ?? "Unnamed"} · ${d.id}` }));
-  const properties = (site.data?.rooms ?? []).map((r) => ({ id: r.id, label: r.name }));
+  const devices = [...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => ({ id: d.id, kind: d.kind, label: `${d.name ?? "Unnamed"} · ${d.id}` }));
+  const properties = (topology.data?.vendorProperties ?? []).map((r) => ({ id: r.id, label: r.name }));
 
   return (
     <div className="flex flex-col gap-6">

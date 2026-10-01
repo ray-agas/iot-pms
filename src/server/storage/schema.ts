@@ -74,7 +74,7 @@ export const providerJobs = pgTable(
 );
 
 /** algoPINs issued by the Access Platform. Fingerprint only (the vault, plan F4, adds encrypted storage). */
-export const accessCodes = pgTable("access_codes", {
+export const algopinRequests = pgTable("algopin_requests", {
   id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
   createdAt: ts("created_at").notNull(),
   actor: text("actor").notNull(),
@@ -173,7 +173,7 @@ export const managedDevices = pgTable(
   },
   (t) => [
     check("managed_devices_status_check", sql`${t.status} IN ('enabled', 'disabled')`),
-    check("managed_devices_role_check", sql`${t.role} IN ('door_lock', 'bed_lock', 'keypad', 'switch', 'bridge')`),
+    check("managed_devices_role_check", sql`${t.role} IN ('door_lock', 'keypad', 'switch', 'bridge')`),
   ],
 );
 
@@ -234,7 +234,7 @@ export const pins = pgTable(
     ciphertext: text("ciphertext").notNull(),
     keyVersion: integer("key_version").notNull(),
     fingerprint: text("fingerprint").notNull(), // same HMAC as webhook_events, links activity logs
-    accessCodeId: integer("access_code_id").references(() => accessCodes.id),
+    algopinRequestId: integer("algopin_request_id").references(() => algopinRequests.id),
     createJobId: integer("create_job_id").references(() => providerJobs.id),
     revokeJobId: integer("revoke_job_id").references(() => providerJobs.id),
     revokedBy: text("revoked_by"),
@@ -262,7 +262,7 @@ export const accessKeys = pgTable(
   (t) => [index("access_keys_client").on(t.client)],
 );
 
-export type AccessAccessPointName = "door" | "bed";
+export type AccessPointName = "door" | "bed";
 export type AccessStatus = "pending" | "installed" | "updating" | "revoking" | "revoked" | "failed" | "unknown";
 
 /**
@@ -303,7 +303,7 @@ export const accessPoints = pgTable(
     credentialId: uuid("credential_id")
       .notNull()
       .references(() => accessCredentials.id, { onDelete: "restrict" }),
-    accessPoint: text("access_point").notNull().$type<AccessAccessPointName>(),
+    accessPoint: text("access_point").notNull().$type<AccessPointName>(),
     deviceId: text("device_id").notNull(), // full igloohome id: the database is local
     method: text("method").notNull().default("standard").$type<"standard" | "offline">(),
     pinId: integer("pin_id")

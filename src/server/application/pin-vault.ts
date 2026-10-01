@@ -30,7 +30,7 @@ export interface StoreInput {
   accessName?: string;
   startAt?: string;
   endAt?: string;
-  accessCodeId?: number;
+  algopinRequestId?: number;
   createJobId?: number;
   actor: string;
 }
@@ -48,7 +48,7 @@ export function vaultRow(input: StoreInput, key: Buffer): typeof pins.$inferInse
     ciphertext: encryptPin(input.pin, input.deviceId, key),
     keyVersion: KEY_VERSION,
     fingerprint: vaultFingerprint(input.pin),
-    accessCodeId: input.accessCodeId ?? null,
+    algopinRequestId: input.algopinRequestId ?? null,
     createJobId: input.createJobId ?? null,
   };
 }
@@ -134,7 +134,7 @@ export async function revealPin(id: number, actor: string, db?: Db): Promise<{ o
   if (!row) return { ok: false, reason: "No such PIN" };
   try {
     const pin = decryptPin(row.ciphertext, row.deviceId, key);
-    await audit(actor, "pin.reveal", redactDeviceId(row.deviceId), `vault #${row.id} ${row.accessName ?? ""}`.trim(), d);
+    await audit(actor, "pin.revealed", redactDeviceId(row.deviceId), `vault #${row.id} ${row.accessName ?? ""}`.trim(), d);
     return { ok: true, pin };
   } catch {
     return { ok: false, reason: "This PIN cannot be decrypted with the current key" };
@@ -176,7 +176,7 @@ const CUSTOM_TYPE: Record<string, string> = { "1": "One-time custom", "2": "Perm
 export async function listVault(limit = 100, db?: Db): Promise<VaultEntry[]> {
   const d = db ?? (await getDb());
   const rows = await d.select().from(pins).orderBy(desc(pins.id)).limit(limit);
-  const codes = rows.some((r) => r.accessCodeId) ? new Map((await listAccessCodes(200)).map((c) => [c.id, c])) : new Map();
+  const codes = rows.some((r) => r.algopinRequestId) ? new Map((await listAccessCodes(200)).map((c) => [c.id, c])) : new Map();
   const now = Date.now();
 
   return Promise.all(
@@ -197,7 +197,7 @@ export async function listVault(limit = 100, db?: Db): Promise<VaultEntry[]> {
         status = "used";
         statusNote = `One-time PIN, used on the lock at ${new Date(used.at).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })}.`;
       } else if (r.kind === "algopin") {
-        const code = r.accessCodeId ? codes.get(r.accessCodeId) : undefined;
+        const code = r.algopinRequestId ? codes.get(r.algopinRequestId) : undefined;
         // A delete from the device is a revoke, not an expiry; "same PIN deleted before" keeps its own status.
         status = code
           ? code.status === "deleted"

@@ -190,7 +190,7 @@ export interface BridgeView extends PublicSnapshot {
   managed: ManagedInfo;
 }
 
-export interface RoomView {
+export interface DeviceGroupView {
   id: string;
   name: string;
   cabinId?: number; // registry cabins only
@@ -200,11 +200,11 @@ export interface RoomView {
   bridges: BridgeView[];
 }
 
-export interface SiteView {
-  rooms: RoomView[]; // igloohome properties
+export interface TopologyView {
+  vendorProperties: DeviceGroupView[]; // igloohome properties
   unassigned: DeviceView[];
   /** Registry cabins (plan F7), then "No cabin yet" when managed devices have none. */
-  cabins: RoomView[];
+  cabins: DeviceGroupView[];
   /** On the account, not managed by the Access Platform. */
   unmanaged: (DeviceView | BridgeView)[];
   devices: DeviceView[];
@@ -286,7 +286,7 @@ export async function liveDetails(api: IgloohomeClient, ids: string[], database?
  * cache and lock state from the last-known store, so an ordinary render makes no per-device igloohome call.
  * `watch` = comma-separated cabin ids whose devices get live detail (Devices page, at most ACCESS_PLATFORM_MONITOR_MAX).
  */
-export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteView; error?: LoadError }> => {
+export const getTopology = cache(async (watch: string = ""): Promise<{ data?: TopologyView; error?: LoadError }> => {
   const api = igloohome();
   if (!api) return { error: { code: "not_configured", message: "igloohome credentials are not set" } };
   try {
@@ -358,7 +358,7 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
         return { ...view, bridgeId: bridge?.id, bridgeName: bridge?.name, managed: managedOf(s) };
       });
 
-    const rooms: RoomView[] = properties.payload.map((property) => {
+    const vendorProperties: DeviceGroupView[] = properties.payload.map((property) => {
       const roomDevices = devices.filter((d) => d.vendorPropertyIds.includes(property.id));
       const roomBridges = bridges.filter((b) => b.linked.some((id) => roomDevices.some((d) => d.id === id)));
       return { id: property.id, name: property.name ?? "Unnamed vendor property", timezone: property.timezone, devices: roomDevices, bridges: roomBridges };
@@ -372,7 +372,7 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
       return { devices: cabinDevices, bridges: cabinBridges };
     };
     const vendorPropertyById = new Map(properties.payload.map((p) => [p.id, p]));
-    const cabins: RoomView[] = cabinRows.map((row) => {
+    const cabins: DeviceGroupView[] = cabinRows.map((row) => {
       const property = row.vendorPropertyId ? vendorPropertyById.get(row.vendorPropertyId) : undefined;
       return {
         id: `cabin-${row.id}`,
@@ -388,7 +388,7 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
 
     return {
       data: {
-        rooms,
+        vendorProperties,
         cabins,
         unmanaged: [...bridges, ...devices].filter((d) => !d.managed),
         unassigned: devices.filter((d) => d.vendorPropertyIds.length === 0),
@@ -403,7 +403,7 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
 });
 
 /** Display ID → cabin name, from the registry grouping (for device pickers). */
-export function placesOf(site: SiteView | undefined): Map<string, string> {
+export function placesOf(site: TopologyView | undefined): Map<string, string> {
   const out = new Map<string, string>();
   for (const cabin of site?.cabins ?? []) {
     if (cabin.cabinId === undefined) continue; // "No cabin yet" is not a place
@@ -519,9 +519,9 @@ export async function getActivityFeed(
 
 /** Names for feed items, from the live device list; falls back to redacted IDs if igloohome is unreachable. */
 export async function deviceNames(): Promise<Record<string, { name?: string; kind: string; modelName?: string }>> {
-  const site = await getSite();
+  const topology = await getTopology();
   const out: Record<string, { name?: string; kind: string; modelName?: string }> = {};
-  for (const d of [...(site.data?.devices ?? []), ...(site.data?.bridges ?? [])]) {
+  for (const d of [...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])]) {
     out[d.id] = { name: d.name, kind: d.kind, modelName: d.modelName };
   }
   return out;

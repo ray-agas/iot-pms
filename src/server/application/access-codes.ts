@@ -12,8 +12,8 @@ import { redactDeviceId } from "../igloohome/redaction";
 import { eventOf, pinFingerprint } from "../igloohome/webhooks";
 import { getDb, type Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
-import { accessCodes, providerJobs, webhookEvents } from "../storage/schema";
-import { getSite, igloohome, igloohomeAs, placesOf } from "./dashboard";
+import { algopinRequests, providerJobs, webhookEvents } from "../storage/schema";
+import { getTopology, igloohome, igloohomeAs, placesOf } from "./dashboard";
 import { managedAllowlist } from "./device-registry";
 import { storePin } from "./pin-vault";
 import { checkAlgoPinIssue } from "./safety";
@@ -41,9 +41,9 @@ async function context(caller: Caller) {
   const api = igloohome();
   const config = getIgloohomeConfig();
   if (!api || !config) return undefined;
-  const [capable, site, allowlist] = await Promise.all([api.listPinCapableDevices({ limit: 300 }), getSite(), managedAllowlist()]);
-  const roomTz = new Map((site.data?.rooms ?? []).map((room) => [room.id, room.timezone]));
-  const byRef = new Map([...(site.data?.devices ?? []), ...(site.data?.bridges ?? [])].map((d) => [d.id, d]));
+  const [capable, topology, allowlist] = await Promise.all([api.listPinCapableDevices({ limit: 300 }), getTopology(), managedAllowlist()]);
+  const roomTz = new Map((topology.data?.vendorProperties ?? []).map((room) => [room.id, room.timezone]));
+  const byRef = new Map([...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => [d.id, d]));
   const targets = capable.payload.map((device) => {
     const ref = redactDeviceId(device.deviceId);
     const view = byRef.get(ref);
@@ -51,7 +51,7 @@ async function context(caller: Caller) {
     return { device, ref, view, tz };
   });
   // Creating uses a token with only this user's scopes (plan F3); reading the capable list uses the read token.
-  return { api: igloohomeAs(caller.scopes), config, caller, targets, allowlist, nameOf: (r: string) => byRef.get(r)?.name, places: placesOf(site.data) };
+  return { api: igloohomeAs(caller.scopes), config, caller, targets, allowlist, nameOf: (r: string) => byRef.get(r)?.name, places: placesOf(topology.data) };
 }
 
 export async function algoPinTargets(caller: Caller): Promise<AlgoPinTarget[]> {
@@ -119,7 +119,7 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
 
   const db = await getDb();
   const [{ id }] = await db
-    .insert(accessCodes)
+    .insert(algopinRequests)
     .values({
       createdAt: new Date(now),
       actor: input.actor,
@@ -134,14 +134,14 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
       activateByMs: check.activateBy ?? null,
       state: "requested",
     })
-    .returning({ id: accessCodes.id });
+    .returning({ id: algopinRequests.id });
 
   try {
     const created = await ctx.api.createAlgoPin(target.device.deviceId, input.draft.type, check.body);
     await db
-      .update(accessCodes)
+      .update(algopinRequests)
       .set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: pinFingerprint(created.pin, getWebhookConfig().fingerprintKey), httpStatus: 200 })
-      .where(eq(accessCodes.id, id));
+      .where(eq(algopinRequests.id, id));
     // Deterministic algoPINs: the same parameters can return a PIN this device already had deleted (G1 follow-up).
     const fp = pinFingerprint(created.pin, getWebhookConfig().fingerprintKey);
     const deletedAt = await deletedBeforeOf(fp, target.device.deviceId, new Date(now));
@@ -158,7 +158,7 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
       accessName: check.body.accessName,
       startAt: check.body.startDate,
       endAt: check.body.endDate,
-      accessCodeId: id,
+      algopinRequestId: id,
       actor: input.actor,
     });
     return {
@@ -174,9 +174,9 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
   } catch (error) {
     const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
     await db
-      .update(accessCodes)
+      .update(algopinRequests)
       .set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message })
-      .where(eq(accessCodes.id, id));
+      .where(eq(algopinRequests.id, id));
     return { ok: false, reason: `${e.status ?? "No response"}: ${e.message}`, id };
   }
 }
@@ -321,7 +321,7 @@ export function statusOf(v: Omit<AccessCodeView, "status">, now: number): CodeSt
 
 export async function listAccessCodes(limit = 50): Promise<AccessCodeView[]> {
   const db = await getDb();
-  const rows = await db.select().from(accessCodes).orderBy(desc(accessCodes.id)).limit(Math.min(limit, 200));
+  const rows = await db.select().from(algopinRequests).orderBy(desc(algopinRequests.id)).limit(Math.min(limit, 200));
   const now = Date.now();
   return Promise.all(
     rows.map(async (r) => {

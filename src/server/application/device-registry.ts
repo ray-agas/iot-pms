@@ -76,7 +76,7 @@ export async function createCabin(
     if (isUniqueViolation(error)) return { ok: false, reason: `A cabin named "${name}" already exists` };
     throw error;
   }
-  await audit(actor, "cabin.create", name, "", d);
+  await audit(actor, "cabin.created", name, "", d);
   return { ok: true };
 }
 
@@ -111,7 +111,7 @@ export async function updateCabin(id: number, change: { cabinCode?: string | nul
     cabinCode !== cabin.cabinCode && (cabinCode ? `Cabin code ${cabinCode}` : "Cabin code removed"),
     timeZone !== cabin.timeZone && (timeZone ? `time zone ${timeZone}` : "time zone removed"),
   ].filter(Boolean);
-  if (detail.length) await audit(actor, "cabin.update", cabin.name, detail.join(", "), d);
+  if (detail.length) await audit(actor, "cabin.updated", cabin.name, detail.join(", "), d);
   return { ok: true };
 }
 
@@ -141,7 +141,7 @@ export async function syncCabin(input: CabinFromPms, actor: string, db?: Db): Pr
   if (before) await d.update(cabins).set(values).where(eq(cabins.id, before.id));
   else await d.insert(cabins).values({ ...values, cabinCode: input.cabinCode, createdBy: actor });
   const changed = !before || before.name !== values.name || before.siteName !== siteName || before.timeZone !== input.timeZone || before.onSale !== input.onSale;
-  if (changed) await audit(actor, "access.cabin_put", input.cabinCode, `${values.name}, ${siteName}, ${input.timeZone}${input.onSale ? "" : ", off sale"}`, d);
+  if (changed) await audit(actor, "cabin.synced", input.cabinCode, `${values.name}, ${siteName}, ${input.timeZone}${input.onSale ? "" : ", off sale"}`, d);
   return { ok: true };
 }
 
@@ -153,7 +153,7 @@ export async function deleteCabin(id: number, actor: string, db?: Db): Promise<R
   const [{ n }] = await d.select({ n: count() }).from(managedDevices).where(eq(managedDevices.cabinId, id));
   if (n > 0) return { ok: false, reason: `Move or remove its ${n} device${n === 1 ? "" : "s"} first` };
   await d.delete(cabins).where(eq(cabins.id, id));
-  await audit(actor, "cabin.delete", cabin.name, "", d);
+  await audit(actor, "cabin.deleted", cabin.name, "", d);
   return { ok: true };
 }
 
@@ -180,7 +180,7 @@ export async function adoptDevice(
     if (isUniqueViolation(error)) return { ok: false, reason: "This device is already managed" };
     throw error;
   }
-  await audit(actor, "device.add", redactDeviceId(input.deviceId), await placeOf(d, input.cabinId), d);
+  await audit(actor, "device.added", redactDeviceId(input.deviceId), await placeOf(d, input.cabinId), d);
   return { ok: true, warning: await bridgeWarning(d, input.kind, input.cabinId, input.deviceId) };
 }
 
@@ -208,15 +208,15 @@ export async function adoptBundle(bridge: BundleItem, linked: BundleItem[], cabi
       if (existing) {
         if (existing.cabinId === cabinId) continue;
         await tx.update(managedDevices).set({ cabinId, updatedAt: sql`now()` }).where(eq(managedDevices.id, existing.id));
-        await audit(actor, "device.update", redactDeviceId(item.deviceId), `moved to cabin ${cabin.name} (with its Bridge)`, tx as unknown as Db);
+        await audit(actor, "device.updated", redactDeviceId(item.deviceId), `moved to cabin ${cabin.name} (with its Bridge)`, tx as unknown as Db);
         moved++;
       } else {
         await tx.insert(managedDevices).values({ deviceId: item.deviceId, name: item.name ?? null, kind: item.kind, model: item.model ?? null, cabinId, role: item.role, addedBy: actor });
-        await audit(actor, "device.add", redactDeviceId(item.deviceId), `cabin ${cabin.name} (with its Bridge)`, tx as unknown as Db);
+        await audit(actor, "device.added", redactDeviceId(item.deviceId), `cabin ${cabin.name} (with its Bridge)`, tx as unknown as Db);
         added++;
       }
     }
-    await audit(actor, "cabin.adopt_bridge", redactDeviceId(bridge.deviceId), `cabin ${cabin.name}: ${added} added, ${moved} moved`, tx as unknown as Db);
+    await audit(actor, "cabin.bridge_adopted", redactDeviceId(bridge.deviceId), `cabin ${cabin.name}: ${added} added, ${moved} moved`, tx as unknown as Db);
   });
   return { ok: true, added, moved, warning: others ? `${cabin.name} now has ${others + 1} Bridges` : undefined };
 }
@@ -278,7 +278,7 @@ export async function updateManaged(
   ]
     .filter(Boolean)
     .join(", ");
-  await audit(actor, "device.update", redactDeviceId(row.deviceId), what, d);
+  await audit(actor, "device.updated", redactDeviceId(row.deviceId), what, d);
   return { ok: true, warning: typeof change.cabinId === "number" ? await bridgeWarning(d, row.kind, change.cabinId, row.deviceId) : undefined };
 }
 
@@ -287,7 +287,7 @@ export async function removeManaged(id: number, actor: string, db?: Db): Promise
   const d = db ?? (await getDb());
   const [row] = await d.delete(managedDevices).where(eq(managedDevices.id, id)).returning();
   if (!row) return { ok: false, reason: "No such managed device" };
-  await audit(actor, "device.remove", redactDeviceId(row.deviceId), undefined, d);
+  await audit(actor, "device.removed", redactDeviceId(row.deviceId), undefined, d);
   return { ok: true };
 }
 
@@ -297,7 +297,7 @@ export async function removeManaged(id: number, actor: string, db?: Db): Promise
  */
 export async function importAllowlist(ids: string[], db?: Db): Promise<number | "done_before"> {
   const d = db ?? (await getDb());
-  const [{ n }] = await d.select({ n: count() }).from(auditEvents).where(eq(auditEvents.action, "registry.import"));
+  const [{ n }] = await d.select({ n: count() }).from(auditEvents).where(eq(auditEvents.action, "registry.imported"));
   if (n > 0) return "done_before";
   const unique = [...new Set(ids)];
   if (unique.length) {
@@ -306,7 +306,7 @@ export async function importAllowlist(ids: string[], db?: Db): Promise<number | 
       .values(unique.map((deviceId) => ({ deviceId, addedBy: "import" })))
       .onConflictDoNothing();
   }
-  await audit("bootstrap", "registry.import", undefined, `${unique.length} device(s) from IGLOOHOME_ALLOWED_DEVICE_IDS`, d);
+  await audit("bootstrap", "registry.imported", undefined, `${unique.length} device(s) from IGLOOHOME_ALLOWED_DEVICE_IDS`, d);
   return unique.length;
 }
 

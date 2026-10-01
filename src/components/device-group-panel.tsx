@@ -19,7 +19,7 @@ import {
   RelativeTime,
 } from "@/components/visuals";
 import { cn } from "@/lib/utils";
-import type { BridgeView, DeviceView, RoomView } from "@/server/application/dashboard";
+import type { BridgeView, DeviceView, DeviceGroupView } from "@/server/application/dashboard";
 import type { HealthCheckOption } from "@/server/application/health-check";
 import { Code } from "@/components/code-hint";
 
@@ -47,7 +47,7 @@ const EVENT_TONE: Record<string, string> = {
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export function RoomPanel({ room, names, checks, index = 0 }: { room: RoomView; names: Names; checks: Checks; index?: number }) {
+export function DeviceGroupPanel({ room, names, checks, index = 0 }: { room: DeviceGroupView; names: Names; checks: Checks; index?: number }) {
   const direct = room.devices.filter((d) => !d.bridgeId);
   const Icon = room.cabinId !== undefined ? BedSingle : House;
   return (

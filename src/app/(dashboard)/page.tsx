@@ -9,7 +9,7 @@ import { FadeIn, Stagger, StaggerItem } from "@/components/motion";
 import { CountUp, DeviceGlyph, LiveDot, LoadError, RelativeTime } from "@/components/visuals";
 import { cn } from "@/lib/utils";
 import { auth } from "@/auth";
-import { deviceNames, getActivityFeed, getConnection, getSite } from "@/server/application/dashboard";
+import { deviceNames, getActivityFeed, getConnection, getTopology } from "@/server/application/dashboard";
 import { recentEmergencyActions } from "@/server/application/remote-lock";
 import { callerOf } from "@/server/application/scopes";
 import { atLeast } from "@/server/domain/models";
@@ -20,9 +20,9 @@ const LOW_BATTERY = 30;
 
 export default async function OverviewPage() {
   const session = await auth();
-  const [connection, site, feed, names, caller] = await Promise.all([
+  const [connection, topology, feed, names, caller] = await Promise.all([
     getConnection(),
-    getSite(),
+    getTopology(),
     getActivityFeed({ limit: 500 }),
     deviceNames(),
     callerOf(session?.user?.role, session?.user?.uid),
@@ -31,9 +31,9 @@ export default async function OverviewPage() {
   const superAdmin = atLeast(session?.user?.role, "super_admin");
 
   const events24h = countSince(feed.items, 86_400_000);
-  const bridges = site.data?.bridges ?? [];
+  const bridges = topology.data?.bridges ?? [];
   const bridgesOnline = bridges.filter((b) => b.status?.online).length;
-  const lowBattery = (site.data?.devices ?? []).filter((d) => d.batteryPercent !== undefined && d.batteryPercent <= LOW_BATTERY);
+  const lowBattery = (topology.data?.devices ?? []).filter((d) => d.batteryPercent !== undefined && d.batteryPercent <= LOW_BATTERY);
 
   return (
     <div className="flex flex-col gap-6">
@@ -146,8 +146,8 @@ export default async function OverviewPage() {
 
       {/* Stat tiles */}
       <Stagger className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat icon={House} label="Vendor properties" value={site.data?.rooms.length} tint="bg-primary/10 text-primary" />
-        <Stat icon={Cpu} label="Devices" value={site.data?.devices.length} tint="bg-info/10 text-info" />
+        <Stat icon={House} label="Vendor properties" value={topology.data?.vendorProperties.length} tint="bg-primary/10 text-primary" />
+        <Stat icon={Cpu} label="Devices" value={topology.data?.devices.length} tint="bg-info/10 text-info" />
         <Stat
           icon={RadioTower}
           label="Bridges online"
@@ -173,9 +173,9 @@ export default async function OverviewPage() {
         <FadeIn delay={0.15} className="lg:col-span-2">
           <section aria-labelledby="rooms-title" className="flex h-full flex-col gap-3 rounded-2xl border bg-card p-5">
             <SectionTitle id="rooms-title" title="Vendor properties" href="/devices" linkLabel="Topology" />
-            {site.error && <LoadError error={site.error} />}
+            {topology.error && <LoadError error={topology.error} />}
             <ul className="flex flex-col gap-2">
-              {site.data?.rooms.map((room) => (
+              {topology.data?.vendorProperties.map((room) => (
                 <li key={room.id}>
                   <Link
                     href="/devices"

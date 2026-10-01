@@ -108,7 +108,7 @@ describe("step-up confirmation (G1)", () => {
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     const who = { uid: made.user.id, actor: "boss2" };
-    const what = { action: "device.experiment", deviceRef: "SW1X••••••30" };
+    const what = { action: "device.experiment_started" as const, deviceRef: "SW1X••••••30" };
     expect(await checkConfirmation(undefined, who, what)).toContain("Give a reason");
     expect(await checkConfirmation({ reason: "short", password: "correct horse battery" }, who, what)).toContain("Give a reason");
   });
@@ -121,7 +121,7 @@ describe("step-up confirmation (G1)", () => {
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     const who = { uid: made.user.id, actor: "boss3" };
-    const what = { action: "device.unlock", deviceRef: "IGB4••••••d0" };
+    const what = { action: "device.unlocked" as const, deviceRef: "IGB4••••••d0" };
     const reason = "E22 test of the limiter";
     expect(await checkConfirmation({ reason, password: "correct horse battery" }, who, what, db)).toBeUndefined();
     for (let i = 0; i < 5; i++) expect(await checkConfirmation({ reason, password: "wrong" }, who, what, db)).toBe("Password is not correct");

@@ -14,7 +14,7 @@ import { redactDeviceId } from "../igloohome/redaction";
 import { pinFingerprint } from "../igloohome/webhooks";
 import { getDb, type Db } from "../storage/db";
 import { providerJobs } from "../storage/schema";
-import { getSite, igloohomeAs, placesOf } from "./dashboard";
+import { getTopology, igloohomeAs, placesOf } from "./dashboard";
 import { managedAllowlist } from "./device-registry";
 import { loadTargets, recentJobs } from "./health-check";
 import { markRevoking, storePin } from "./pin-vault";
@@ -52,10 +52,10 @@ async function decide(kind: PinKind, caller: Caller) {
   const config = getIgloohomeConfig();
   if (!config) return undefined;
   const now = new Date();
-  const [targets, jobs, site, allowlist] = await Promise.all([loadTargets(), getDb().then((db) => recentJobs(db, now)), getSite(), managedAllowlist()]);
-  const roomTz = new Map((site.data?.rooms ?? []).map((r) => [r.id, r.timezone]));
-  const views = new Map((site.data?.devices ?? []).map((d) => [d.id, d]));
-  const places = placesOf(site.data);
+  const [targets, jobs, topology, allowlist] = await Promise.all([loadTargets(), getDb().then((db) => recentJobs(db, now)), getTopology(), managedAllowlist()]);
+  const roomTz = new Map((topology.data?.vendorProperties ?? []).map((r) => [r.id, r.timezone]));
+  const views = new Map((topology.data?.devices ?? []).map((d) => [d.id, d]));
+  const places = placesOf(topology.data);
   return targets
     // Locks and the keypad (proven, G1). Kinds proven unable to hold PINs (the switch) are left out; its PINs live on
     // its keypad. Symmetric for create and delete so both lists always hold the same devices.
@@ -127,7 +127,7 @@ async function send(
   const { target, decision } = row;
   const experimental = Boolean(decision.experimental);
   if (experimental) {
-    const refused = await checkConfirmation(input.confirm, { uid: input.uid, actor: input.actor }, { action: "device.experiment", deviceRef: input.deviceRef });
+    const refused = await checkConfirmation(input.confirm, { uid: input.uid, actor: input.actor }, { action: "device.experiment_started", deviceRef: input.deviceRef });
     if (refused) return { ok: false, reason: refused };
   }
 
@@ -141,7 +141,7 @@ async function send(
     db: await getDb(),
     now: new Date(),
     onRow: experimental
-      ? (id) => audit(input.actor, "device.experiment", input.deviceRef, `${kind === "pin_create" ? "Create custom PIN (job 4)" : "Delete PIN (job 5)"} on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`)
+      ? (id) => audit(input.actor, "device.experiment_started", input.deviceRef, `${kind === "pin_create" ? "Create custom PIN (job 4)" : "Delete PIN (job 5)"} on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`)
       : undefined,
   });
   if (!result.ok) return { ok: false, reason: result.reason, id: result.id };

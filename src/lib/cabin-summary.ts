@@ -1,4 +1,4 @@
-import type { RoomView } from "@/server/application/dashboard";
+import type { DeviceGroupView } from "@/server/application/dashboard";
 
 // Compact cabin rows for the Devices page (plan F7b). Pure: built from the site view and the local event store,
 // so a row costs no igloohome call.
@@ -23,7 +23,7 @@ export interface CabinSummary {
   search: string;
 }
 
-export function summarize(room: RoomView, events: Record<string, LastEvent>): CabinSummary {
+export function summarize(room: DeviceGroupView, events: Record<string, LastEvent>): CabinSummary {
   const all = [...room.bridges, ...room.devices];
   const lastEvent = all
     .flatMap((d) => (events[d.id] ? [{ ...events[d.id], device: d.name ?? d.id }] : []))

@@ -120,6 +120,13 @@
       "when": 1790877717790,
       "tag": "0016_cabins_cabin_code",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1790882422808,
+      "tag": "0017_access_platform_language",
+      "breakpoints": true
     }
   ]
 }

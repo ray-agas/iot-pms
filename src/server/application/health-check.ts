@@ -1,3 +1,4 @@
+import type { ConfirmedAction } from "../audit-actions";
 import "server-only";
 
 
@@ -29,6 +30,9 @@ export type JobState = "requested" | "queued" | "unknown" | "completed" | "expir
 
 const POLL_MIN_INTERVAL_MS = 2_000;
 const RECENT_WINDOW_MS = 30 * 60_000;
+
+/** The audit action of each job kind that needs a reason and a password. */
+const CONFIRMED_AS: Partial<Record<JobKind, ConfirmedAction>> = { remote_lock: "device.locked", remote_unlock: "device.unlocked", pull_logs: "device.logs_pulled" };
 
 export const KIND_LABEL: Record<JobKind, string> = {
   lock_battery: "Lock battery",
@@ -196,8 +200,9 @@ export async function startHealthCheck(input: {
   });
   if (!decision.allowed) return { ok: false, reason: decision.reason, retryAt: decision.retryAt };
   const experimental = Boolean(decision.experimental);
-  if (experimental || CONFIRM_KINDS.includes(input.kind)) {
-    const action = experimental ? "device.experiment" : `device.${input.kind}`;
+  const confirmed = experimental || CONFIRM_KINDS.includes(input.kind);
+  const action: ConfirmedAction | undefined = experimental ? "device.experiment_started" : CONFIRMED_AS[input.kind];
+  if (confirmed && action) {
     const refused = await checkConfirmation(input.confirm, { uid: input.uid, actor: input.actor }, { action, deviceRef: input.deviceRef });
     if (refused) return { ok: false, reason: refused };
   }
@@ -206,8 +211,8 @@ export async function startHealthCheck(input: {
     .insert(providerJobs)
     .values({ createdAt: now, actor: input.actor, kind: input.kind, jobType: decision.jobType, deviceId: target.device.deviceId, bridgeId: decision.bridgeId, state: "requested", experimental })
     .returning({ id: providerJobs.id });
-  if (experimental || CONFIRM_KINDS.includes(input.kind)) {
-    await audit(input.actor, experimental ? "device.experiment" : `device.${input.kind}`, input.deviceRef, `${KIND_LABEL[input.kind]} (job ${decision.jobType}) on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`);
+  if (confirmed && action) {
+    await audit(input.actor, action, input.deviceRef, `${KIND_LABEL[input.kind]} (job ${decision.jobType}) on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`);
   }
 
   try {

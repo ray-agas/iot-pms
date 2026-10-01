@@ -39,7 +39,7 @@ export async function recordSync(scopes: string[], actor: string, db?: Db): Prom
   await d.insert(scopeSyncs).values({ scopes: next, syncedBy: actor });
   const added = next.filter((x) => !before.includes(x));
   const removed = before.filter((x) => !next.includes(x));
-  await audit(actor, "scopes.sync", undefined, `${next.length} granted${diffText(added, removed)}`, d);
+  await audit(actor, "scopes.synced", undefined, `${next.length} granted${diffText(added, removed)}`, d);
   return { added, removed };
 }
 
@@ -75,7 +75,7 @@ export async function setUserScopes(userId: number, scopes: string[], actor: str
   await d.transaction(async (tx) => {
     await tx.delete(userScopes).where(eq(userScopes.userId, userId));
     if (next.length) await tx.insert(userScopes).values(next.map((scope) => ({ userId, scope, grantedBy: actor })));
-    await audit(actor, "user.scopes", user.username, diffText(added, removed).replace(/^ · /, ""), tx as unknown as Db);
+    await audit(actor, "user.scopes_changed", user.username, diffText(added, removed).replace(/^ · /, ""), tx as unknown as Db);
   });
   return { ok: true, scopes: next };
 }

@@ -58,7 +58,7 @@ describe("vault storage", () => {
     expect(row.ciphertext).not.toContain("482913");
 
     expect(await revealPin(id!, "root", db)).toEqual({ ok: true, pin: "482913" });
-    expect((await listAudit(5, db))[0]).toMatchObject({ actor: "root", action: "pin.reveal", target: "IGB4••••••01" });
+    expect((await listAudit(5, db))[0]).toMatchObject({ actor: "root", action: "pin.revealed", target: "IGB4••••••01" });
     expect(JSON.stringify(await listAudit(5, db))).not.toContain("482913");
 
     // Same PIN on another lock and a different PIN on this lock are not touched.

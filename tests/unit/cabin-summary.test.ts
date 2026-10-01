@@ -1,14 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import { filterCabins, parseWatch, summarize } from "@/lib/cabin-summary";
-import type { RoomView } from "@/server/application/dashboard";
+import type { DeviceGroupView } from "@/server/application/dashboard";
 
 // Compact Devices rows (plan F7b): summary, filters and the watch list.
 
 const bridge = (id: string, online?: boolean) =>
-  ({ id, name: `bridge-${id}`, kind: "bridge", linked: [], status: online === undefined ? undefined : { online, since: "2026-09-27T01:00:00Z" } }) as unknown as RoomView["bridges"][number];
-const lock = (id: string, battery?: number) => ({ id, name: `lock-${id}`, kind: "lock", batteryPercent: battery, managed: { status: "enabled" } }) as unknown as RoomView["devices"][number];
-const room = (id: number, name: string, bridges: RoomView["bridges"], devices: RoomView["devices"]): RoomView => ({
+  ({ id, name: `bridge-${id}`, kind: "bridge", linked: [], status: online === undefined ? undefined : { online, since: "2026-09-27T01:00:00Z" } }) as unknown as DeviceGroupView["bridges"][number];
+const lock = (id: string, battery?: number) => ({ id, name: `lock-${id}`, kind: "lock", batteryPercent: battery, managed: { status: "enabled" } }) as unknown as DeviceGroupView["devices"][number];
+const room = (id: number, name: string, bridges: DeviceGroupView["bridges"], devices: DeviceGroupView["devices"]): DeviceGroupView => ({
   id: `cabin-${id}`,
   cabinId: id,
   name,

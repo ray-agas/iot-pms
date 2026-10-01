@@ -53,5 +53,5 @@ export async function failAccessPoint(tx: Db, ap: { id: number; credentialId: st
   const [c] = await tx.select({ cabinCode: cabins.cabinCode }).from(accessCredentials).innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId)).where(eq(accessCredentials.id, ap.credentialId));
   await tx.update(accessPoints).set({ status: "failed", nextAction: null, nextTryAt: null, confirming: false, since: now }).where(eq(accessPoints.id, ap.id));
   await appendAccessEvents(tx, [{ type: "credential.failed", credentialId: ap.credentialId, cabinCode: c?.cabinCode ?? undefined, data: { accessPoint: ap.accessPoint, reason } }], now);
-  await audit("access:worker", "access.failed", c?.cabinCode ?? undefined, `${ap.accessPoint}: ${reason}`, tx);
+  await audit("access:worker", "credential.failed", c?.cabinCode ?? undefined, `${ap.accessPoint}: ${reason}`, tx);
 }

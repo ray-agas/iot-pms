@@ -1,14 +1,4 @@
 {
-  "dead-bed-lock-role": {
-    "docs/ai-context.md": 1,
-    "src/lib/device-roles.ts": 2,
-    "src/server/storage/schema.ts": 1,
-    "tests/unit/device-registry.test.ts": 1
-  },
-  "name-stutter": {
-    "src/server/access-platform/credentials.ts": 6,
-    "src/server/storage/schema.ts": 2
-  },
   "own-name": {
     ".env.example": 2,
     "CLAUDE.md": 2,
@@ -20,16 +10,5 @@
     "package.json": 1,
     "scripts/db-import-sqlite.ts": 2,
     "tests/unit/access-harness.test.ts": 2
-  },
-  "vendor-view-names": {
-    "src/components/room-topology.tsx": 2,
-    "src/lib/cabin-summary.ts": 2,
-    "src/server/application/dashboard.ts": 8,
-    "tests/unit/cabin-summary.test.ts": 4
-  },
-  "vendor-words-in-neutral-layers": {
-    "docs/contracts/access-platform-v1.md": 9,
-    "src/app/api/activity/route.ts": 1,
-    "src/app/api/webhooks/igloohome/route.ts": 1
   }
 }

@@ -7,7 +7,7 @@ import { auth } from "@/auth";
 import { DevPanel } from "@/components/developer/dev-panel";
 import { DeviceRegistryConsole } from "@/components/device-registry-console";
 import { FadeIn } from "@/components/motion";
-import { getSite } from "@/server/application/dashboard";
+import { getTopology } from "@/server/application/dashboard";
 import { listManaged, listCabins } from "@/server/application/device-registry";
 import { atLeast, type DeviceKind } from "@/server/domain/models";
 import { redactDeviceId } from "@/server/igloohome/redaction";
@@ -20,11 +20,11 @@ export const metadata: Metadata = { title: "Manage devices · Access Platform" }
 export default async function ManageDevicesPage() {
   const session = await auth();
   if (!atLeast(session?.user?.role, "super_admin")) notFound(); // Q9: registry changes are super-admin only
-  const site = await getSite(); // first: fills name and kind for rows imported from the env list
+  const topology = await getTopology(); // first: fills name and kind for rows imported from the env list
   const [cabinRows, managedRows, audit] = await Promise.all([listCabins(), listManaged(), listAudit(200)]);
 
-  const properties = (site.data?.rooms ?? []).map((r) => ({ id: r.id, name: r.name, timezone: r.timezone }));
-  const live = new Map([...(site.data?.devices ?? []), ...(site.data?.bridges ?? [])].map((d) => [d.id, d]));
+  const properties = (topology.data?.vendorProperties ?? []).map((r) => ({ id: r.id, name: r.name, timezone: r.timezone }));
+  const live = new Map([...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => [d.id, d]));
   const managed = managedRows.map((m) => {
     const ref = redactDeviceId(m.deviceId);
     const view = live.get(ref);
@@ -37,12 +37,12 @@ export default async function ManageDevicesPage() {
       cabinId: m.cabinId ?? undefined,
       role: m.role ?? undefined,
       status: m.status,
-      onAccount: Boolean(view) || !site.data, // unknown while the live list is down
+      onAccount: Boolean(view) || !topology.data, // unknown while the live list is down
       addedBy: m.addedBy,
       addedAt: m.addedAt.toISOString(),
     };
   });
-  const candidates = (site.data?.unmanaged ?? []).map((d) => ({ ref: d.id, name: d.name, kind: d.kind, model: d.modelName ?? d.modelPrefix, linked: d.linked.length }));
+  const candidates = (topology.data?.unmanaged ?? []).map((d) => ({ ref: d.id, name: d.name, kind: d.kind, model: d.modelName ?? d.modelPrefix, linked: d.linked.length }));
   const cabins = cabinRows.map((s) => ({
     id: s.id,
     name: s.name,
@@ -73,7 +73,7 @@ export default async function ManageDevicesPage() {
         candidates={candidates}
         properties={properties}
         events={events}
-        liveError={site.error?.message}
+        liveError={topology.error?.message}
         adopt={adoptDeviceAction}
         preview={previewBridgeAction}
         adoptBridge={adoptBridgeAction}

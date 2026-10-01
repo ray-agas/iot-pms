@@ -30,7 +30,7 @@ describe("accounts", () => {
     expect(await ensureBootstrap(config, db)).toBe("exists");
     const root = await verifyPassword("ROOT", "break-glass-password", db); // usernames are case-insensitive
     expect(root?.role).toBe("super_admin");
-    expect((await listAudit(10, db))[0]).toMatchObject({ actor: "bootstrap", action: "user.create", target: "root" });
+    expect((await listAudit(10, db))[0]).toMatchObject({ actor: "bootstrap", action: "user.created", target: "root" });
   });
 
   test("new account: temporary password, must change it, then signs in with the new one", async () => {

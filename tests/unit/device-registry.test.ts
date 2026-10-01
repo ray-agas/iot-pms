@@ -69,13 +69,15 @@ describe("device registry", () => {
     const [row] = await listManaged(db);
     expect(row).toMatchObject({ role: "door_lock", status: "enabled", cabinId: cabin.id, addedBy: "root" });
 
-    await updateManaged(row.id, { cabinId: null, role: "bed_lock" }, "root", db);
+    // The bed is the "bed" access point (keypad + switch), not a device role: the old role name is refused. language-allow(dead-bed-lock-role)
+    expect(await updateManaged(row.id, { role: "bed_lock" as never }, "root", db)).toMatchObject({ ok: false }); // language-allow(dead-bed-lock-role)
+    await updateManaged(row.id, { cabinId: null, role: "keypad" }, "root", db);
     await updateManaged(row.id, { status: "disabled" }, "root", db);
     await removeManaged(row.id, "root", db);
 
     const events = await listAudit(20, db);
-    expect(events.map((e) => e.action)).toEqual(["device.remove", "device.update", "device.update", "device.add", "cabin.create"]);
-    expect(events.find((e) => e.action === "device.add")?.detail).toBe("cabin Cabin A-01");
+    expect(events.map((e) => e.action)).toEqual(["device.removed", "device.updated", "device.updated", "device.added", "cabin.created"]);
+    expect(events.find((e) => e.action === "device.added")?.detail).toBe("cabin Cabin A-01");
     expect(JSON.stringify(events)).not.toContain(LOCK); // full device IDs never reach the audit panel
   });
 
@@ -112,7 +114,7 @@ describe("device registry", () => {
     expect(await updateCabin(c1.id, { cabinCode: null }, "root", db)).toEqual({ ok: true });
     expect(await updateCabin(c2.id, { cabinCode: "SYD01-C01" }, "root", db)).toEqual({ ok: true }); // free again
 
-    const updates = (await listAudit(20, db)).filter((e) => e.action === "cabin.update");
+    const updates = (await listAudit(20, db)).filter((e) => e.action === "cabin.updated");
     expect(updates.map((e) => [e.target, e.detail])).toEqual([
       ["Cabin-02", "Cabin code SYD01-C01"],
       ["Cabin-01", "Cabin code removed"],
@@ -173,6 +175,6 @@ describe("device registry", () => {
     expect(await adoptBundle({ ...linked[0] }, [], a.id, "root", db)).toEqual({ ok: false, reason: "Start from a Bridge" });
 
     const actions = (await listAudit(50, db)).map((e) => e.action);
-    expect(actions.filter((x) => x === "cabin.adopt_bridge")).toHaveLength(3);
+    expect(actions.filter((x) => x === "cabin.bridge_adopted")).toHaveLength(3);
   });
 });

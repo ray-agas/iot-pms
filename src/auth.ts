@@ -64,13 +64,13 @@ export const { handlers, auth, signIn, signOut } = NextAuth(() => {
           if (user) {
             limiter.reset(key);
             await recordLogin(user.id);
-            await audit(user.username, "sign_in", user.username);
+            await audit(user.username, "user.signed_in", user.username);
             return { id: `user:${user.id}`, uid: user.id, name: user.displayName, role: user.role, mustChangePassword: user.mustChangePassword };
           }
           // Break-glass: the .env account always works as super-admin, even if the database account changed.
           const env = await verifyFallbackLogin(username, password, config, limiter, clientKey(request));
           if (env) {
-            await audit(env.username, "sign_in.break_glass", env.username, ".env fallback account");
+            await audit(env.username, "user.break_glass_signed_in", env.username, ".env fallback account");
             return { id: `env:${env.username}`, name: env.username, role: "super_admin", mustChangePassword: false };
           }
           if (!config.fallback) limiter.recordFailure(key); // verifyFallbackLogin already counted it otherwise

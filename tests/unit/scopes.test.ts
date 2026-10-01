@@ -58,7 +58,7 @@ describe("scope storage", () => {
     await recordSync(CEILING, "root", db);
     expect(await recordSync([...CEILING, s("update-device")], "root", db)).toEqual({ added: [s("update-device")], removed: [] });
     expect(await getCeiling(db)).toMatchObject({ source: "sync", syncedBy: "root", scopes: [...CEILING, s("update-device")].sort() });
-    expect((await listAudit(5, db))[0]).toMatchObject({ action: "scopes.sync", detail: expect.stringContaining("+update-device") });
+    expect((await listAudit(5, db))[0]).toMatchObject({ action: "scopes.synced", detail: expect.stringContaining("+update-device") });
   });
 
   test("assigning: read scopes are implicit, unknown ones refused, super-admins not editable, changes audited", async () => {
@@ -74,7 +74,7 @@ describe("scope storage", () => {
     expect(await setUserScopes(1, [s("algopin-onetime")], "root", db)).toMatchObject({ ok: false, reason: expect.stringContaining("super-admin") });
 
     await setUserScopes(op.user.id, [s("algopin-hourly")], "root", db);
-    const event = (await listAudit(10, db)).find((e) => e.action === "user.scopes");
+    const event = (await listAudit(10, db)).find((e) => e.action === "user.scopes_changed");
     expect(event).toMatchObject({ target: "ops", detail: "+algopin-hourly -algopin-onetime" });
   });
 });

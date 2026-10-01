@@ -54,8 +54,8 @@ describe("Access Platform machine keys", () => {
     await revokeKey(created.id, "cli", db);
     const events = await listAudit(10, db);
     expect(events.map((e) => [e.action, e.target])).toEqual([
-      ["access.key_revoke", "pms"],
-      ["access.key_create", "pms"],
+      ["api_key.revoked", "pms"],
+      ["api_key.created", "pms"],
     ]);
     expect(JSON.stringify(events)).not.toContain(created.key.slice(3));
   });

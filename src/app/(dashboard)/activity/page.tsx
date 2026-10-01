@@ -4,13 +4,13 @@ import { ActivityFeed } from "@/components/activity-feed";
 import { DevPanel } from "@/components/developer/dev-panel";
 import { FadeIn } from "@/components/motion";
 import { EvidenceBadge } from "@/components/visuals";
-import { deviceNames, getActivityFeed, getSite } from "@/server/application/dashboard";
+import { deviceNames, getActivityFeed, getTopology } from "@/server/application/dashboard";
 
 export const metadata: Metadata = { title: "Activity · Access Platform" };
 
 export default async function ActivityPage({ searchParams }: PageProps<"/activity">) {
-  const [feed, names, site, params] = await Promise.all([getActivityFeed({ limit: 300 }), deviceNames(), getSite(), searchParams]);
-  const bridges = (site.data?.bridges ?? []).map((b) => ({ id: b.id, name: b.name ?? b.id, online: b.status?.online }));
+  const [feed, names, topology, params] = await Promise.all([getActivityFeed({ limit: 300 }), deviceNames(), getTopology(), searchParams]);
+  const bridges = (topology.data?.bridges ?? []).map((b) => ({ id: b.id, name: b.name ?? b.id, online: b.status?.online }));
   const requested = typeof params.bridge === "string" ? params.bridge : "all";
   const requestedDevice = typeof params.device === "string" ? params.device : "all";
 

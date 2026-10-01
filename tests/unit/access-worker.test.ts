@@ -202,7 +202,7 @@ describe("GET /credentials/{id}/secret (§4.7)", () => {
     const pin = await vaultPin(db, DOOR);
     expect(await revealCredential(db, id, "client:pms/scheduler")).toEqual({ status: 200, body: { credentialId: id, values: [{ accessPoint: "door", pin, method: "standard" }] } });
 
-    const reveals = (await listAudit(10, db)).filter((e) => e.action === "access.reveal");
+    const reveals = (await listAudit(10, db)).filter((e) => e.action === "credential.revealed");
     expect(reveals).toEqual([expect.objectContaining({ actor: "client:pms/scheduler", target: "SYD01-C01" })]);
     expect(JSON.stringify(await listAudit(50, db))).not.toContain(pin);
   });
