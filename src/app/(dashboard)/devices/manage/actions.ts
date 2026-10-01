@@ -10,7 +10,7 @@ import {
   adoptDevice,
   bundleOf,
   listManaged,
-  listSpaces,
+  listCabins,
   removeManaged,
   updateManaged,
   type BundleItem,
@@ -33,7 +33,7 @@ async function superAdmin() {
 const DENIED = { ok: false, reason: "Super-admin role required" } as const;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const role = (v: unknown) => (typeof v === "string" && v in DEVICE_ROLES ? (v as DeviceRole) : undefined);
-const spaceId = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined);
+const cabinId = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined);
 
 function done(result: RegistryResult) {
   if (result.ok) revalidatePath("/devices");
@@ -41,7 +41,7 @@ function done(result: RegistryResult) {
 }
 
 /** Adopts a device from the live igloohome list by its display ID; the full ID is resolved here, on the server. */
-export async function adoptDeviceAction(input: { ref: string; spaceId?: number; role?: DeviceRole }): Promise<RegistryResult> {
+export async function adoptDeviceAction(input: { ref: string; cabinId?: number; role?: DeviceRole }): Promise<RegistryResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const api = igloohome();
@@ -51,17 +51,17 @@ export async function adoptDeviceAction(input: { ref: string; spaceId?: number; 
   const s = toDeviceSnapshot(device, new Date().toISOString());
   return done(
     await adoptDevice(
-      { deviceId: device.deviceId, name: s.name, kind: s.kind, model: s.modelName ?? s.modelPrefix, spaceId: spaceId(input?.spaceId), role: role(input?.role) },
+      { deviceId: device.deviceId, name: s.name, kind: s.kind, model: s.modelName ?? s.modelPrefix, cabinId: cabinId(input?.cabinId), role: role(input?.role) },
       actorOf(session),
     ),
   );
 }
 
-export async function updateManagedAction(id: number, change: { spaceId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" }): Promise<RegistryResult> {
+export async function updateManagedAction(id: number, change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" }): Promise<RegistryResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const safe = {
-    spaceId: change?.spaceId === null ? null : spaceId(change?.spaceId),
+    cabinId: change?.cabinId === null ? null : cabinId(change?.cabinId),
     role: role(change?.role),
     status: change?.status === "enabled" || change?.status === "disabled" ? change.status : undefined,
   };
@@ -82,7 +82,7 @@ export interface BundlePreviewItem {
   kind: string;
   model?: string;
   role: DeviceRole;
-  /** Name of the cabin or room it is already in; adding moves it. */
+  /** Name of the cabin it is already in; adding moves it. */
   managedIn?: string;
   managed: boolean;
 }
@@ -109,8 +109,8 @@ export async function previewBridgeAction(ref: string): Promise<BundlePreview> {
   const bundle = await loadBundle(str(ref));
   if (!bundle) return { ok: false, reason: "Bridge not on the igloohome account" };
   if (bundle.bridge.kind !== "bridge") return { ok: false, reason: "Start from a Bridge" };
-  const [managed, spaces] = await Promise.all([listManaged(), listSpaces()]);
-  const where = new Map(managed.map((m) => [m.deviceId, spaces.find((s) => s.id === m.spaceId)?.name ?? ""]));
+  const [managed, cabins] = await Promise.all([listManaged(), listCabins()]);
+  const where = new Map(managed.map((m) => [m.deviceId, cabins.find((s) => s.id === m.cabinId)?.name ?? ""]));
   const view = (i: BundleItem): BundlePreviewItem => ({
     ref: redactDeviceId(i.deviceId),
     name: i.name,
@@ -123,12 +123,12 @@ export async function previewBridgeAction(ref: string): Promise<BundlePreview> {
   return { ok: true, bridge: view(bundle.bridge), items: bundle.linked.map(view) };
 }
 
-/** Adds the Bridge and the ticked linked devices (display IDs) to one cabin or room. */
-export async function adoptBridgeAction(input: { ref: string; spaceId: number; include: string[]; roles?: Record<string, DeviceRole> }): Promise<BundleResult> {
+/** Adds the Bridge and the ticked linked devices (display IDs) to one cabin. */
+export async function adoptBridgeAction(input: { ref: string; cabinId: number; include: string[]; roles?: Record<string, DeviceRole> }): Promise<BundleResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
-  const target = spaceId(input?.spaceId);
-  if (target === undefined) return { ok: false, reason: "Choose a cabin or room" };
+  const target = cabinId(input?.cabinId);
+  if (target === undefined) return { ok: false, reason: "Choose a cabin" };
   const bundle = await loadBundle(str(input?.ref));
   if (!bundle) return { ok: false, reason: "Bridge not on the igloohome account" };
   const include = new Set(Array.isArray(input?.include) ? input.include.map(str) : []);

@@ -52,7 +52,7 @@ All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` val
 | `IGLOOHOME_AUTH_TOKEN_URL` | yes | no | `https://auth.igloohome.co/oauth2/token` | |
 | `IGLOOHOME_CLIENT_ID` | yes | **yes** | *(empty)* | Portal `web.igloohome.co/api` → API Access |
 | `IGLOOHOME_CLIENT_SECRET` | yes | **yes** | *(empty)* | Same |
-| `IGLOOHOME_SCOPES` | yes | no | slice-1 read + health-check scopes | Space-separated; app refuses to start if empty. Since plan F3 it is the ceiling only until the first People → Sync, and the source of the shared read token's scopes. Per-person scopes are assigned on People |
+| `IGLOOHOME_SCOPES` | yes | no | slice-1 read + health-check scopes | Cabin-separated; app refuses to start if empty. Since plan F3 it is the ceiling only until the first People → Sync, and the source of the shared read token's scopes. Per-person scopes are assigned on People |
 | `IGLOOHOME_HTTP_TIMEOUT_MS` | no | no | `15000` | Our choice; vendor timeout not documented |
 | `IGLOOHOME_ENABLE_BRIDGE_JOBS` | no | no | `false` | Enables health-check jobs (R1) |
 | `IGLOOHOME_ENABLE_PIN_JOBS` | no | no | `false` | M5: enables Bridge job 4 (custom PIN) and job 5 (delete PIN), R2. Needs `igloohomeapi/create-pin-bridge-proxied-job` and `igloohomeapi/delete-pin-bridge-proxied-job` |
@@ -70,7 +70,7 @@ PIN fingerprints in stored webhook events use a key derived from `AUTH_SECRET`; 
 |---|---|---|---|---|
 | `DATABASE_URL` | yes | **yes** | *(none)* | Postgres as role `iot_pms` (plan F1). Migrations run at startup |
 | `ACCESS_PLATFORM_PIN_KEY` | while algoPIN or PIN jobs are on | **yes** | *(none)* | Plan F4 vault key: 32 random bytes, base64 (`openssl rand -base64 32`). Losing it makes stored PINs unreadable in the Access Platform; the PINs keep working on the locks |
-| `ACCESS_PLATFORM_MONITOR_MAX` | no | no | `3` | Plan F7b: how many cabins/rooms the Devices page watches live at once (1–10) |
+| `ACCESS_PLATFORM_MONITOR_MAX` | no | no | `3` | Plan F7b: how many cabin the Devices page watches live at once (1–10) |
 
 ## 3. Rules
 

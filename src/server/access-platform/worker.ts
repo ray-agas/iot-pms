@@ -16,7 +16,7 @@ import type { IgloohomeClient } from "../igloohome/client";
 import { eventOf } from "../igloohome/webhooks";
 import type { Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
-import { managedDevices, pins, providerJobs, spaces, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
+import { managedDevices, pins, providerJobs, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
 import { cabinDevices, freshPin } from "./credentials";
 import { failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReason } from "./lifecycle";
@@ -109,11 +109,11 @@ async function settle({ db, now }: TickDeps): Promise<number> {
   // staff pages may already have marked the same job completed from the same webhook. A refused job is handled when
   // it is sent (it did not run).
   const rows = await db
-    .select({ ap: accessPoints, job: providerJobs, credential: accessCredentials, cabinRef: spaces.ref })
+    .select({ ap: accessPoints, job: providerJobs, credential: accessCredentials, cabinCode: cabins.cabinCode })
     .from(accessPoints)
     .innerJoin(providerJobs, eq(providerJobs.id, accessPoints.lastJobId))
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
-    .innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId))
+    .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
     .where(and(isNull(accessPoints.nextAction), inArray(accessPoints.status, ["pending", "updating", "revoking"]), ne(providerJobs.state, "rejected")));
   let settled = 0;
   for (const r of rows) {
@@ -178,7 +178,7 @@ async function again(tx: Db, ap: typeof accessPoints.$inferSelect, action: "crea
 async function newValue(tx: Db, ap: typeof accessPoints.$inferSelect, now: Date) {
   const key = getPinKey();
   const [credential] = await tx.select().from(accessCredentials).where(eq(accessCredentials.id, ap.credentialId));
-  const devices = await cabinDevices(tx, credential.spaceId);
+  const devices = await cabinDevices(tx, credential.cabinId);
   if (!key) return;
   const pin = await freshPin(tx, devices.all);
   const siblings = await tx
@@ -207,7 +207,7 @@ async function sweepStuck({ db, now }: TickDeps): Promise<number> {
     .select({ ap: accessPoints, credential: accessCredentials, link: accessCabinLinks.state })
     .from(accessPoints)
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
-    .leftJoin(accessCabinLinks, eq(accessCabinLinks.spaceId, accessCredentials.spaceId))
+    .leftJoin(accessCabinLinks, eq(accessCabinLinks.cabinId, accessCredentials.cabinId))
     .where(inArray(accessPoints.status, ["pending", "updating", "revoking"]));
   let swept = 0;
   for (const { ap, credential, link } of rows) {
@@ -227,7 +227,7 @@ async function sweepStuck({ db, now }: TickDeps): Promise<number> {
   return swept;
 }
 
-type Row = { credential: typeof accessCredentials.$inferSelect; cabinRef: string | null; job: typeof providerJobs.$inferSelect };
+type Row = { credential: typeof accessCredentials.$inferSelect; cabinCode: string | null; job: typeof providerJobs.$inferSelect };
 
 /** Job 4 confirmed: the PIN is on the lock with the window the job carried. */
 async function wrote(tx: Db, ap: typeof accessPoints.$inferSelect, r: Row, now: Date) {
@@ -246,7 +246,7 @@ async function wrote(tx: Db, ap: typeof accessPoints.$inferSelect, r: Row, now: 
     .where(eq(accessPoints.id, ap.id));
   if (ap.status === "pending") {
     const data = { accessPoint: ap.accessPoint, method: ap.method, effectiveFrom: window.from.toISOString(), effectiveUntil: window.until.toISOString() };
-    await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: ap.credentialId, cabinRef: r.cabinRef ?? undefined, data }], now);
+    await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: ap.credentialId, cabinCode: r.cabinCode ?? undefined, data }], now);
   }
   if (!stale) await windowChangedIfDone(tx, ap.credentialId, now);
 }
@@ -266,10 +266,10 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
   const key = getPinKey();
   if (!enabled || !api || !key) return 0;
   const due = await db
-    .select({ ap: accessPoints, credential: accessCredentials, timeZone: spaces.timeZone })
+    .select({ ap: accessPoints, credential: accessCredentials, timeZone: cabins.timeZone })
     .from(accessPoints)
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
-    .innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId))
+    .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
     .where(and(isNotNull(accessPoints.nextAction), or(isNull(accessPoints.nextTryAt), lte(accessPoints.nextTryAt, now))))
     // Urgent work first (decision X5): taking a PIN away, then changing it, then new PINs.
     .orderBy(sql`case ${accessPoints.status} when 'revoking' then 0 when 'updating' then 1 else 2 end`, asc(accessPoints.since), asc(accessPoints.id));
@@ -282,7 +282,7 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
   );
   let sent = 0;
   for (const row of due) {
-    const bridgeId = await bridgeOf(db, row.credential.spaceId);
+    const bridgeId = await bridgeOf(db, row.credential.cabinId);
     if (!bridgeId || busy.has(bridgeId)) continue;
     const kind = row.ap.nextAction === "create" ? "pin_create" : "pin_delete";
     const decision = checkHealthCheck({
@@ -307,7 +307,7 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
     const [vault] = await db.select().from(pins).where(eq(pins.id, row.ap.pinId));
     const pin = decryptPin(vault.ciphertext, vault.deviceId, key);
     const window = jobWindow(row.credential, now);
-    const tz = row.timeZone!; // required with a ref (spaces_ref_needs_time_zone)
+    const tz = row.timeZone!; // required with a ref (cabins_ref_needs_time_zone)
     const jobData =
       kind === "pin_create"
         ? { accessName: row.credential.label, pin, pinType: 4 as const, startDate: isoInZone(window.from.getTime(), tz), endDate: isoInZone(window.until.getTime(), tz) } // 4 = duration
@@ -340,11 +340,11 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
 }
 
 /** The cabin's Bridge from the registry. ponytail: the first enabled one; the live link is checked by igloohome itself. */
-async function bridgeOf(db: Db, spaceId: number): Promise<string | undefined> {
+async function bridgeOf(db: Db, cabinId: number): Promise<string | undefined> {
   const [row] = await db
     .select({ deviceId: managedDevices.deviceId })
     .from(managedDevices)
-    .where(and(eq(managedDevices.spaceId, spaceId), eq(managedDevices.role, "bridge"), eq(managedDevices.status, "enabled")))
+    .where(and(eq(managedDevices.cabinId, cabinId), eq(managedDevices.role, "bridge"), eq(managedDevices.status, "enabled")))
     .orderBy(asc(managedDevices.id))
     .limit(1);
   return row?.deviceId;

@@ -14,7 +14,7 @@ import { accessError, type AccessReply } from "./http";
 export interface AccessEventInput {
   type: string;
   credentialId?: string;
-  cabinRef?: string;
+  cabinCode?: string;
   data: Record<string, unknown>; // never a PIN value
 }
 
@@ -30,7 +30,7 @@ export async function appendAccessEvents(tx: Db, events: AccessEventInput[], occ
   if (events.length === 0) return;
   await tx.execute(sql`select pg_advisory_xact_lock(${JOURNAL_LOCK})`);
   await tx.insert(accessEvents).values(
-    events.map((e) => ({ id: `evt_${randomUUID()}`, type: e.type, credentialId: e.credentialId ?? null, cabinRef: e.cabinRef ?? null, data: e.data, occurredAt })),
+    events.map((e) => ({ id: `evt_${randomUUID()}`, type: e.type, credentialId: e.credentialId ?? null, cabinCode: e.cabinCode ?? null, data: e.data, occurredAt })),
   );
 }
 
@@ -44,7 +44,7 @@ export async function readAccessFeed(db: Db, params: URLSearchParams): Promise<A
   return {
     status: 200,
     body: {
-      events: rows.map((r) => ({ seq: r.seq, id: r.id, type: r.type, occurredAt: r.occurredAt.toISOString(), credentialId: r.credentialId, cabinRef: r.cabinRef, data: r.data })),
+      events: rows.map((r) => ({ seq: r.seq, id: r.id, type: r.type, occurredAt: r.occurredAt.toISOString(), credentialId: r.credentialId, cabinCode: r.cabinCode, data: r.data })),
       next: rows.at(-1)?.seq ?? Number(after),
     },
   };

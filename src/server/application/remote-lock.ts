@@ -6,7 +6,7 @@ import { getIgloohomeConfig } from "../config";
 import { ProviderError } from "../igloohome/errors";
 import { redactDeviceId } from "../igloohome/redaction";
 import { getDb } from "../storage/db";
-import { auditEvents, deviceState, managedDevices, providerJobs, spaces, webhookEvents } from "../storage/schema";
+import { auditEvents, deviceState, managedDevices, providerJobs, cabins, webhookEvents } from "../storage/schema";
 import { eventOf } from "../igloohome/webhooks";
 import { LOG_TYPES } from "../igloohome/codes";
 import { audit } from "../users";
@@ -145,11 +145,11 @@ export async function runRemoteLock(input: {
 async function placeOf(deviceId: string) {
   const db = await getDb();
   const [row] = await db
-    .select({ name: spaces.name, kind: spaces.kind })
+    .select({ name: cabins.name })
     .from(managedDevices)
-    .leftJoin(spaces, eq(spaces.id, managedDevices.spaceId))
+    .leftJoin(cabins, eq(cabins.id, managedDevices.cabinId))
     .where(eq(managedDevices.deviceId, deviceId));
-  return row?.name ? `${row.kind} ${row.name}` : "no cabin or room";
+  return row?.name ? `cabin ${row.name}` : "no cabin";
 }
 
 /** Activity log types that mean "locked again" (locked by any means, or auto-relocked). */
@@ -166,7 +166,7 @@ export interface EmergencyNotice {
   action: LockAction;
   deviceRef: string;
   detail?: string;
-  spaceId?: number;
+  cabinId?: number;
   /** Unlock only: a later lock was sent, or the lock has reported "locked" since. */
   relocked?: boolean;
 }
@@ -210,7 +210,7 @@ export async function recentEmergencyActions(): Promise<EmergencyNotice[]> {
       action,
       deviceRef: ref,
       detail: e.detail ?? undefined,
-      spaceId: byRef.get(ref)?.spaceId ?? undefined,
+      cabinId: byRef.get(ref)?.cabinId ?? undefined,
       relocked: action === "unlock" ? later || reportedLocked : undefined,
     };
   });

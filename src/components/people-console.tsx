@@ -236,7 +236,7 @@ const AUDIT_GROUPS: { id: string; label: string; test: (action: string) => boole
   { id: "accounts", label: "Accounts", test: (a) => a.startsWith("user.") && a !== "user.scopes" },
   { id: "scopes", label: "Scopes", test: (a) => a.startsWith("scopes.") || a === "user.scopes" },
   { id: "pins", label: "PINs", test: (a) => a.startsWith("pin.") },
-  { id: "devices", label: "Devices and jobs", test: (a) => /^(device|space|registry)\./.test(a) },
+  { id: "devices", label: "Devices and jobs", test: (a) => /^(device|cabin|registry)\./.test(a) },
 ];
 const AUDIT_PAGE = 10;
 const auditDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });

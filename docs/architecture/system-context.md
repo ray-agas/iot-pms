@@ -7,7 +7,7 @@ Decided with the user on 2026-09-26 (foundation plan, `docs/plans/iot-pms-platfo
 The Access Platform is the **device management service** in front of the igloohome API, and a working **showcase of every igloohome device and API** we use. It is the system that knows, for every physical device:
 
 - what it is (lock, keypad, switch/bed lock, Bridge), its health and its events;
-- **which cabin or room** it belongs to;
+- **which cabin** it belongs to;
 - which **PINs** exist on it, who created them, and whether they are active, revoked or expired;
 - which igloohome **jobs** were sent to it, and their results.
 
@@ -20,7 +20,7 @@ Reservations, stays, guests, check-in/out, billing, deposits, housekeeping and n
 ```
                   Bobobox PMS (DDD)                      Access Platform                 igloohome
 ┌─────────────────────────────────────────┐        ┌────────────────────────────┐      ┌─────────────┐
-│ C2 Reservation ──▶ C1 Access (core)     │  API   │ devices · cabins/rooms     │ REST │ igloohome   │
+│ C2 Reservation ──▶ C1 Access (core)     │  API   │ devices · cabin     │ REST │ igloohome   │
 │                    CredentialSet        │──ACL──▶│ PIN vault · jobs · events  │─────▶│ API + Bridge│
 │ C6 Commerce (bed PIN) · C14 Audit       │        │ (the PRD's LOCK PLATFORM)  │◀─────│ webhooks    │
 └─────────────────────────────────────────┘        └────────────────────────────┘      └─────────────┘

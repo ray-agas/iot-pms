@@ -1,6 +1,6 @@
 # Access Platform
 
-Device-management service and showcase for the igloohome smart-lock ecosystem (locks, keypads, bedlock switches, Bridges) at Bobobox: cabins and rooms, Bridge jobs, algoPINs, an encrypted PIN vault, emergency lock/unlock and a developer view of the API.
+Device-management service and showcase for the igloohome smart-lock ecosystem (locks, keypads, bedlock switches, Bridges) at Bobobox: cabins, Bridge jobs, algoPINs, an encrypted PIN vault, emergency lock/unlock and a developer view of the API.
 
 **Start here: [docs/ai-context.md](docs/ai-context.md)**, the maintained system overview for engineers and AI agents. Plans: [docs/plans/](docs/plans/) · Research and experiments: [docs/research/igloohome/](docs/research/igloohome/README.md)
 

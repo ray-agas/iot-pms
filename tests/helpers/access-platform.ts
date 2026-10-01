@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect } from "bun:test";
 import { eq } from "drizzle-orm";
 
-import { adoptDevice, createSpace, listSpaces, updateSpace } from "@/server/application/device-registry";
+import { adoptDevice, createCabin, listCabins, updateCabin } from "@/server/application/device-registry";
 import { recordSync } from "@/server/application/scopes";
 import { getPinKey } from "@/server/config";
 import { decryptPin } from "@/server/crypto/pin-cipher";
@@ -61,21 +61,21 @@ const s = (name: string) => `igloohomeapi/${name}`;
 export async function accessCabin() {
   const db = await openTestDb();
   await recordSync([s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status"), s("algopin-hourly")], "root", db);
-  await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
-  await createSpace({ name: "Cabin-02", kind: "cabin" }, "root", db);
-  const [c1, c2] = await listSpaces(db);
-  await updateSpace(c1.id, { ref: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
-  await updateSpace(c2.id, { ref: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
-  await adoptDevice({ deviceId: DOOR, kind: "lock", spaceId: c1.id, role: "door_lock" }, "root", db);
-  await adoptDevice({ deviceId: KEYPAD, kind: "keypad", spaceId: c1.id, role: "keypad" }, "root", db);
-  await adoptDevice({ deviceId: "SW1X01switch", kind: "switch", spaceId: c1.id, role: "switch" }, "root", db);
-  await adoptDevice({ deviceId: BRIDGE, kind: "bridge", spaceId: c1.id, role: "bridge" }, "root", db);
-  await adoptDevice({ deviceId: "IGB401door02", kind: "lock", spaceId: c2.id, role: "door_lock" }, "root", db); // no bed, no Bridge
+  await createCabin({ name: "Cabin-01" }, "root", db);
+  await createCabin({ name: "Cabin-02" }, "root", db);
+  const [c1, c2] = await listCabins(db);
+  await updateCabin(c1.id, { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
+  await updateCabin(c2.id, { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
+  await adoptDevice({ deviceId: DOOR, kind: "lock", cabinId: c1.id, role: "door_lock" }, "root", db);
+  await adoptDevice({ deviceId: KEYPAD, kind: "keypad", cabinId: c1.id, role: "keypad" }, "root", db);
+  await adoptDevice({ deviceId: "SW1X01switch", kind: "switch", cabinId: c1.id, role: "switch" }, "root", db);
+  await adoptDevice({ deviceId: BRIDGE, kind: "bridge", cabinId: c1.id, role: "bridge" }, "root", db);
+  await adoptDevice({ deviceId: "IGB401door02", kind: "lock", cabinId: c2.id, role: "door_lock" }, "root", db); // no bed, no Bridge
   return db;
 }
 
 export const stay = (over: Record<string, unknown> = {}) => ({
-  cabinRef: "SYD01-C01",
+  cabinCode: "SYD01-C01",
   holderRef: "res_1",
   label: "K7M3PQ",
   validFrom: "2026-10-02T15:00:00+10:00",

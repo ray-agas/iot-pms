@@ -32,7 +32,7 @@ async function started(cabins?: unknown) {
 }
 
 const soon = (hours: number) => new Date(Math.ceil(Date.now() / 60_000) * 60_000 + hours * 3_600_000).toISOString();
-const stay = () => ({ cabinRef: "SYD01-C01", holderRef: "res-1", label: "K7M3PQ", validFrom: soon(1), validUntil: soon(49), accessPoints: ["door"] });
+const stay = () => ({ cabinCode: "SYD01-C01", holderRef: "res-1", label: "K7M3PQ", validFrom: soon(1), validUntil: soon(49), accessPoints: ["door"] });
 
 describe("the harness guard", () => {
   test("only a database whose name ends in _test", () => {
@@ -45,15 +45,15 @@ describe("the harness guard", () => {
 describe("the real routes behind the harness", () => {
   test("reset seeds the cabin and gives a client key; the routes answer as in production; other paths are 404", async () => {
     const { h, access } = await started();
-    expect(await json(await access("GET", "/cabins"))).toMatchObject({ status: 200, body: { cabins: [{ cabinRef: "SYD01-C01", accessPoints: ["door", "bed"] }] } });
+    expect(await json(await access("GET", "/cabins"))).toMatchObject({ status: 200, body: { cabins: [{ cabinCode: "SYD01-C01", accessPoints: ["door", "bed"] }] } });
     expect((await access("GET", "/cabins")).headers.get("x-request-id")).toBeTruthy();
     expect((await call(h, "GET", "/api/access/v1/nothing-here")).status).toBe(404);
     expect((await call(h, "GET", "/devices")).status).toBe(404); // nothing of the staff dashboard
   });
 
   test("reset can seed a cabin without a bed", async () => {
-    const { access } = await started([{ cabinRef: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door"] }]);
-    expect(await json(await access("GET", "/cabins"))).toMatchObject({ body: { cabins: [{ cabinRef: "SYD01-C01", accessPoints: ["door"] }] } });
+    const { access } = await started([{ cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door"] }]);
+    expect(await json(await access("GET", "/cabins"))).toMatchObject({ body: { cabins: [{ cabinCode: "SYD01-C01", accessPoints: ["door"] }] } });
   });
 
   test("install runs the worker with the scripted lock: installed, credential.installed, the secret is the vault's value", async () => {

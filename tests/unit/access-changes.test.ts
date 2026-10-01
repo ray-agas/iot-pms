@@ -66,7 +66,7 @@ describe("PUT /credentials/{id}/access-points/bed (§4.4)", () => {
     expect((await bed(db, id, later(60), "door")).status).toBe(200); // the door is already there
     expect(errorCode(await bed(db, id, later(60), "window"))).toBe("VALIDATION");
     expect(errorCode(await bed(db, randomUUID()))).toBe("CREDENTIAL_NOT_FOUND");
-    const noBed = await issue(db, { cabinRef: "SYD01-C02" });
+    const noBed = await issue(db, { cabinCode: "SYD01-C02" });
     const missing = await bed(db, noBed);
     expect([missing.status, errorCode(missing)]).toEqual([422, "ACCESS_POINT_MISSING"]);
     await revoke(db, noBed, { reason: "cancel", when: "now" });

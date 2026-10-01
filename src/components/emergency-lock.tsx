@@ -119,7 +119,7 @@ export function EmergencyLock({
               {action === "unlock" ? "Unlock" : "Lock"} {lockName} now?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {place ?? "No cabin or room"} · Bridge {bridgeOnline === true ? "online" : bridgeOnline === false ? "offline (the job will fail)" : "status unknown"} · lock last
+              {place ?? "No cabin"} · Bridge {bridgeOnline === true ? "online" : bridgeOnline === false ? "offline (the job will fail)" : "status unknown"} · lock last
               known {lockState ?? "unknown"}. Sent once through the Bridge, never retried. Recorded with your name and reason
               {action === "unlock" ? "; the Overview shows it for 24 hours" : ""}.
             </AlertDialogDescription>

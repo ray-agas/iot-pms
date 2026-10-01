@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { randomBytes } from "node:crypto";
 
-import { listManaged, listSpaces } from "@/server/application/device-registry";
+import { listManaged, listCabins } from "@/server/application/device-registry";
 import { accessCredentials, accessEvents, accessKeys, accessPoints, pins, providerJobs } from "@/server/storage/schema";
 import { cabinResetPlan, resetCabins } from "@/server/access-platform/reset";
 import { createKey } from "@/server/access-platform/keys";
@@ -23,10 +23,10 @@ describe("resetCabins", () => {
     const db = await accessCabin();
     const { api } = fakeIgloohome();
     await installedDoor(db, api);
-    const [spacesBefore, devices] = [await listSpaces(db), await listManaged(db)];
+    const [cabinsBefore, devices] = [await listCabins(db), await listManaged(db)];
     const plan = await cabinResetPlan(db);
-    expect(plan).toEqual({ spaces: spacesBefore.length, credentials: 1, accessPoints: 1, pins: 1, events: expect.any(Number), devicesUnassigned: devices.filter((d) => d.spaceId !== null).length });
-    expect(await listSpaces(db)).toEqual(spacesBefore); // nothing changed yet
+    expect(plan).toEqual({ cabins: cabinsBefore.length, credentials: 1, accessPoints: 1, pins: 1, events: expect.any(Number), devicesUnassigned: devices.filter((d) => d.cabinId !== null).length });
+    expect(await listCabins(db)).toEqual(cabinsBefore); // nothing changed yet
   });
 
   test("clears cabins and the Access Platform records; keeps devices (unassigned), keys, and the job history", async () => {
@@ -39,10 +39,10 @@ describe("resetCabins", () => {
 
     await resetCabins(db, "cli");
 
-    expect(await listSpaces(db)).toEqual([]);
+    expect(await listCabins(db)).toEqual([]);
     for (const table of [accessCredentials, accessPoints, accessEvents, pins]) expect(await db.select().from(table)).toEqual([]);
     const devicesAfter = await listManaged(db);
-    expect(devicesAfter.map((d) => [d.deviceId, d.kind, d.role, d.status, d.spaceId])).toEqual(devicesBefore.map((d) => [d.deviceId, d.kind, d.role, d.status, null]));
+    expect(devicesAfter.map((d) => [d.deviceId, d.kind, d.role, d.status, d.cabinId])).toEqual(devicesBefore.map((d) => [d.deviceId, d.kind, d.role, d.status, null]));
     expect((await db.select().from(providerJobs)).length).toBe(jobsBefore);
     expect((await db.select().from(accessKeys)).length).toBe(1);
   });

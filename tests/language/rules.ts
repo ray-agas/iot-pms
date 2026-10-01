@@ -24,7 +24,12 @@ export const RULES: Rule[] = [
   rule({
     id: "space",
     prefer: "cabin (the only thing the Access Platform serves; rooms are not used)",
-    pattern: /\bspaces?\b|\bSpace[A-Z]\w*|\bspaceId\b|\bspace_id\b|\b(create|update|delete|list)Spaces?\b/,
+    pattern: /(?<![-\w])spaces?(?![-\w])|\bSpace[A-Z]\w*|\bspaceId\b|\bspace_id\b|\b(create|update|delete|list)Spaces?\b/,
+  }),
+  rule({
+    id: "on-sale",
+    prefer: "on sale / off sale (onSale, on_sale): whether a cabin may be sold; 'active' is not the word",
+    pattern: /\bspaces\.active\b|\bs\.active\b|\b(input|b|before)\.active\b|\bactive: (true|false|b\.active|s\.active|input\.active)\b|\bactive\?: boolean|^\s*active: boolean;|typeof b\.active|active: spaces\./,
   }),
   rule({ id: "cabin-ref", prefer: "cabin code (cabinCode, cabin_code)", pattern: /\bcabinRefs?\b|\bcabin_ref\b/ }),
   rule({ id: "vendor-view-names", prefer: "vendor property / vendor site view: these are igloohome's, not the cabins'", pattern: /\b(RoomView|SiteView)\b/ }),

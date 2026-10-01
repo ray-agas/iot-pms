@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { DeviceRole, SpaceKind } from "../../lib/device-roles";
+import type { DeviceRole } from "../../lib/device-roles";
 
 // Drizzle schema (plan F1b). Matches the database created by the pre-Drizzle migrations 0001/0002 exactly, including
 // index and constraint names, so the baseline migration produces no drift. Change the schema here, then
@@ -134,26 +134,24 @@ export const auditEvents = pgTable(
   (t) => [index("audit_events_at").on(t.at.desc().nullsFirst())], // = Postgres default for DESC, as in the live DB
 );
 
-/** Cabins and rooms (plan F7, Q10): our own grouping of devices; an igloohome property can be linked for reference. */
-export const spaces = pgTable(
-  "spaces",
+/** Cabins (plan F7, Q10): the places devices are attached to; an igloohome property (vendor property) can be linked for reference. */
+export const cabins = pgTable(
+  "cabins",
   {
     id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
     name: text("name").notNull(),
-    kind: text("kind").notNull().$type<SpaceKind>(),
     vendorPropertyId: text("vendor_property_id"), // the igloohome property this cabin links to, optional
     timeZone: text("time_zone"), // IANA; falls back to the vendor property's
-    ref: text("ref").unique("spaces_ref_key"), // Access Platform cabinRef agreed with Bobobox PMS (docs/contracts/access-platform-v1.md); null = not an Access Platform cabin
+    cabinCode: text("cabin_code").unique("cabins_cabin_code_key"), // the cabin's name in both systems, agreed with Bobobox PMS (docs/contracts/access-platform-v1.md); null = not served to the PMS
     notes: text("notes"),
     siteName: text("site_name"), // the Bobobox PMS site this cabin belongs to (catalog plan step 6)
-    active: boolean("active").notNull().default(true), // false: PMS switched the cabin off; hidden from the PMS, no new PINs
+    onSale: boolean("on_sale").notNull().default(true), // false: the PMS took the cabin off sale; hidden from the PMS, no new PINs
     createdAt: ts("created_at").notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
   },
   (t) => [
-    uniqueIndex("spaces_name").on(sql`lower(${t.name})`),
-    check("spaces_kind_check", sql`${t.kind} IN ('cabin', 'room')`),
-    check("spaces_ref_needs_time_zone", sql`${t.ref} IS NULL OR ${t.timeZone} IS NOT NULL`), // Access Platform windows use the cabin's own zone
+    uniqueIndex("cabins_name").on(sql`lower(${t.name})`),
+    check("cabins_cabin_code_needs_time_zone", sql`${t.cabinCode} IS NULL OR ${t.timeZone} IS NOT NULL`), // Access Platform windows use the cabin's own zone
   ],
 );
 
@@ -166,7 +164,7 @@ export const managedDevices = pgTable(
     name: text("name"), // igloohome name when adopted
     kind: text("kind"), // DeviceKind when adopted; null for rows imported from the env list
     model: text("model"),
-    spaceId: integer("space_id").references(() => spaces.id, { onDelete: "restrict" }),
+    cabinId: integer("cabin_id").references(() => cabins.id, { onDelete: "restrict" }),
     role: text("role").$type<DeviceRole>(),
     status: text("status").notNull().default("enabled").$type<"enabled" | "disabled">(),
     addedAt: ts("added_at").notNull().defaultNow(),
@@ -275,9 +273,9 @@ export const accessCredentials = pgTable(
   "access_credentials",
   {
     id: uuid("id").primaryKey(),
-    spaceId: integer("space_id")
+    cabinId: integer("cabin_id")
       .notNull()
-      .references(() => spaces.id, { onDelete: "restrict" }),
+      .references(() => cabins.id, { onDelete: "restrict" }),
     client: text("client").notNull(),
     holderRef: text("holder_ref").notNull(), // PMS's reservation reference, opaque here
     label: text("label").notNull(), // written to the lock's access name: a booking code, never a guest name
@@ -291,7 +289,7 @@ export const accessCredentials = pgTable(
     revokedAt: ts("revoked_at"),
     windowChangeOpen: boolean("window_change_open").notNull().default(false), // credential.window_changed still owed
   },
-  (t) => [index("access_credentials_space").on(t.spaceId, t.validFrom)],
+  (t) => [index("access_credentials_cabin").on(t.cabinId, t.validFrom)],
 );
 
 /**
@@ -346,7 +344,7 @@ export const accessEvents = pgTable("access_events", {
   id: text("id").notNull().unique("access_events_id_key"), // evt_<uuid>; PMS dedupes by it
   type: text("type").notNull(),
   credentialId: uuid("credential_id"),
-  cabinRef: text("cabin_ref"),
+  cabinCode: text("cabin_code"),
   data: jsonb("data").$type<Record<string, unknown>>().notNull(),
   occurredAt: ts("occurred_at").notNull(),
 });
@@ -359,9 +357,9 @@ export const accessCursors = pgTable("access_cursors", {
 
 /** The link state last reported to Bobobox PMS per Access Platform cabin (cabin.connectivity_changed, contract §6). */
 export const accessCabinLinks = pgTable("access_cabin_links", {
-  spaceId: integer("space_id")
+  cabinId: integer("cabin_id")
     .primaryKey()
-    .references(() => spaces.id, { onDelete: "cascade" }),
+    .references(() => cabins.id, { onDelete: "cascade" }),
   state: text("state").notNull().$type<"online" | "offline" | "unknown">(),
   since: ts("since"),
   signal: text("signal"),

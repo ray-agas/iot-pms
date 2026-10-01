@@ -8,7 +8,7 @@ import { DevPanel } from "@/components/developer/dev-panel";
 import { DeviceRegistryConsole } from "@/components/device-registry-console";
 import { FadeIn } from "@/components/motion";
 import { getSite } from "@/server/application/dashboard";
-import { listManaged, listSpaces } from "@/server/application/device-registry";
+import { listManaged, listCabins } from "@/server/application/device-registry";
 import { atLeast, type DeviceKind } from "@/server/domain/models";
 import { redactDeviceId } from "@/server/igloohome/redaction";
 import { listAudit } from "@/server/users";
@@ -21,7 +21,7 @@ export default async function ManageDevicesPage() {
   const session = await auth();
   if (!atLeast(session?.user?.role, "super_admin")) notFound(); // Q9: registry changes are super-admin only
   const site = await getSite(); // first: fills name and kind for rows imported from the env list
-  const [spaceRows, managedRows, audit] = await Promise.all([listSpaces(), listManaged(), listAudit(200)]);
+  const [cabinRows, managedRows, audit] = await Promise.all([listCabins(), listManaged(), listAudit(200)]);
 
   const properties = (site.data?.rooms ?? []).map((r) => ({ id: r.id, name: r.name, timezone: r.timezone }));
   const live = new Map([...(site.data?.devices ?? []), ...(site.data?.bridges ?? [])].map((d) => [d.id, d]));
@@ -34,7 +34,7 @@ export default async function ManageDevicesPage() {
       name: view?.name ?? m.name ?? undefined,
       kind: (view?.kind ?? m.kind ?? "unknown") as DeviceKind,
       model: view?.modelName ?? m.model ?? undefined,
-      spaceId: m.spaceId ?? undefined,
+      cabinId: m.cabinId ?? undefined,
       role: m.role ?? undefined,
       status: m.status,
       onAccount: Boolean(view) || !site.data, // unknown while the live list is down
@@ -43,19 +43,18 @@ export default async function ManageDevicesPage() {
     };
   });
   const candidates = (site.data?.unmanaged ?? []).map((d) => ({ ref: d.id, name: d.name, kind: d.kind, model: d.modelName ?? d.modelPrefix, linked: d.linked.length }));
-  const spaces = spaceRows.map((s) => ({
+  const cabins = cabinRows.map((s) => ({
     id: s.id,
     name: s.name,
-    kind: s.kind,
     timeZone: s.timeZone ?? undefined,
-    ref: s.ref ?? undefined,
+    cabinCode: s.cabinCode ?? undefined,
     siteName: s.siteName ?? undefined,
-    active: s.active,
+    onSale: s.onSale,
     vendorPropertyName: properties.find((p) => p.id === s.vendorPropertyId)?.name,
     devices: s.devices,
-    bridges: managedRows.filter((m) => m.spaceId === s.id && m.kind === "bridge").length,
+    bridges: managedRows.filter((m) => m.cabinId === s.id && m.kind === "bridge").length,
   }));
-  const events = audit.filter((e) => /^(device|space|registry)\./.test(e.action)).slice(0, 25);
+  const events = audit.filter((e) => /^(device|cabin|registry)\./.test(e.action)).slice(0, 25);
 
   return (
     <div className="flex flex-col gap-6">
@@ -69,7 +68,7 @@ export default async function ManageDevicesPage() {
         </p>
       </FadeIn>
       <DeviceRegistryConsole
-        spaces={spaces}
+        cabins={cabins}
         managed={managed}
         candidates={candidates}
         properties={properties}
@@ -84,7 +83,7 @@ export default async function ManageDevicesPage() {
       />
       <DevPanel
         operations={["listDevices", "listProperties"]}
-        note="The registry is stored in Postgres (spaces, managed_devices; changes in audit_events). Pairing itself happens in the igloohome app: the REST API has no pairing call."
+        note="The registry is stored in Postgres (cabins, managed_devices; changes in audit_events). Pairing itself happens in the igloohome app: the REST API has no pairing call."
       />
     </div>
   );

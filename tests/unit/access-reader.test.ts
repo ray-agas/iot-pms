@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 
-import { adoptDevice, createSpace, listSpaces } from "@/server/application/device-registry";
+import { adoptDevice, createCabin, listCabins } from "@/server/application/device-registry";
 import type { Db } from "@/server/storage/db";
 import { pins, providerJobs, webhookEvents } from "@/server/storage/schema";
 import { addAccessPoint, getCredential } from "@/server/access-platform/credentials";
@@ -120,15 +120,15 @@ describe("cabin.connectivity_changed (§6)", () => {
 
   test("an Access Platform cabin seen offline the first time is reported; cabins without an Access Platform name never are", async () => {
     const db = await accessCabin();
-    await createSpace({ name: "Lab", kind: "room" }, "root", db);
-    const lab = (await listSpaces(db)).find((s) => s.name === "Lab")!;
-    await adoptDevice({ deviceId: "EB1X01labbrg", kind: "bridge", spaceId: lab.id, role: "bridge" }, "root", db);
+    await createCabin({ name: "Lab" }, "root", db);
+    const lab = (await listCabins(db)).find((s) => s.name === "Lab")!;
+    await adoptDevice({ deviceId: "EB1X01labbrg", kind: "bridge", cabinId: lab.id, role: "bridge" }, "root", db);
     for (const bridgeId of [BRIDGE, "EB1X01labbrg"])
       await db.insert(providerJobs).values({ createdAt: NOW, actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId, state: "rejected", errorCode: "bridge_offline" });
     const { api } = fakeIgloohome();
     await tick(db, api, later(60));
     const reported = await links(db);
-    expect(reported.map((e) => [(e as unknown as { cabinRef: string }).cabinRef, e.data])).toEqual([["SYD01-C01", { state: "offline", since: NOW.toISOString(), signal: "command_refused" }]]);
+    expect(reported.map((e) => [(e as unknown as { cabinCode: string }).cabinCode, e.data])).toEqual([["SYD01-C01", { state: "offline", since: NOW.toISOString(), signal: "command_refused" }]]);
   });
 
   test("a blip is not reported: offline is held for 60 s and dropped if online comes back first (bench B1)", async () => {

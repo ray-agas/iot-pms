@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { adoptDevice, createSpace, listManaged, listSpaces, updateManaged, updateSpace } from "@/server/application/device-registry";
+import { adoptDevice, createCabin, listManaged, listCabins, updateManaged, updateCabin } from "@/server/application/device-registry";
 import type { Db } from "@/server/storage/db";
 import { providerJobs, webhookEvents, accessKeys } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
@@ -123,27 +123,27 @@ describe("GET /cabins (§4.1, §4.2)", () => {
 
   async function registry() {
     const db = await openTestDb();
-    await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
-    await createSpace({ name: "Cabin-02", kind: "cabin" }, "root", db);
-    await createSpace({ name: "Lab", kind: "room" }, "root", db); // no Access Platform name: not listed
-    const [c1, c2, lab] = await listSpaces(db);
-    await updateSpace(c1.id, { ref: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
-    await updateSpace(c2.id, { ref: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
-    await adoptDevice({ deviceId: DOOR, kind: "lock", spaceId: c1.id, role: "door_lock" }, "root", db);
-    await adoptDevice({ deviceId: KEYPAD, kind: "keypad", spaceId: c1.id, role: "keypad" }, "root", db);
-    await adoptDevice({ deviceId: SWITCH, kind: "switch", spaceId: c1.id, role: "switch" }, "root", db);
-    await adoptDevice({ deviceId: BRIDGE, kind: "bridge", spaceId: c1.id, role: "bridge" }, "root", db);
-    await adoptDevice({ deviceId: DOOR2, kind: "lock", spaceId: c2.id, role: "door_lock" }, "root", db);
-    await adoptDevice({ deviceId: BRIDGE2, kind: "bridge", spaceId: c2.id, role: "bridge" }, "root", db);
-    await adoptDevice({ deviceId: "IGB401lab001", kind: "lock", spaceId: lab.id, role: "door_lock" }, "root", db);
+    await createCabin({ name: "Cabin-01" }, "root", db);
+    await createCabin({ name: "Cabin-02" }, "root", db);
+    await createCabin({ name: "Lab" }, "root", db); // no Access Platform name: not listed
+    const [c1, c2, lab] = await listCabins(db);
+    await updateCabin(c1.id, { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
+    await updateCabin(c2.id, { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
+    await adoptDevice({ deviceId: DOOR, kind: "lock", cabinId: c1.id, role: "door_lock" }, "root", db);
+    await adoptDevice({ deviceId: KEYPAD, kind: "keypad", cabinId: c1.id, role: "keypad" }, "root", db);
+    await adoptDevice({ deviceId: SWITCH, kind: "switch", cabinId: c1.id, role: "switch" }, "root", db);
+    await adoptDevice({ deviceId: BRIDGE, kind: "bridge", cabinId: c1.id, role: "bridge" }, "root", db);
+    await adoptDevice({ deviceId: DOOR2, kind: "lock", cabinId: c2.id, role: "door_lock" }, "root", db);
+    await adoptDevice({ deviceId: BRIDGE2, kind: "bridge", cabinId: c2.id, role: "bridge" }, "root", db);
+    await adoptDevice({ deviceId: "IGB401lab001", kind: "lock", cabinId: lab.id, role: "door_lock" }, "root", db);
     return db;
   }
 
   test("lists Access Platform cabins only: door = its door lock, bed = a keypad with a switch; unknown connectivity without signals", async () => {
     const db = await registry();
     expect(await listAccessCabins(db)).toEqual([
-      { cabinRef: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"], connectivity: { state: "unknown", since: null } },
-      { cabinRef: "SYD01-C02", timeZone: "Australia/Sydney", accessPoints: ["door"], connectivity: { state: "unknown", since: null } },
+      { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"], connectivity: { state: "unknown", since: null } },
+      { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney", accessPoints: ["door"], connectivity: { state: "unknown", since: null } },
     ]);
   });
 
@@ -170,7 +170,7 @@ describe("GET /cabins (§4.1, §4.2)", () => {
 
   test("one cabin by its Access Platform name (any case); an unknown name is null", async () => {
     const db = await registry();
-    expect(await getAccessCabin(db, "syd01-c02")).toMatchObject({ cabinRef: "SYD01-C02", accessPoints: ["door"] });
+    expect(await getAccessCabin(db, "syd01-c02")).toMatchObject({ cabinCode: "SYD01-C02", accessPoints: ["door"] });
     expect(await getAccessCabin(db, "SYD01-C99")).toBeNull();
   });
 

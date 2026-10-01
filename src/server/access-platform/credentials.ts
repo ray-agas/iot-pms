@@ -10,7 +10,7 @@ import { getPinKey } from "../config";
 import { decryptPin } from "../crypto/pin-cipher";
 import { vaultFingerprint, vaultRow } from "../application/pin-vault";
 import { isUniqueViolation, type Db } from "../storage/db";
-import { managedDevices, pins, spaces, accessPoints, accessCredentials, type AccessAccessPointName, type AccessStatus } from "../storage/schema";
+import { managedDevices, pins, cabins, accessPoints, accessCredentials, type AccessAccessPointName, type AccessStatus } from "../storage/schema";
 import { audit } from "../users";
 import { accessError, type AccessReply } from "./http";
 import { finishRevokeIfDone } from "./lifecycle";
@@ -26,7 +26,7 @@ const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})
 const ORDER: AccessAccessPointName[] = ["door", "bed"];
 const MINUTE = 60_000;
 const MIN_WINDOW = 5 * MINUTE;
-const CABIN_LOCK = 7_431_004; // with the space id: one issue at a time per cabin, so two overlapping stays can't both pass
+const CABIN_LOCK = 7_431_004; // with the cabin id: one issue at a time per cabin, so two overlapping stays can't both pass
 
 export interface IssueDeps {
   now: Date;
@@ -34,7 +34,7 @@ export interface IssueDeps {
 }
 
 interface IssueRequest {
-  cabinRef: string;
+  cabinCode: string;
   holderRef: string;
   label: string;
   validFrom: Date;
@@ -56,26 +56,26 @@ export async function issueCredential(db: Db, input: { id: string; body: unknown
   const repeat = await existing(db, id, hash);
   if (repeat) return repeat;
 
-  const [space] = await db.select({ id: spaces.id }).from(spaces).where(eq(spaces.ref, parsed.cabinRef));
-  if (!space) return accessError(404, "CABIN_NOT_FOUND", "No such cabin");
-  const devices = await cabinDevices(db, space.id);
+  const [cabin] = await db.select({ id: cabins.id }).from(cabins).where(eq(cabins.cabinCode, parsed.cabinCode));
+  if (!cabin) return accessError(404, "CABIN_NOT_FOUND", "No such cabin");
+  const devices = await cabinDevices(db, cabin.id);
   const missing = parsed.accessPoints.find((ap) => !devices.accessPoints[ap]);
   if (missing) return accessError(422, "ACCESS_POINT_MISSING", `This cabin has no ${missing} lock`);
 
   try {
     const outcome = await db.transaction(async (t) => {
       const tx = t as unknown as Db;
-      await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${space.id})`);
+      await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${cabin.id})`);
       const overlap = await tx
         .select({ id: accessCredentials.id })
         .from(accessCredentials)
-        .where(and(eq(accessCredentials.spaceId, space.id), isNull(accessCredentials.revokedAt), lt(accessCredentials.validFrom, parsed.validUntil), gt(accessCredentials.validUntil, parsed.validFrom)));
+        .where(and(eq(accessCredentials.cabinId, cabin.id), isNull(accessCredentials.revokedAt), lt(accessCredentials.validFrom, parsed.validUntil), gt(accessCredentials.validUntil, parsed.validFrom)));
       if (overlap.length > 0) return "overlap" as const;
 
       const pin = await freshPin(tx, devices.all, deps.randomPin);
       await tx.insert(accessCredentials).values({
         id,
-        spaceId: space.id,
+        cabinId: cabin.id,
         client: input.client,
         holderRef: parsed.holderRef,
         label: parsed.label,
@@ -113,7 +113,7 @@ export async function getCredential(db: Db, id: string): Promise<AccessReply> {
 
 async function findCredential(db: Db, id: string) {
   if (!UUID.test(id)) return undefined;
-  const [c] = await db.select({ credential: accessCredentials, cabinRef: spaces.ref }).from(accessCredentials).innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId)).where(eq(accessCredentials.id, id.toLowerCase()));
+  const [c] = await db.select({ credential: accessCredentials, cabinCode: cabins.cabinCode }).from(accessCredentials).innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId)).where(eq(accessCredentials.id, id.toLowerCase()));
   return c;
 }
 
@@ -133,14 +133,14 @@ export async function addAccessPoint(db: Db, input: { id: string; accessPoint: s
   const id = c.credential.id;
   const has = async (d: Db) => (await d.select({ id: accessPoints.id }).from(accessPoints).where(and(eq(accessPoints.credentialId, id), eq(accessPoints.accessPoint, ap)))).length > 0;
   if (await has(db)) return { status: 200, body: await view(db, id) };
-  const deviceId = (await cabinDevices(db, c.credential.spaceId)).accessPoints[ap];
+  const deviceId = (await cabinDevices(db, c.credential.cabinId)).accessPoints[ap];
   if (!deviceId) return accessError(422, "ACCESS_POINT_MISSING", `This cabin has no ${ap} lock`);
   const key = getPinKey();
   if (!key) return accessError(503, "UNAVAILABLE", "The PIN vault is not configured", true);
 
   await db.transaction(async (t) => {
     const tx = t as unknown as Db;
-    await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${c.credential.spaceId})`);
+    await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${c.credential.cabinId})`);
     if (await has(tx)) return;
     // Same value as the door (PMS decision 2026-09-29). An offline door PIN, or a cabin offline now, is plan step 8.
     const [door] = await tx
@@ -180,11 +180,11 @@ export async function changeWindow(db: Db, input: { id: string; body: unknown; a
 
   const outcome = await db.transaction(async (t) => {
     const tx = t as unknown as Db;
-    await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${credential.spaceId})`);
+    await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${credential.cabinId})`);
     const overlap = await tx
       .select({ id: accessCredentials.id })
       .from(accessCredentials)
-      .where(and(eq(accessCredentials.spaceId, credential.spaceId), ne(accessCredentials.id, credential.id), isNull(accessCredentials.revokedAt), lt(accessCredentials.validFrom, validUntil), gt(accessCredentials.validUntil, credential.validFrom)));
+      .where(and(eq(accessCredentials.cabinId, credential.cabinId), ne(accessCredentials.id, credential.id), isNull(accessCredentials.revokedAt), lt(accessCredentials.validFrom, validUntil), gt(accessCredentials.validUntil, credential.validFrom)));
     if (overlap.length > 0) return "overlap" as const;
     await tx.update(accessCredentials).set({ validUntil, windowChangeOpen: true }).where(eq(accessCredentials.id, credential.id));
     const aps = await tx.select().from(accessPoints).where(eq(accessPoints.credentialId, credential.id));
@@ -254,7 +254,7 @@ export async function revokeCredential(db: Db, input: { id: string; body: unknow
  */
 export async function revealCredential(db: Db, id: string, actor: string): Promise<AccessReply> {
   const [c] = UUID.test(id)
-    ? await db.select({ credential: accessCredentials, cabinRef: spaces.ref }).from(accessCredentials).innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId)).where(eq(accessCredentials.id, id.toLowerCase()))
+    ? await db.select({ credential: accessCredentials, cabinCode: cabins.cabinCode }).from(accessCredentials).innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId)).where(eq(accessCredentials.id, id.toLowerCase()))
     : [];
   if (!c) return accessError(404, "CREDENTIAL_NOT_FOUND", "No such credential");
   if (c.credential.revokedAt) return accessError(410, "CREDENTIAL_REVOKED", "This credential is revoked");
@@ -268,23 +268,23 @@ export async function revealCredential(db: Db, id: string, actor: string): Promi
   const key = getPinKey();
   if (!key) return accessError(503, "UNAVAILABLE", "The PIN vault is not configured", true);
   const values = aps.map((a) => ({ accessPoint: a.accessPoint, pin: decryptPin(a.ciphertext, a.deviceId, key), method: a.method }));
-  await audit(actor, "access.reveal", c.cabinRef ?? undefined, `credential ${c.credential.id}: ${aps.map((a) => a.accessPoint).join(", ")}`, db);
+  await audit(actor, "access.reveal", c.cabinCode ?? undefined, `credential ${c.credential.id}: ${aps.map((a) => a.accessPoint).join(", ")}`, db);
   return { status: 200, body: { credentialId: c.credential.id, values } };
 }
 
 function parse(body: unknown): IssueRequest | string {
   if (typeof body !== "object" || body === null) return "The body must be a JSON object";
   const b = body as Record<string, unknown>;
-  if (typeof b.cabinRef !== "string" || !b.cabinRef) return "cabinRef is required";
+  if (typeof b.cabinCode !== "string" || !b.cabinCode) return "cabinCode is required";
   if (typeof b.holderRef !== "string" || !HOLDER.test(b.holderRef)) return "holderRef: 1–100 letters, digits or . : _ -";
-  if (typeof b.label !== "string" || !LABEL.test(b.label)) return "label: 1–32 letters, digits, spaces or . _ - (a booking code, never a guest name)";
+  if (typeof b.label !== "string" || !LABEL.test(b.label)) return "label: 1–32 letters, digits, cabins or . _ - (a booking code, never a guest name)";
   if (typeof b.validFrom !== "string" || !TIME.test(b.validFrom) || Number.isNaN(Date.parse(b.validFrom))) return "validFrom: RFC 3339 with an offset";
   if (typeof b.validUntil !== "string" || !TIME.test(b.validUntil) || Number.isNaN(Date.parse(b.validUntil))) return "validUntil: RFC 3339 with an offset";
   const aps = b.accessPoints;
   if (!Array.isArray(aps) || aps.some((a) => !ORDER.includes(a)) || new Set(aps).size !== aps.length || !aps.includes("door"))
     return 'accessPoints: "door", optionally with "bed"';
   return {
-    cabinRef: b.cabinRef.toUpperCase(),
+    cabinCode: b.cabinCode.toUpperCase(),
     holderRef: b.holderRef,
     label: b.label,
     validFrom: new Date(b.validFrom),
@@ -305,7 +305,7 @@ function checkWindow(r: IssueRequest, now: Date): string | undefined {
 
 const requestHash = (r: IssueRequest) =>
   createHash("sha256")
-    .update(JSON.stringify([r.cabinRef, r.holderRef, r.label, r.validFrom.toISOString(), r.validUntil.toISOString(), r.accessPoints]))
+    .update(JSON.stringify([r.cabinCode, r.holderRef, r.label, r.validFrom.toISOString(), r.validUntil.toISOString(), r.accessPoints]))
     .digest("hex");
 
 async function existing(db: Db, id: string, hash: string): Promise<AccessReply | undefined> {
@@ -316,11 +316,11 @@ async function existing(db: Db, id: string, hash: string): Promise<AccessReply |
 }
 
 /** Enabled devices of the cabin, and which of them is each access point (the same rule as GET /cabins). */
-export async function cabinDevices(db: Db, spaceId: number) {
+export async function cabinDevices(db: Db, cabinId: number) {
   const rows = await db
     .select({ deviceId: managedDevices.deviceId, role: managedDevices.role })
     .from(managedDevices)
-    .where(and(eq(managedDevices.spaceId, spaceId), eq(managedDevices.status, "enabled")))
+    .where(and(eq(managedDevices.cabinId, cabinId), eq(managedDevices.status, "enabled")))
     .orderBy(asc(managedDevices.id));
   const first = (role: string) => rows.find((r) => r.role === role)?.deviceId;
   const accessPoints: Partial<Record<AccessAccessPointName, string>> = { door: first("door_lock") };
@@ -351,16 +351,16 @@ const ADVANCE: AccessStatus[] = ["failed", "unknown", "pending", "updating", "in
 
 async function view(db: Db, id: string) {
   const [c] = await db
-    .select({ credential: accessCredentials, cabinRef: spaces.ref })
+    .select({ credential: accessCredentials, cabinCode: cabins.cabinCode })
     .from(accessCredentials)
-    .innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId))
+    .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
     .where(eq(accessCredentials.id, id));
   if (!c) return null;
   const aps = await db.select().from(accessPoints).where(eq(accessPoints.credentialId, id)).orderBy(asc(accessPoints.id));
   const status = ADVANCE.find((s) => aps.some((a) => a.status === s)) ?? "pending";
   return {
     credentialId: c.credential.id,
-    cabinRef: c.cabinRef,
+    cabinCode: c.cabinCode,
     holderRef: c.credential.holderRef,
     validFrom: c.credential.validFrom.toISOString(),
     validUntil: c.credential.validUntil.toISOString(),

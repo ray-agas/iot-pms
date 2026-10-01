@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { asc, eq } from "drizzle-orm";
 
-import { adoptDevice, createSpace, listSpaces, updateSpace } from "@/server/application/device-registry";
+import { adoptDevice, createCabin, listCabins, updateCabin } from "@/server/application/device-registry";
 import { recordSync } from "@/server/application/scopes";
 import { getPinKey } from "@/server/config";
 import { decryptPin } from "@/server/crypto/pin-cipher";
@@ -44,19 +44,19 @@ function fakeIgloohome(answer: (n: number) => Promise<{ jobId: string }> = async
 async function cabin() {
   const db = await openTestDb();
   await recordSync([s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status")], "root", db);
-  await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
-  const [c1] = await listSpaces(db);
-  await updateSpace(c1.id, { ref: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
-  await adoptDevice({ deviceId: DOOR, kind: "lock", spaceId: c1.id, role: "door_lock" }, "root", db);
-  await adoptDevice({ deviceId: KEYPAD, kind: "keypad", spaceId: c1.id, role: "keypad" }, "root", db);
-  await adoptDevice({ deviceId: "SW1X01switch", kind: "switch", spaceId: c1.id, role: "switch" }, "root", db);
-  await adoptDevice({ deviceId: BRIDGE, kind: "bridge", spaceId: c1.id, role: "bridge" }, "root", db);
+  await createCabin({ name: "Cabin-01" }, "root", db);
+  const [c1] = await listCabins(db);
+  await updateCabin(c1.id, { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
+  await adoptDevice({ deviceId: DOOR, kind: "lock", cabinId: c1.id, role: "door_lock" }, "root", db);
+  await adoptDevice({ deviceId: KEYPAD, kind: "keypad", cabinId: c1.id, role: "keypad" }, "root", db);
+  await adoptDevice({ deviceId: "SW1X01switch", kind: "switch", cabinId: c1.id, role: "switch" }, "root", db);
+  await adoptDevice({ deviceId: BRIDGE, kind: "bridge", cabinId: c1.id, role: "bridge" }, "root", db);
   return db;
 }
 
 async function issue(db: Db, over: Record<string, unknown> = {}) {
   const id = randomUUID();
-  const body = { cabinRef: "SYD01-C01", holderRef: "res_1", label: "K7M3PQ", validFrom: "2026-10-02T15:00:00+10:00", validUntil: "2026-10-04T11:15:00+10:00", accessPoints: ["door"], ...over };
+  const body = { cabinCode: "SYD01-C01", holderRef: "res_1", label: "K7M3PQ", validFrom: "2026-10-02T15:00:00+10:00", validUntil: "2026-10-04T11:15:00+10:00", accessPoints: ["door"], ...over };
   const reply = await issueCredential(db, { id, body, actor: "client:pms/scheduler", client: "pms" }, { now: NOW });
   expect(reply.status).toBe(202);
   return id;
@@ -72,7 +72,7 @@ const vaultPin = async (db: Db, deviceId: string) => {
   const [row] = await db.select().from(pins).where(eq(pins.deviceId, deviceId));
   return decryptPin(row.ciphertext, row.deviceId, getPinKey()!);
 };
-const events = async (db: Db) => ((await readAccessFeed(db, new URLSearchParams())).body as { events: { type: string; credentialId: string; cabinRef: string; data: unknown }[] }).events;
+const events = async (db: Db) => ((await readAccessFeed(db, new URLSearchParams())).body as { events: { type: string; credentialId: string; cabinCode: string; data: unknown }[] }).events;
 
 describe("sending (plan §5.2)", () => {
   test("a pending door becomes one duration PIN job in the cabin's time, sent as the worker; nothing more while it is in flight", async () => {
@@ -141,7 +141,7 @@ describe("the lock's answer (plan §5.1)", () => {
       expect.objectContaining({
         type: "credential.installed",
         credentialId: id,
-        cabinRef: "SYD01-C01",
+        cabinCode: "SYD01-C01",
         data: { accessPoint: "door", method: "standard", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:15:00.000Z" },
       }),
     ]);

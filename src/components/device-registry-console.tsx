@@ -1,6 +1,6 @@
 "use client";
 
-import { BedSingle, ChevronDown, DoorClosed, LoaderCircle, PackagePlus, Plus, Power, RadioTower, Search, ShieldCheck, TriangleAlert, Unplug, X } from "lucide-react";
+import { BedSingle, ChevronDown, LoaderCircle, PackagePlus, Plus, Power, RadioTower, Search, ShieldCheck, TriangleAlert, Unplug, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -17,24 +17,23 @@ import {
 import { Button } from "@/components/ui/button";
 import { RevealId, type RevealIdAction } from "@/components/reveal-id";
 import { DeviceGlyph, RelativeTime } from "@/components/visuals";
-import { DEVICE_ROLES, defaultRole, type DeviceRole, type SpaceKind } from "@/lib/device-roles";
+import { DEVICE_ROLES, defaultRole, type DeviceRole } from "@/lib/device-roles";
 import { KIND_LABEL } from "@/lib/device-kinds";
 import { cn } from "@/lib/utils";
 import type { DeviceKind } from "@/server/domain/models";
 
-// Devices → Manage (plans F7, F7b): cabins and rooms; adding a Bridge together with everything linked to it; moving,
+// Devices → Manage (plans F7, F7b): cabins; adding a Bridge together with everything linked to it; moving,
 // disabling and removing devices. Built for hundreds of devices: collapsed groups, search and filters, "show more".
 // Everything here arrives as display IDs; the server resolves full IDs.
 
-export interface SpaceItem {
+export interface CabinItem {
   id: number;
   name: string;
-  kind: SpaceKind;
   timeZone?: string;
-  ref?: string; // the cabin code (from Bobobox PMS)
+  cabinCode?: string; // from Bobobox PMS
   vendorPropertyName?: string;
   siteName?: string; // the Bobobox PMS site
-  active?: boolean; // false: switched off in the PMS
+  onSale?: boolean; // false: off sale in the PMS
   devices: number;
   bridges: number;
 }
@@ -44,7 +43,7 @@ export interface ManagedItem {
   name?: string;
   kind: DeviceKind;
   model?: string;
-  spaceId?: number;
+  cabinId?: number;
   role?: DeviceRole;
   status: "enabled" | "disabled";
   onAccount: boolean;
@@ -72,23 +71,22 @@ type BundleResult = { ok: true; added: number; moved: number; warning?: string }
 type Preview = { ok: true; bridge: PreviewItem; items: PreviewItem[] } | { ok: false; reason: string };
 
 interface Props {
-  spaces: SpaceItem[];
+  cabins: CabinItem[];
   managed: ManagedItem[];
   candidates: CandidateItem[];
   properties: { id: string; name: string; timezone?: string }[];
   events: { id: number; at: string; actor: string; action: string; target?: string; detail?: string }[];
   liveError?: string;
-  adopt: (input: { ref: string; spaceId?: number; role?: DeviceRole }) => Promise<Result>;
+  adopt: (input: { ref: string; cabinId?: number; role?: DeviceRole }) => Promise<Result>;
   preview: (ref: string) => Promise<Preview>;
-  adoptBridge: (input: { ref: string; spaceId: number; include: string[]; roles?: Record<string, DeviceRole> }) => Promise<BundleResult>;
-  update: (id: number, change: { spaceId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" }) => Promise<Result>;
+  adoptBridge: (input: { ref: string; cabinId: number; include: string[]; roles?: Record<string, DeviceRole> }) => Promise<BundleResult>;
+  update: (id: number, change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" }) => Promise<Result>;
   remove: (id: number) => Promise<Result>;
   revealId: RevealIdAction;
 }
 
 type Message = { tone: "ok" | "warn" | "error"; text: string };
 
-const SPACE_ICON = { cabin: BedSingle, room: DoorClosed } as const;
 const ROLES = Object.entries(DEVICE_ROLES) as [DeviceRole, string][];
 const ease = [0.22, 1, 0.36, 1] as const;
 const field =
@@ -97,10 +95,10 @@ const CANDIDATES_SHOWN = 12;
 const GROUPS_SHOWN = 20;
 
 const label = (d: { name?: string; kind: string }) => d.name ?? `Unnamed ${KIND_LABEL[d.kind]?.toLowerCase() ?? "device"}`;
-const spaceLabel = (s: SpaceItem) => (s.siteName ? `${s.siteName} · ${s.name}` : s.name);
+const cabinLabel = (s: CabinItem) => (s.siteName ? `${s.siteName} · ${s.name}` : s.name);
 
 export function DeviceRegistryConsole(props: Props) {
-  const { spaces, managed, candidates, events } = props;
+  const { cabins, managed, candidates, events } = props;
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<Message | undefined>();
@@ -132,8 +130,7 @@ export function DeviceRegistryConsole(props: Props) {
         <Stat value={managed.filter((m) => m.status === "enabled").length} label="enabled" tone="bg-success/12 text-success" />
         <Stat value={managed.filter((m) => m.status === "disabled").length} label="disabled" tone="bg-muted text-muted-foreground" />
         <Stat value={candidates.length} label="ready to add" tone="bg-primary/12 text-primary" />
-        <Stat value={spaces.filter((s) => s.kind === "cabin").length} label="cabins" tone="bg-accent text-accent-foreground" />
-        <Stat value={spaces.filter((s) => s.kind === "room").length} label="rooms" tone="bg-accent text-accent-foreground" />
+        <Stat value={cabins.length} label="cabins" tone="bg-accent text-accent-foreground" />
       </ul>
 
       <div aria-live="polite">
@@ -169,7 +166,7 @@ export function DeviceRegistryConsole(props: Props) {
         </div>
 
         <aside className="flex flex-col gap-5 self-start">
-          <SpacesPanel {...props} />
+          <CabinsPanel {...props} />
           <section aria-labelledby="registry-audit" className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
             <h2 id="registry-audit" className="flex items-center gap-2 font-semibold">
               <ShieldCheck className="size-4 text-primary" aria-hidden /> Registry activity
@@ -200,7 +197,7 @@ export function DeviceRegistryConsole(props: Props) {
         key={`${bundleFor?.ref}-${bundlePreview ? "loaded" : "loading"}`} // fresh ticks and roles for each preview
         bridge={bundleFor}
         data={bundlePreview}
-        spaces={spaces}
+        cabins={cabins}
         pending={pending}
         onClose={() => setBundleFor(undefined)}
         onConfirm={(input, name) =>
@@ -266,7 +263,7 @@ const matches = (q: string, ...parts: (string | undefined)[]) => !q || parts.som
 
 // --- Ready to add -------------------------------------------------------------------------------
 
-function Candidates({ candidates, spaces, liveError, adopt, pending, run, onBundle }: Props & { pending: boolean; run: Run; onBundle: (c: CandidateItem) => void }) {
+function Candidates({ candidates, cabins, liveError, adopt, pending, run, onBundle }: Props & { pending: boolean; run: Run; onBundle: (c: CandidateItem) => void }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   // Bridges first: adding a Bridge brings the whole cabin along.
@@ -304,9 +301,9 @@ function Candidates({ candidates, spaces, liveError, adopt, pending, run, onBund
                 ) : (
                   <CandidateRow
                     candidate={c}
-                    spaces={spaces}
+                    cabins={cabins}
                     pending={pending}
-                    onAdd={(spaceId, role) => run(() => adopt({ ref: c.ref, spaceId, role }), () => `${label(c)} is now managed`)}
+                    onAdd={(cabinId, role) => run(() => adopt({ ref: c.ref, cabinId, role }), () => `${label(c)} is now managed`)}
                   />
                 )}
               </motion.li>
@@ -344,16 +341,16 @@ function BridgeCandidate({ candidate, pending, onBundle }: { candidate: Candidat
 
 function CandidateRow({
   candidate,
-  spaces,
+  cabins,
   pending,
   onAdd,
 }: {
   candidate: CandidateItem;
-  spaces: SpaceItem[];
+  cabins: CabinItem[];
   pending: boolean;
-  onAdd: (spaceId: number | undefined, role: DeviceRole) => void;
+  onAdd: (cabinId: number | undefined, role: DeviceRole) => void;
 }) {
-  const [spaceId, setSpaceId] = useState<string>("");
+  const [cabinId, setCabinId] = useState<string>("");
   const [role, setRole] = useState<DeviceRole>(defaultRole(candidate.kind));
   return (
     <div className="flex flex-col gap-3 rounded-xl border bg-background/60 p-3 transition-colors hover:border-primary/30 lg:flex-row lg:items-center">
@@ -368,7 +365,7 @@ function CandidateRow({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <SpaceSelect spaces={spaces} value={spaceId} onChange={setSpaceId} aria-label={`Cabin or room for ${label(candidate)}`} empty="No cabin or room yet" />
+        <CabinSelect cabins={cabins} value={cabinId} onChange={setCabinId} aria-label={`Cabin for ${label(candidate)}`} empty="No cabin yet" />
         <select aria-label={`Role of ${label(candidate)}`} value={role} onChange={(e) => setRole(e.target.value as DeviceRole)} className={cn(field, "w-auto")}>
           {ROLES.map(([value, text]) => (
             <option key={value} value={value}>
@@ -376,7 +373,7 @@ function CandidateRow({
             </option>
           ))}
         </select>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => onAdd(spaceId ? Number(spaceId) : undefined, role)}>
+        <Button size="sm" variant="outline" disabled={pending} onClick={() => onAdd(cabinId ? Number(cabinId) : undefined, role)}>
           {pending ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
         </Button>
       </div>
@@ -384,21 +381,21 @@ function CandidateRow({
   );
 }
 
-function SpaceSelect({
-  spaces,
+function CabinSelect({
+  cabins,
   value,
   onChange,
   empty,
   disabled,
   ...rest
-}: { spaces: SpaceItem[]; value: string; onChange: (v: string) => void; empty: string; disabled?: boolean; "aria-label": string }) {
+}: { cabins: CabinItem[]; value: string; onChange: (v: string) => void; empty: string; disabled?: boolean; "aria-label": string }) {
   return (
     <select {...rest} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(field, "w-auto max-w-56")}>
       <option value="">{empty}</option>
       {/* Only cabins from Bobobox PMS that are on; a device's current place stays listed so the choice is not lost. */}
-      {spaces.filter((s) => (s.ref && s.active !== false) || String(s.id) === value).map((s) => (
+      {cabins.filter((s) => (s.cabinCode && s.onSale !== false) || String(s.id) === value).map((s) => (
         <option key={s.id} value={s.id}>
-          {spaceLabel(s)}
+          {cabinLabel(s)}
         </option>
       ))}
     </select>
@@ -410,24 +407,24 @@ function SpaceSelect({
 function BundleDialog({
   bridge,
   data,
-  spaces,
+  cabins,
   pending,
   onClose,
   onConfirm,
 }: {
   bridge?: CandidateItem;
   data?: Preview;
-  spaces: SpaceItem[];
+  cabins: CabinItem[];
   pending: boolean;
   onClose: () => void;
-  onConfirm: (input: { ref: string; spaceId: number; include: string[]; roles: Record<string, DeviceRole> }, name: string) => void;
+  onConfirm: (input: { ref: string; cabinId: number; include: string[]; roles: Record<string, DeviceRole> }, name: string) => void;
 }) {
-  const [spaceId, setSpaceId] = useState("");
-  // Devices already placed in another cabin or room start unticked.
+  const [cabinId, setCabinId] = useState("");
+  // Devices already placed in another cabin start unticked.
   const [include, setInclude] = useState<Set<string>>(() => new Set(data?.ok ? data.items.filter((i) => !i.managed).map((i) => i.ref) : []));
   const [roles, setRoles] = useState<Record<string, DeviceRole>>(() => (data?.ok ? Object.fromEntries(data.items.map((i) => [i.ref, i.role])) : {}));
 
-  const target = spaces.find((s) => String(s.id) === spaceId);
+  const target = cabins.find((s) => String(s.id) === cabinId);
   const toggle = (ref: string) =>
     setInclude((prev) => {
       const next = new Set(prev);
@@ -446,8 +443,8 @@ function BundleDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <SpaceSelect spaces={spaces} value={spaceId} onChange={setSpaceId} disabled={!data} aria-label="Cabin or room" empty="Choose a cabin or room…" />
-        {spaces.length === 0 && <p className="text-sm text-muted-foreground">Create a cabin or room first (right-hand panel).</p>}
+        <CabinSelect cabins={cabins} value={cabinId} onChange={setCabinId} disabled={!data} aria-label="Cabin" empty="Choose a cabin…" />
+        {cabins.length === 0 && <p className="text-sm text-muted-foreground">Create a cabin first (right-hand panel).</p>}
         {target && target.bridges > 0 && (
           <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-2 text-sm text-warning">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
@@ -497,7 +494,7 @@ function BundleDialog({
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <Button
             disabled={pending || !target || !data?.ok}
-            onClick={() => bridge && target && onConfirm({ ref: bridge.ref, spaceId: target.id, include: [...include], roles }, target.name)}
+            onClick={() => bridge && target && onConfirm({ ref: bridge.ref, cabinId: target.id, include: [...include], roles }, target.name)}
           >
             {pending && <LoaderCircle className="animate-spin" />} Add Bridge{data?.ok ? ` + ${include.size}` : ""}
           </Button>
@@ -509,7 +506,7 @@ function BundleDialog({
 
 // --- Managed devices ---------------------------------------------------------------------------
 
-function Managed({ managed, spaces, update, revealId, pending, run, onRemove }: Props & { pending: boolean; run: Run; onRemove: (m: ManagedItem) => void }) {
+function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: Props & { pending: boolean; run: Run; onRemove: (m: ManagedItem) => void }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [kind, setKind] = useState("");
@@ -518,16 +515,16 @@ function Managed({ managed, spaces, update, revealId, pending, run, onRemove }: 
 
   const filtering = Boolean(q || status || kind);
   const groups = [
-    ...spaces.map((s) => ({ key: `s${s.id}`, space: s as SpaceItem | undefined })),
-    { key: "none", space: undefined as SpaceItem | undefined },
+    ...cabins.map((s) => ({ key: `s${s.id}`, cabin: s as CabinItem | undefined })),
+    { key: "none", cabin: undefined as CabinItem | undefined },
   ]
     .map((g) => {
-      const members = managed.filter((m) => m.spaceId === g.space?.id);
+      const members = managed.filter((m) => m.cabinId === g.cabin?.id);
       const items = members.filter(
         (m) =>
           (!status || m.status === status || (status === "missing" && !m.onAccount)) &&
           (!kind || m.kind === kind) &&
-          matches(q, m.name, m.ref, m.model, g.space?.name),
+          matches(q, m.name, m.ref, m.model, g.cabin?.name),
       );
       return { ...g, members, items };
     })
@@ -566,7 +563,7 @@ function Managed({ managed, spaces, update, revealId, pending, run, onRemove }: 
 
       <ul className="flex flex-col gap-2">
         {shown.map((g) => {
-          const Icon = g.space ? SPACE_ICON[g.space.kind] : Unplug;
+          const Icon = g.cabin ? BedSingle : Unplug;
           const expanded = filtering || open.has(g.key);
           const bridges = g.members.filter((m) => m.kind === "bridge");
           const disabled = g.members.filter((m) => m.status === "disabled").length;
@@ -589,7 +586,7 @@ function Managed({ managed, spaces, update, revealId, pending, run, onRemove }: 
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{g.space ? g.space.name : "No cabin or room yet"}</span>
+                  <span className="block truncate font-medium">{g.cabin ? g.cabin.name : "No cabin yet"}</span>
                   <span className="block truncate text-xs text-muted-foreground">
                     {bridges.length ? bridges.map((b) => label(b)).join(", ") : "No Bridge"} · {g.members.length} device{g.members.length === 1 ? "" : "s"}
                     {disabled ? ` · ${disabled} disabled` : ""}
@@ -612,7 +609,7 @@ function Managed({ managed, spaces, update, revealId, pending, run, onRemove }: 
                     className="flex flex-col divide-y border-t"
                   >
                     {g.items.map((m) => (
-                      <ManagedRow key={m.id} m={m} spaces={spaces} pending={pending} run={run} update={update} onRemove={onRemove} revealId={revealId} />
+                      <ManagedRow key={m.id} m={m} cabins={cabins} pending={pending} run={run} update={update} onRemove={onRemove} revealId={revealId} />
                     ))}
                   </motion.ul>
                 )}
@@ -632,7 +629,7 @@ function Managed({ managed, spaces, update, revealId, pending, run, onRemove }: 
 
 function ManagedRow({
   m,
-  spaces,
+  cabins,
   pending,
   run,
   update,
@@ -640,7 +637,7 @@ function ManagedRow({
   revealId,
 }: {
   m: ManagedItem;
-  spaces: SpaceItem[];
+  cabins: CabinItem[];
   pending: boolean;
   run: Run;
   update: Props["update"];
@@ -667,13 +664,13 @@ function ManagedRow({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <SpaceSelect
-          spaces={spaces}
-          value={m.spaceId ? String(m.spaceId) : ""}
+        <CabinSelect
+          cabins={cabins}
+          value={m.cabinId ? String(m.cabinId) : ""}
           disabled={pending}
-          aria-label={`Cabin or room of ${label(m)}`}
-          empty="No cabin or room"
-          onChange={(v) => run(() => update(m.id, { spaceId: v ? Number(v) : null }), () => `${label(m)} moved`)}
+          aria-label={`Cabin of ${label(m)}`}
+          empty="No cabin"
+          onChange={(v) => run(() => update(m.id, { cabinId: v ? Number(v) : null }), () => `${label(m)} moved`)}
         />
         <select
           aria-label={`Role of ${label(m)}`}
@@ -710,24 +707,24 @@ function ManagedRow({
   );
 }
 
-// --- Cabins & rooms ------------------------------------------------------------------------------
+// --- Cabins ------------------------------------------------------------------------------
 
 /**
  * The cabins the Access Platform knows (catalog plan step 6). They come only from Bobobox PMS, which owns sites, room types and
  * cabins; staff here attach devices to them. Read-only: name, code and time zone are PMS's.
  */
-function SpacesPanel({ spaces }: Props) {
+function CabinsPanel({ cabins }: Props) {
   const [q, setQ] = useState("");
-  const listed = spaces.filter((s) => matches(q, s.name, s.siteName));
+  const listed = cabins.filter((s) => matches(q, s.name, s.siteName));
   const sites = [...new Set(listed.map((s) => s.siteName ?? "Not from Bobobox PMS"))];
   return (
-    <section aria-labelledby="spaces" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
-      <h2 id="spaces" className="font-semibold">
-        Cabins <span className="text-sm font-normal text-muted-foreground">({spaces.length})</span>
+    <section aria-labelledby="cabins" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+      <h2 id="cabins" className="font-semibold">
+        Cabins <span className="text-sm font-normal text-muted-foreground">({cabins.length})</span>
       </h2>
       <p className="text-xs text-muted-foreground">Cabins come from Bobobox PMS (Admin → site → Cabins). Here you attach the Bridge and the locks to them.</p>
-      {spaces.length > 8 && <SearchInput value={q} onChange={setQ} placeholder="Search cabins" />}
-      {spaces.length === 0 ? (
+      {cabins.length > 8 && <SearchInput value={q} onChange={setQ} placeholder="Search cabins" />}
+      {cabins.length === 0 ? (
         <p className="text-sm text-muted-foreground">No cabins yet. Add them to a site in Bobobox PMS; they appear here within seconds.</p>
       ) : (
         <div className="flex max-h-96 flex-col gap-3 overflow-y-auto border-t pt-2">
@@ -738,7 +735,7 @@ function SpacesPanel({ spaces }: Props) {
                 {listed
                   .filter((s) => (s.siteName ?? "Not from Bobobox PMS") === site)
                   .map((s) => {
-                    const Icon = SPACE_ICON[s.kind];
+                    const Icon = BedSingle;
                     return (
                       <li key={s.id} className="flex items-center gap-2 py-2">
                         <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -750,8 +747,8 @@ function SpacesPanel({ spaces }: Props) {
                             {s.timeZone ? ` · ${s.timeZone}` : ""}
                           </span>
                         </span>
-                        {!s.ref && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">made here (old)</span>}
-                        {s.active === false && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">switched off in the PMS</span>}
+                        {!s.cabinCode && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">made here (old)</span>}
+                        {s.onSale === false && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">off sale in the PMS</span>}
                       </li>
                     );
                   })}

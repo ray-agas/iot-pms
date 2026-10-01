@@ -43,7 +43,7 @@ export interface PinJobTarget {
   /** G1: undocumented for this device kind; the form asks for a reason and the password. */
   experimental?: boolean;
   kind: string;
-  place?: string; // cabin or room
+  place?: string; // cabin
   /** Keypads: the devices a PIN typed here unlocks (e.g. the bedlock switch). */
   opens?: string[];
 }

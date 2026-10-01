@@ -19,7 +19,7 @@ import { listApiCalls, recordApiCall, type ApiCallView, type CallSource } from "
 import { getDb, type Db } from "../storage/db";
 import { deviceState, providerJobs, webhookEvents } from "../storage/schema";
 import { newestBridgeSignals, SIGNAL_NOTE, type BridgeSignal, type BridgeSignalRow } from "@/lib/bridge-status";
-import { backfillFromAccount, listManaged, listSpaces, type DeviceRole, type SpaceKind } from "./device-registry";
+import { backfillFromAccount, listManaged, listCabins, type DeviceRole } from "./device-registry";
 import { READ_SCOPES, tokenScopes } from "@/lib/scopes";
 
 import { runTryIt } from "./try-it";
@@ -193,8 +193,7 @@ export interface BridgeView extends PublicSnapshot {
 export interface RoomView {
   id: string;
   name: string;
-  kind?: SpaceKind; // registry spaces only
-  spaceId?: number; // registry spaces only
+  cabinId?: number; // registry cabins only
   subtitle?: string; // e.g. the linked igloohome property
   timezone?: string;
   devices: DeviceView[];
@@ -204,8 +203,8 @@ export interface RoomView {
 export interface SiteView {
   rooms: RoomView[]; // igloohome properties
   unassigned: DeviceView[];
-  /** Registry cabins and rooms (plan F7), then "No cabin or room yet" when managed devices have none. */
-  spaces: RoomView[];
+  /** Registry cabins (plan F7), then "No cabin yet" when managed devices have none. */
+  cabins: RoomView[];
   /** On the account, not managed by the Access Platform. */
   unmanaged: (DeviceView | BridgeView)[];
   devices: DeviceView[];
@@ -283,19 +282,19 @@ export async function liveDetails(api: IgloohomeClient, ids: string[], database?
 }
 
 /**
- * The site: devices, Bridges, igloohome properties and our cabins/rooms (plan F7b). Account lists come from a 60 s
+ * The site: devices, Bridges, igloohome properties and our cabin (plan F7b). Account lists come from a 60 s
  * cache and lock state from the last-known store, so an ordinary render makes no per-device igloohome call.
- * `watch` = comma-separated space ids whose devices get live detail (Devices page, at most ACCESS_PLATFORM_MONITOR_MAX).
+ * `watch` = comma-separated cabin ids whose devices get live detail (Devices page, at most ACCESS_PLATFORM_MONITOR_MAX).
  */
 export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteView; error?: LoadError }> => {
   const api = igloohome();
   if (!api) return { error: { code: "not_configured", message: "igloohome credentials are not set" } };
   try {
-    const [{ devices: list, fetchedAt }, properties, bridgeStatus, spaceRows, states] = await Promise.all([
+    const [{ devices: list, fetchedAt }, properties, bridgeStatus, cabinRows, states] = await Promise.all([
       accountDevices(),
       accountProperties(),
       latestBridgeStatus(),
-      listSpaces(),
+      listCabins(),
       getDb().then((db) => db.select().from(deviceState)),
     ]);
     await backfillFromAccount(list); // rows imported from the env list get their name and kind
@@ -304,12 +303,12 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
       const m = registry.get(s.providerDeviceId);
       return m ? { status: m.status, role: m.role ?? undefined } : undefined;
     };
-    const spaceOf = new Map([...registry.values()].map((m) => [m.deviceId, m.spaceId]));
+    const cabinOf = new Map([...registry.values()].map((m) => [m.deviceId, m.cabinId]));
     // Detail (lockStatus, lastSync) only for the watched cabins' devices; everyone else shows the last-known state.
     const watched = new Set(watch.split(",").filter(Boolean).map(Number));
     const details = await liveDetails(
       api,
-      [...registry.values()].filter((m) => m.spaceId !== null && watched.has(m.spaceId)).map((m) => m.deviceId),
+      [...registry.values()].filter((m) => m.cabinId !== null && watched.has(m.cabinId)).map((m) => m.deviceId),
     );
     const known = new Map(states.map((row) => [row.deviceId, row]));
     // The devices' own reports (lock logs, status checks) beat igloohome's lockStatus, which can lag behind.
@@ -365,33 +364,32 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
       return { id: property.id, name: property.name ?? "Unnamed vendor property", timezone: property.timezone, devices: roomDevices, bridges: roomBridges };
     });
 
-    // Registry grouping. A Bridge shows in every space where it serves a device, even if it is placed elsewhere.
-    const inSpace = (spaceId: number | null) => {
-      const ids = new Set(snapshots.filter((s) => registry.has(s.providerDeviceId) && spaceOf.get(s.providerDeviceId) === spaceId).map((s) => s.displayId));
-      const spaceDevices = devices.filter((d) => ids.has(d.id));
-      const spaceBridges = bridges.filter((b) => ids.has(b.id) || b.linked.some((id) => spaceDevices.some((d) => d.id === id)));
-      return { devices: spaceDevices, bridges: spaceBridges };
+    // Registry grouping. A Bridge shows in every cabin where it serves a device, even if it is placed elsewhere.
+    const inCabin = (cabinId: number | null) => {
+      const ids = new Set(snapshots.filter((s) => registry.has(s.providerDeviceId) && cabinOf.get(s.providerDeviceId) === cabinId).map((s) => s.displayId));
+      const cabinDevices = devices.filter((d) => ids.has(d.id));
+      const cabinBridges = bridges.filter((b) => ids.has(b.id) || b.linked.some((id) => cabinDevices.some((d) => d.id === id)));
+      return { devices: cabinDevices, bridges: cabinBridges };
     };
     const vendorPropertyById = new Map(properties.payload.map((p) => [p.id, p]));
-    const spaces: RoomView[] = spaceRows.map((row) => {
+    const cabins: RoomView[] = cabinRows.map((row) => {
       const property = row.vendorPropertyId ? vendorPropertyById.get(row.vendorPropertyId) : undefined;
       return {
-        id: `space-${row.id}`,
-        spaceId: row.id,
+        id: `cabin-${row.id}`,
+        cabinId: row.id,
         name: row.name,
-        kind: row.kind,
         subtitle: property ? `igloohome property ${property.name ?? "unnamed"}` : undefined,
         timezone: row.timeZone ?? property?.timezone,
-        ...inSpace(row.id),
+        ...inCabin(row.id),
       };
     });
-    const loose = inSpace(null);
-    if (loose.devices.length || loose.bridges.length) spaces.push({ id: "no-space", name: "No cabin or room yet", ...loose });
+    const loose = inCabin(null);
+    if (loose.devices.length || loose.bridges.length) cabins.push({ id: "no-cabin", name: "No cabin yet", ...loose });
 
     return {
       data: {
         rooms,
-        spaces,
+        cabins,
         unmanaged: [...bridges, ...devices].filter((d) => !d.managed),
         unassigned: devices.filter((d) => d.vendorPropertyIds.length === 0),
         devices,
@@ -404,12 +402,12 @@ export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteVi
   }
 });
 
-/** Display ID → cabin/room name, from the registry grouping (for device pickers). */
+/** Display ID → cabin name, from the registry grouping (for device pickers). */
 export function placesOf(site: SiteView | undefined): Map<string, string> {
   const out = new Map<string, string>();
-  for (const space of site?.spaces ?? []) {
-    if (!space.kind) continue; // "No cabin or room yet" is not a place
-    for (const d of [...space.devices, ...space.bridges]) out.set(d.id, space.name);
+  for (const cabin of site?.cabins ?? []) {
+    if (cabin.cabinId === undefined) continue; // "No cabin yet" is not a place
+    for (const d of [...cabin.devices, ...cabin.bridges]) out.set(d.id, cabin.name);
   }
   return out;
 }

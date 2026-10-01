@@ -28,7 +28,7 @@ export interface AlgoPinTarget {
   deviceRef: string;
   name: string;
   kind: string;
-  place?: string; // cabin or room
+  place?: string; // cabin
   opens?: string[]; // keypads: what a PIN typed here unlocks
   modelName?: string;
   timeZone: string;

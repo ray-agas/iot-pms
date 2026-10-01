@@ -1,14 +1,13 @@
-import { BedSingle, DoorClosed, Eye, EyeOff, House, TriangleAlert, Unplug } from "lucide-react";
+import { BedSingle, Eye, EyeOff, House, TriangleAlert, Unplug } from "lucide-react";
 import Link from "next/link";
 
 import { Stagger, StaggerItem } from "@/components/motion";
 import { LiveDot, RelativeTime } from "@/components/visuals";
-import type { SpaceSummary } from "@/lib/space-summary";
+import type { CabinSummary } from "@/lib/cabin-summary";
 import { cn } from "@/lib/utils";
 
-// Compact cabin/room rows (plan F7b). Server-rendered; the watch toggle is a plain link that edits `?watch=`.
+// Compact cabin rows (plan F7b). Server-rendered; the watch toggle is a plain link that edits `?watch=`.
 
-const ICON = { cabin: BedSingle, room: DoorClosed } as const;
 const TONE: Record<string, string> = {
   access: "bg-success",
   denied: "bg-warning",
@@ -19,22 +18,22 @@ const TONE: Record<string, string> = {
   offline: "bg-destructive",
 };
 
-export function SpaceList({
+export function CabinList({
   rows,
   watched,
   full,
   watchHref,
 }: {
-  rows: SpaceSummary[];
+  rows: CabinSummary[];
   watched: number[];
   full: boolean;
-  watchHref: (spaceId: number) => string;
+  watchHref: (cabinId: number) => string;
 }) {
   return (
     <Stagger className="flex flex-col gap-2">
       {rows.map((r) => {
-        const Icon = r.kind ? ICON[r.kind] : r.id === "no-space" ? Unplug : House;
-        const on = r.spaceId !== undefined && watched.includes(r.spaceId);
+        const Icon = r.cabinId !== undefined ? BedSingle : r.id === "no-cabin" ? Unplug : House;
+        const on = r.cabinId !== undefined && watched.includes(r.cabinId);
         return (
           <StaggerItem key={r.id}>
             <div
@@ -50,7 +49,6 @@ export function SpaceList({
                 <div className="min-w-0">
                   <p className="flex items-center gap-2 font-medium">
                     <span className="truncate">{r.name}</span>
-                    {r.kind && <span className="shrink-0 rounded-full bg-accent px-1.5 py-px text-[10px] font-semibold text-accent-foreground capitalize">{r.kind}</span>}
                   </p>
                   <p className="truncate text-xs text-muted-foreground">
                     {r.devices} device{r.devices === 1 ? "" : "s"}
@@ -99,13 +97,13 @@ export function SpaceList({
               </div>
 
               <div className="flex justify-end">
-                {r.spaceId === undefined ? (
+                {r.cabinId === undefined ? (
                   <Link href="/devices/manage" className="text-xs font-medium text-primary hover:underline">
                     Place in a cabin
                   </Link>
                 ) : on || !full ? (
                   <Link
-                    href={watchHref(r.spaceId)}
+                    href={watchHref(r.cabinId)}
                     scroll={false}
                     aria-pressed={on}
                     className={cn(

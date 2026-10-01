@@ -5,7 +5,7 @@ import { and, asc, desc, eq, gt, lte } from "drizzle-orm";
 import { PIN_SUCCESS } from "../application/access-codes";
 import { eventOf } from "../igloohome/webhooks";
 import type { Db } from "../storage/db";
-import { pins, spaces, webhookEvents, accessPoints, accessCabinLinks, accessCredentials, accessCursors } from "../storage/schema";
+import { pins, cabins, webhookEvents, accessPoints, accessCabinLinks, accessCredentials, accessCursors } from "../storage/schema";
 import { accessCabinLinks as cabinLinksNow } from "./cabins";
 import { appendAccessEvents } from "./journal";
 
@@ -48,11 +48,11 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
     if (!log.pinFingerprint || !PIN_SUCCESS.has(Number(log.logType)) || typeof log.entryDate !== "number") continue;
     const usedAt = new Date(log.entryDate * 1000);
     const [hit] = await tx
-      .select({ ap: accessPoints, cabinRef: spaces.ref })
+      .select({ ap: accessPoints, cabinCode: cabins.cabinCode })
       .from(accessPoints)
       .innerJoin(pins, eq(pins.id, accessPoints.pinId))
       .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
-      .innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId))
+      .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
       .where(and(eq(accessPoints.deviceId, row.productId!), eq(pins.fingerprint, log.pinFingerprint), lte(accessCredentials.createdAt, new Date(usedAt.getTime() + CLOCK_SLACK_S * 1000))))
       .orderBy(desc(accessCredentials.createdAt))
       .limit(1);
@@ -64,7 +64,7 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
       .where(eq(accessPoints.id, hit.ap.id));
     // verified: the webhook's signature checked out; false until igloohome gives us the signing key (contract §8).
     const data = { accessPoint: hit.ap.accessPoint, usedAt: usedAt.toISOString(), firstUse, verified: row.verification === "valid" };
-    await appendAccessEvents(tx, [{ type: "credential.used", credentialId: hit.ap.credentialId, cabinRef: hit.cabinRef ?? undefined, data }], now);
+    await appendAccessEvents(tx, [{ type: "credential.used", credentialId: hit.ap.credentialId, cabinCode: hit.cabinCode ?? undefined, data }], now);
     reported++;
   }
   return reported;
@@ -80,18 +80,18 @@ export const OFFLINE_HOLD_MS = 60_000;
  * ponytail: recomputed every tick from the stored signals; cheap at a few cabins, cache it if the fleet grows.
  */
 export async function checkConnectivity({ db, now }: { db: Db; now: Date }): Promise<number> {
-  const known = new Map((await db.select().from(accessCabinLinks)).map((r) => [r.spaceId, r]));
+  const known = new Map((await db.select().from(accessCabinLinks)).map((r) => [r.cabinId, r]));
   let reported = 0;
   for (const cabin of await cabinLinksNow(db)) {
-    const before = known.get(cabin.spaceId);
+    const before = known.get(cabin.cabinId);
     if (before?.state === cabin.state) continue;
     if (cabin.state === "offline" && now.getTime() - Date.parse(cabin.since!) < OFFLINE_HOLD_MS) continue;
     await db.transaction(async (t) => {
       const tx = t as unknown as Db;
       const values = { state: cabin.state, since: cabin.since ? new Date(cabin.since) : null, signal: cabin.signal, updatedAt: now };
-      await tx.insert(accessCabinLinks).values({ spaceId: cabin.spaceId, ...values }).onConflictDoUpdate({ target: accessCabinLinks.spaceId, set: values });
+      await tx.insert(accessCabinLinks).values({ cabinId: cabin.cabinId, ...values }).onConflictDoUpdate({ target: accessCabinLinks.cabinId, set: values });
       if (before || cabin.state === "offline") {
-        await appendAccessEvents(tx, [{ type: "cabin.connectivity_changed", cabinRef: cabin.cabinRef, data: { state: cabin.state, since: cabin.since, signal: cabin.signal } }], now);
+        await appendAccessEvents(tx, [{ type: "cabin.connectivity_changed", cabinCode: cabin.cabinCode, data: { state: cabin.state, since: cabin.since, signal: cabin.signal } }], now);
         reported++;
       }
     });

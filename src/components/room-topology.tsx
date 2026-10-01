@@ -1,6 +1,6 @@
 "use client";
 
-import { BedSingle, Bluetooth, ChevronDown, Clock, DoorClosed, House, Info, Link2 } from "lucide-react";
+import { BedSingle, Bluetooth, ChevronDown, Clock, House, Info, Link2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useState } from "react";
 
@@ -47,11 +47,9 @@ const EVENT_TONE: Record<string, string> = {
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-const SPACE_ICON = { cabin: BedSingle, room: DoorClosed } as const;
-
 export function RoomPanel({ room, names, checks, index = 0 }: { room: RoomView; names: Names; checks: Checks; index?: number }) {
   const direct = room.devices.filter((d) => !d.bridgeId);
-  const Icon = room.kind ? SPACE_ICON[room.kind] : House;
+  const Icon = room.cabinId !== undefined ? BedSingle : House;
   return (
     <motion.section
       aria-labelledby={`room-${room.id}`}
@@ -67,8 +65,8 @@ export function RoomPanel({ room, names, checks, index = 0 }: { room: RoomView; 
         <div className="min-w-0 flex-1">
           <h2 id={`room-${room.id}`} className="flex items-center gap-2 text-lg font-semibold tracking-tight">
             <span className="truncate">{room.name}</span>
-            {room.kind && (
-              <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold tracking-normal text-accent-foreground capitalize">{room.kind}</span>
+            {room.cabinId !== undefined && (
+              <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold tracking-normal text-accent-foreground">cabin</span>
             )}
           </h2>
           <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
@@ -114,7 +112,7 @@ export function RoomPanel({ room, names, checks, index = 0 }: { room: RoomView; 
         </div>
       )}
 
-      {room.devices.length === 0 && <p className="text-sm text-muted-foreground">No devices in this {room.kind ?? "property"} yet.</p>}
+      {room.devices.length === 0 && <p className="text-sm text-muted-foreground">No devices in this {room.cabinId !== undefined ? "cabin" : "vendor property"} yet.</p>}
     </motion.section>
   );
 }

@@ -187,7 +187,7 @@ export function getIgloohomeConfig(): IgloohomeConfig | undefined {
   return igloohomeConfig ?? undefined;
 }
 
-/** Plan F7b: how many cabins/rooms the Devices page watches live at once (default 3, 1–10). */
+/** Plan F7b: how many cabin the Devices page watches live at once (default 3, 1–10). */
 export function getMonitorMax(env: Env = process.env): number {
   const n = Number(env.ACCESS_PLATFORM_MONITOR_MAX ?? 3);
   if (!Number.isInteger(n) || n < 1 || n > 10) throw new ConfigError("ACCESS_PLATFORM_MONITOR_MAX must be a whole number from 1 to 10");

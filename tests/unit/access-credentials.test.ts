@@ -4,7 +4,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 
 import { eq, sql } from "drizzle-orm";
 
-import { adoptDevice, createSpace, listSpaces, updateSpace } from "@/server/application/device-registry";
+import { adoptDevice, createCabin, listCabins, updateCabin } from "@/server/application/device-registry";
 import { getPinKey } from "@/server/config";
 import { decryptPin } from "@/server/crypto/pin-cipher";
 import type { Db } from "@/server/storage/db";
@@ -29,20 +29,20 @@ const DOOR2 = "IGB401door02";
 
 async function cabins() {
   const db = await openTestDb();
-  await createSpace({ name: "Cabin-01", kind: "cabin" }, "root", db);
-  await createSpace({ name: "Cabin-02", kind: "cabin" }, "root", db);
-  const [c1, c2] = await listSpaces(db);
-  await updateSpace(c1.id, { ref: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
-  await updateSpace(c2.id, { ref: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
-  await adoptDevice({ deviceId: DOOR, kind: "lock", spaceId: c1.id, role: "door_lock" }, "root", db);
-  await adoptDevice({ deviceId: KEYPAD, kind: "keypad", spaceId: c1.id, role: "keypad" }, "root", db);
-  await adoptDevice({ deviceId: "SW1X01switch", kind: "switch", spaceId: c1.id, role: "switch" }, "root", db);
-  await adoptDevice({ deviceId: DOOR2, kind: "lock", spaceId: c2.id, role: "door_lock" }, "root", db);
+  await createCabin({ name: "Cabin-01" }, "root", db);
+  await createCabin({ name: "Cabin-02" }, "root", db);
+  const [c1, c2] = await listCabins(db);
+  await updateCabin(c1.id, { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
+  await updateCabin(c2.id, { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney" }, "root", db);
+  await adoptDevice({ deviceId: DOOR, kind: "lock", cabinId: c1.id, role: "door_lock" }, "root", db);
+  await adoptDevice({ deviceId: KEYPAD, kind: "keypad", cabinId: c1.id, role: "keypad" }, "root", db);
+  await adoptDevice({ deviceId: "SW1X01switch", kind: "switch", cabinId: c1.id, role: "switch" }, "root", db);
+  await adoptDevice({ deviceId: DOOR2, kind: "lock", cabinId: c2.id, role: "door_lock" }, "root", db);
   return db;
 }
 
 const stay = (over: Record<string, unknown> = {}) => ({
-  cabinRef: "SYD01-C01",
+  cabinCode: "SYD01-C01",
   holderRef: "res_01J8Z",
   label: "K7M3PQ",
   validFrom: "2026-10-02T15:00:00+10:00",
@@ -69,7 +69,7 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(reply.status).toBe(202);
     expect(reply.body).toEqual({
       credentialId: id,
-      cabinRef: "SYD01-C01",
+      cabinCode: "SYD01-C01",
       holderRef: "res_01J8Z",
       validFrom: "2026-10-02T05:00:00.000Z",
       validUntil: "2026-10-04T01:15:00.000Z",
@@ -105,7 +105,7 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(overlap.status).toBe(409);
     expect(errorCode(overlap)).toBe("CABIN_HAS_ACTIVE_CREDENTIAL");
     expect((await issue(db, stay({ validFrom: "2026-10-04T11:15:00+10:00", validUntil: "2026-10-05T11:00:00+10:00" }))).status).toBe(202);
-    expect((await issue(db, stay({ cabinRef: "SYD01-C02" }))).status).toBe(202);
+    expect((await issue(db, stay({ cabinCode: "SYD01-C02" }))).status).toBe(202);
   });
 
   test("window rules: whole minutes, end after start, at least 5 minutes from the effective start, end not past", async () => {
@@ -134,8 +134,8 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(await code(stay({ validFrom: "2026-10-02T15:00:00" }))).toEqual([400, "VALIDATION"]); // no offset
     expect(await code(stay({ accessPoints: ["bed"] }))).toEqual([400, "VALIDATION"]); // the door comes first
     expect(await code(stay({ accessPoints: ["door", "window"] }))).toEqual([400, "VALIDATION"]);
-    expect(await code(stay({ cabinRef: "SYD01-C99" }))).toEqual([404, "CABIN_NOT_FOUND"]);
-    expect(await code(stay({ cabinRef: "SYD01-C02", accessPoints: ["door", "bed"] }))).toEqual([422, "ACCESS_POINT_MISSING"]);
+    expect(await code(stay({ cabinCode: "SYD01-C99" }))).toEqual([404, "CABIN_NOT_FOUND"]);
+    expect(await code(stay({ cabinCode: "SYD01-C02", accessPoints: ["door", "bed"] }))).toEqual([422, "ACCESS_POINT_MISSING"]);
   });
 
   test("door and bed at once get the same value, one vault row per device", async () => {
@@ -174,10 +174,10 @@ describe("PUT /credentials/{id} (§4.3)", () => {
   test("a cabin with a live credential keeps its cabin code", async () => {
     const db = await cabins();
     await issue(db, stay());
-    const [c1] = await listSpaces(db);
-    expect(await updateSpace(c1.id, { ref: "SYD01-C77" }, "root", db)).toEqual({ ok: false, reason: "SYD01-C01 has live Access Platform credentials; its cabin code can't change" });
-    expect(await updateSpace(c1.id, { ref: null }, "root", db)).toMatchObject({ ok: false });
-    expect(await updateSpace(c1.id, { timeZone: "Australia/Melbourne" }, "root", db)).toEqual({ ok: true }); // the name stays
+    const [c1] = await listCabins(db);
+    expect(await updateCabin(c1.id, { cabinCode: "SYD01-C77" }, "root", db)).toEqual({ ok: false, reason: "SYD01-C01 has live Access Platform credentials; its cabin code can't change" });
+    expect(await updateCabin(c1.id, { cabinCode: null }, "root", db)).toMatchObject({ ok: false });
+    expect(await updateCabin(c1.id, { timeZone: "Australia/Melbourne" }, "root", db)).toEqual({ ok: true }); // the name stays
   });
 });
 
@@ -194,7 +194,7 @@ describe("GET /credentials/{id} (§4.8)", () => {
 });
 
 describe("GET /events (§5.1)", () => {
-  const append = (db: Db, type: string) => db.transaction((tx) => appendAccessEvents(tx as unknown as Db, [{ type, cabinRef: "SYD01-C01", data: { accessPoint: "door" } }], NOW));
+  const append = (db: Db, type: string) => db.transaction((tx) => appendAccessEvents(tx as unknown as Db, [{ type, cabinCode: "SYD01-C01", data: { accessPoint: "door" } }], NOW));
 
   test("ordered by seq, after a position, with next; ids are unique", async () => {
     const db = await openTestDb();
@@ -209,7 +209,7 @@ describe("GET /events (§5.1)", () => {
       [2, "credential.used"],
       [3, "credential.revoked"],
     ]);
-    expect(body.events[0]).toEqual({ seq: 1, id: expect.stringMatching(/^evt_[0-9a-f-]{36}$/), type: "credential.installed", occurredAt: NOW.toISOString(), credentialId: null, cabinRef: "SYD01-C01", data: { accessPoint: "door" } });
+    expect(body.events[0]).toEqual({ seq: 1, id: expect.stringMatching(/^evt_[0-9a-f-]{36}$/), type: "credential.installed", occurredAt: NOW.toISOString(), credentialId: null, cabinCode: "SYD01-C01", data: { accessPoint: "door" } });
     expect(new Set(body.events.map((e) => e.id)).size).toBe(3);
     expect(body.next).toBe(3);
 

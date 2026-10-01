@@ -8,16 +8,16 @@ import { FadeIn, Stagger, StaggerItem } from "@/components/motion";
 import { LiveRefresh } from "@/components/live-refresh";
 import { RefreshAt } from "@/components/refresh-at";
 import { RoomPanel } from "@/components/room-topology";
-import { SpaceList } from "@/components/space-list";
+import { CabinList } from "@/components/cabin-list";
 import { Button } from "@/components/ui/button";
 import { DeviceGlyph, EvidenceBadge, LoadError, RelativeTime } from "@/components/visuals";
 import { KIND_LABEL } from "@/lib/device-kinds";
-import { filterSpaces, PAGE_SIZE, parseWatch, summarize } from "@/lib/space-summary";
+import { filterCabins, PAGE_SIZE, parseWatch, summarize } from "@/lib/cabin-summary";
 import { auth } from "@/auth";
 import { callerOf } from "@/server/application/scopes";
 import { getSite, latestEventByDevice } from "@/server/application/dashboard";
 import { experimentFindings, healthCheckOptions, listJobs } from "@/server/application/health-check";
-import { listSpaces } from "@/server/application/device-registry";
+import { listCabins } from "@/server/application/device-registry";
 import { remoteLockOptions } from "@/server/application/remote-lock";
 import { getMonitorMax } from "@/server/config";
 import { atLeast } from "@/server/domain/models";
@@ -30,15 +30,15 @@ export const metadata: Metadata = { title: "Devices · Access Platform" };
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-// Plan F7b: a compact, filterable list of cabins and rooms. Only watched ones (at most ACCESS_PLATFORM_MONITOR_MAX) load
+// Plan F7b: a compact, filterable list of cabins. Only watched ones (at most ACCESS_PLATFORM_MONITOR_MAX) load
 // per-device detail from igloohome and show the full topology; the rest cost no igloohome call per render.
 export default async function DevicesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const session = await auth();
   const caller = await callerOf(session?.user?.role, session?.user?.uid);
   const max = getMonitorMax();
-  const spaceIds = (await listSpaces()).map((s) => s.id);
-  const watched = parseWatch(one(params.watch), spaceIds, max);
+  const cabinIds = (await listCabins()).map((s) => s.id);
+  const watched = parseWatch(one(params.watch), cabinIds, max);
 
   const [site, options, jobs, latest] = await Promise.all([
     getSite(watched.join(",")),
@@ -59,12 +59,12 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
     .filter((x): x is string => Boolean(x))
     .sort()[0]; // only set while disabled, so it is in the future; RefreshAt ignores anything past
 
-  const rows = (site.data?.spaces ?? []).map((room) => summarize(room, latest.events));
-  const filtered = filterSpaces(rows, { q: one(params.q), kind: one(params.kind), bridge: one(params.bridge), attention: one(params.attention) === "1" });
+  const rows = (site.data?.cabins ?? []).map((room) => summarize(room, latest.events));
+  const filtered = filterCabins(rows, { q: one(params.q), bridge: one(params.bridge), attention: one(params.attention) === "1" });
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(one(params.page)) || 1));
   const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const watchedRooms = (site.data?.spaces ?? []).filter((r) => r.spaceId !== undefined && watched.includes(r.spaceId));
+  const watchedRooms = (site.data?.cabins ?? []).filter((r) => r.cabinId !== undefined && watched.includes(r.cabinId));
   const watchRefs = watchedRooms.flatMap((r) => [...r.bridges, ...r.devices].map((d) => d.id));
 
   const href = (changes: Record<string, string | undefined>) => {
@@ -90,7 +90,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
           <p className="text-sm font-medium text-primary">Topology</p>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Devices</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Every cabin and room at a glance. Watch up to {max} to see their devices live.
+            Every cabin at a glance. Watch up to {max} to see their devices live.
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
@@ -140,7 +140,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                 {watchedRooms.map((r) => (
                   <Link
                     key={r.id}
-                    href={watchHref(r.spaceId!)}
+                    href={watchHref(r.cabinId!)}
                     scroll={false}
                     className="inline-flex items-center gap-1 rounded-full border bg-card px-2.5 py-0.5 text-xs font-medium hover:border-destructive/40 hover:text-destructive"
                   >
@@ -157,19 +157,18 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             </section>
           )}
 
-          <section aria-labelledby="spaces" className="flex flex-col gap-3">
+          <section aria-labelledby="cabins" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="spaces" className="font-semibold">
-                Cabins &amp; rooms{" "}
+              <h2 id="cabins" className="font-semibold">
+                Cabins{" "}
                 <span className="text-sm font-normal text-muted-foreground">
                   ({filtered.length === rows.length ? rows.length : `${filtered.length} of ${rows.length}`})
                 </span>
               </h2>
             </div>
             <FilterBar
-              placeholder="Search cabin, room or device"
+              placeholder="Search cabin or device"
               selects={[
-                { name: "kind", label: "Kind", options: [{ value: "cabin", label: "Cabins" }, { value: "room", label: "Rooms" }] },
                 {
                   name: "bridge",
                   label: "Bridge",
@@ -184,9 +183,9 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             />
             {rows.length === 0 ? (
               <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed bg-card p-5">
-                <p className="font-medium">No cabins or rooms yet</p>
+                <p className="font-medium">No cabins yet</p>
                 <p className="text-sm text-muted-foreground">
-                  Access Platform only runs jobs on devices it manages. A super-admin adds cabins and rooms and places the paired devices in them.
+                  Access Platform only runs jobs on devices it manages. A super-admin adds cabins and places the paired devices in them.
                 </p>
                 {canManage && (
                   <Button asChild size="sm">
@@ -199,7 +198,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             ) : shown.length === 0 ? (
               <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Nothing matches these filters.</p>
             ) : (
-              <SpaceList rows={shown} watched={watched} full={watched.length >= max} watchHref={watchHref} />
+              <CabinList rows={shown} watched={watched} full={watched.length >= max} watchHref={watchHref} />
             )}
             {pages > 1 && (
               <nav aria-label="Pages" className="flex items-center justify-between gap-2 text-sm">
@@ -243,7 +242,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
       )}
       <DevPanel
         operations={["listDevices", "listProperties", "getDevice", "createProxiedJob", "createBridgeDiagnosticsJob"]}
-        note="Rows come from Postgres (registry, webhook events, last-known state) plus the cached device list. GET /devices/{id} runs only for watched cabins and rooms."
+        note="Rows come from Postgres (registry, webhook events, last-known state) plus the cached device list. GET /devices/{id} runs only for watched cabins."
       />
     </div>
   );

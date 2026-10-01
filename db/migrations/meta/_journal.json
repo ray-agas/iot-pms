@@ -113,6 +113,13 @@
       "when": 1790870204863,
       "tag": "0015_vendor_property_id",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1790877717790,
+      "tag": "0016_cabins_cabin_code",
+      "breakpoints": true
     }
   ]
 }

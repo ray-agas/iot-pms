@@ -74,8 +74,8 @@ export default async function OverviewPage() {
                 {e.action === "unlock" &&
                   (e.relocked ? (
                     <span className="text-xs text-success">Locked again</span>
-                  ) : superAdmin && e.spaceId ? (
-                    <Link href={`/devices?watch=${e.spaceId}`} className="inline-flex items-center gap-1 rounded-lg bg-destructive px-2.5 py-1 text-xs font-medium text-white hover:bg-destructive/90">
+                  ) : superAdmin && e.cabinId ? (
+                    <Link href={`/devices?watch=${e.cabinId}`} className="inline-flex items-center gap-1 rounded-lg bg-destructive px-2.5 py-1 text-xs font-medium text-white hover:bg-destructive/90">
                       Lock again <ArrowRight className="size-3" aria-hidden />
                     </Link>
                   ) : (

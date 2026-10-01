@@ -8,8 +8,8 @@ import { DeviceGlyph } from "@/components/visuals";
 import { KIND_LABEL } from "@/lib/device-kinds";
 import { cn } from "@/lib/utils";
 
-// Searchable device picker for the PIN forms (built for many devices): search by name, cabin/room or ID; filter by
-// kind; grouped by cabin/room; unavailable devices stay visible with their reason. Arrow keys move, Enter picks.
+// Searchable device picker for the PIN forms (built for many devices): search by name, cabin or ID; filter by
+// kind; grouped by cabin; unavailable devices stay visible with their reason. Arrow keys move, Enter picks.
 
 export interface PickerItem {
   ref: string;
@@ -24,7 +24,7 @@ export interface PickerItem {
   opens?: string[];
 }
 
-const NO_PLACE = "No cabin or room";
+const NO_PLACE = "No cabin";
 
 function Opens({ names }: { names: string[] }) {
   return (
@@ -107,7 +107,7 @@ export function DevicePicker({ items, value, onChange, label = "Device" }: { ite
                   pick(shown[active].ref);
                 }
               }}
-              placeholder="Name, cabin/room or ID"
+              placeholder="Name, cabin or ID"
               className="h-9 w-full rounded-md border border-input bg-background pr-2 pl-8 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40"
             />
           </label>

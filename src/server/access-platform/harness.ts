@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, eq } from "drizzle-orm";
 
-import * as cabinRoute from "@/app/api/access/v1/cabins/[cabinRef]/route";
+import * as cabinRoute from "@/app/api/access/v1/cabins/[cabinCode]/route";
 import * as cabinsRoute from "@/app/api/access/v1/cabins/route";
 import * as accessPointRoute from "@/app/api/access/v1/credentials/[credentialId]/access-points/[accessPoint]/route";
 import * as revokeRoute from "@/app/api/access/v1/credentials/[credentialId]/revoke/route";
@@ -11,7 +11,7 @@ import * as secretRoute from "@/app/api/access/v1/credentials/[credentialId]/sec
 import * as windowRoute from "@/app/api/access/v1/credentials/[credentialId]/window/route";
 import * as eventsRoute from "@/app/api/access/v1/events/route";
 
-import { adoptDevice, listSpaces, syncCabin } from "../application/device-registry";
+import { adoptDevice, listCabins, syncCabin } from "../application/device-registry";
 import { MACHINE_SCOPES, recordSync } from "../application/scopes";
 import { getPinKey } from "../config";
 import { decryptPin } from "../crypto/pin-cipher";
@@ -39,8 +39,8 @@ export function assertTestDatabase(url: string | undefined): void {
 type Handler = (request: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
 const ROUTES: [string, RegExp, Handler, string[]][] = [
   ["GET", /^\/cabins$/, cabinsRoute.GET as Handler, []],
-  ["GET", /^\/cabins\/([^/]+)$/, cabinRoute.GET as unknown as Handler, ["cabinRef"]],
-  ["PUT", /^\/cabins\/([^/]+)$/, cabinRoute.PUT as unknown as Handler, ["cabinRef"]],
+  ["GET", /^\/cabins\/([^/]+)$/, cabinRoute.GET as unknown as Handler, ["cabinCode"]],
+  ["PUT", /^\/cabins\/([^/]+)$/, cabinRoute.PUT as unknown as Handler, ["cabinCode"]],
   ["PUT", /^\/credentials\/([^/]+)$/, credentialRoute.PUT as unknown as Handler, ["credentialId"]],
   ["GET", /^\/credentials\/([^/]+)$/, credentialRoute.GET as unknown as Handler, ["credentialId"]],
   ["PUT", /^\/credentials\/([^/]+)\/access-points\/([^/]+)$/, accessPointRoute.PUT as unknown as Handler, ["credentialId", "accessPoint"]],
@@ -50,8 +50,8 @@ const ROUTES: [string, RegExp, Handler, string[]][] = [
   ["GET", /^\/events$/, eventsRoute.GET as Handler, []],
 ];
 
-type CabinSeed = { cabinRef: string; timeZone: string; accessPoints: ("door" | "bed")[] };
-const DEFAULT_CABINS: CabinSeed[] = [{ cabinRef: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"] }];
+type CabinSeed = { cabinCode: string; timeZone: string; accessPoints: ("door" | "bed")[] };
+const DEFAULT_CABINS: CabinSeed[] = [{ cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"] }];
 const STEP_MS = 61_000; // past the Bridge's 2 jobs a minute (safety.ts) between worker ticks
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status });
@@ -81,15 +81,15 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
       clock = Date.now();
       requests = [];
       await recordSync(MACHINE_SCOPES, "harness", db);
-      for (const [i, cabin] of (body.cabins ?? DEFAULT_CABINS).entries()) {
+      for (const [i, seed] of (body.cabins ?? DEFAULT_CABINS).entries()) {
         // As Bobobox PMS puts its cabins (catalog plan step 6): the only way a cabin comes to exist.
-        await syncCabin({ cabinRef: cabin.cabinRef, name: "Harness", siteName: "Harness", timeZone: cabin.timeZone, active: true }, "harness", db);
-        const space = (await listSpaces(db)).find((s) => s.ref === cabin.cabinRef)!;
+        await syncCabin({ cabinCode: seed.cabinCode, name: "Harness", siteName: "Harness", timeZone: seed.timeZone, onSale: true }, "harness", db);
+        const cabin = (await listCabins(db)).find((s) => s.cabinCode === seed.cabinCode)!;
         const add = (role: "door_lock" | "keypad" | "switch" | "bridge", kind: "lock" | "keypad" | "switch" | "bridge", id: string) =>
-          adoptDevice({ deviceId: `${id}${String(i).padStart(2, "0")}harness`, kind, spaceId: space.id, role }, "harness", db);
+          adoptDevice({ deviceId: `${id}${String(i).padStart(2, "0")}harness`, kind, cabinId: cabin.id, role }, "harness", db);
         await add("door_lock", "lock", "IGB4");
         await add("bridge", "bridge", "EB1X");
-        if (cabin.accessPoints.includes("bed")) {
+        if (seed.accessPoints.includes("bed")) {
           await add("keypad", "keypad", "EK2X");
           await add("switch", "switch", "SW1X");
         }

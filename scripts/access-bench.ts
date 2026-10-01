@@ -30,7 +30,7 @@ if (command === "issue" && a && b) {
   const id = randomUUID();
   const validFrom = minute(Number(a));
   const validUntil = new Date(validFrom.getTime() + Number(b) * 60_000);
-  const body = { cabinRef: CABIN, holderRef: "bench", label: `BENCH-${id.slice(0, 4)}`, validFrom: validFrom.toISOString(), validUntil: validUntil.toISOString(), accessPoints: c === "bed" ? ["door", "bed"] : ["door"] };
+  const body = { cabinCode: CABIN, holderRef: "bench", label: `BENCH-${id.slice(0, 4)}`, validFrom: validFrom.toISOString(), validUntil: validUntil.toISOString(), accessPoints: c === "bed" ? ["door", "bed"] : ["door"] };
   show(`issue ${id} (${local(validFrom)} → ${local(validUntil)})`, await issueCredential(db, { id, body, actor: ACTOR, client: "bench" }, { now: now() }));
 } else if (command === "bed" && a) {
   show("add bed", await addAccessPoint(db, { id: a, accessPoint: "bed", actor: ACTOR }, { now: now() }));

@@ -13,7 +13,7 @@ import { getPinKey } from "../config";
 import type { IgloohomeClient } from "../igloohome/client";
 import { ProviderError } from "../igloohome/errors";
 import type { Db } from "../storage/db";
-import { accessCodes, pins, spaces, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
+import { accessCodes, pins, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
 import { failAccessPoint, windowChangedIfDone } from "./lifecycle";
 
@@ -40,11 +40,11 @@ export interface OfflineDeps {
 export async function offlineFallback(deps: OfflineDeps): Promise<number> {
   const { db, now } = deps;
   const rows = await db
-    .select({ ap: accessPoints, credential: accessCredentials, timeZone: spaces.timeZone, cabinRef: spaces.ref, link: accessCabinLinks.state })
+    .select({ ap: accessPoints, credential: accessCredentials, timeZone: cabins.timeZone, cabinCode: cabins.cabinCode, link: accessCabinLinks.state })
     .from(accessPoints)
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
-    .innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId))
-    .leftJoin(accessCabinLinks, eq(accessCabinLinks.spaceId, spaces.id))
+    .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
+    .leftJoin(accessCabinLinks, eq(accessCabinLinks.cabinId, cabins.id))
     .where(
       and(
         eq(accessPoints.status, "pending"),
@@ -59,7 +59,7 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
   for (const r of rows) {
     const doorOffline = r.ap.accessPoint === "bed" && (await methodOf(db, r.ap.credentialId, "door")) === "offline";
     if (!doorOffline && (r.link !== "offline" || now.getTime() < r.credential.validFrom.getTime() - LEAD_MS)) continue;
-    const tz = r.timeZone!; // required with a ref (spaces_ref_needs_time_zone)
+    const tz = r.timeZone!; // required with a ref (cabins_ref_needs_time_zone)
     // From the stay's start, or from the current hour if it already began (an hourly algoPIN may start up to 1 h ago).
     const from = Math.max(r.credential.validFrom.getTime(), localHourStart(now.getTime(), tz));
     const window = inwardHours(from, r.credential.validUntil.getTime(), tz);
@@ -88,10 +88,10 @@ async function nextParts(deps: OfflineDeps): Promise<number> {
   const { db, now } = deps;
   if (!deps.algoPin || !deps.api?.createAlgoPin) return 0;
   const rows = await db
-    .select({ ap: accessPoints, credential: accessCredentials, timeZone: spaces.timeZone, cabinRef: spaces.ref })
+    .select({ ap: accessPoints, credential: accessCredentials, timeZone: cabins.timeZone, cabinCode: cabins.cabinCode })
     .from(accessPoints)
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
-    .innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId))
+    .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
     .where(
       and(
         eq(accessPoints.status, "installed"),
@@ -112,7 +112,7 @@ async function nextParts(deps: OfflineDeps): Promise<number> {
   return done;
 }
 
-type Row = { ap: typeof accessPoints.$inferSelect; credential: typeof accessCredentials.$inferSelect; timeZone: string | null; cabinRef: string | null };
+type Row = { ap: typeof accessPoints.$inferSelect; credential: typeof accessCredentials.$inferSelect; timeZone: string | null; cabinCode: string | null };
 
 async function methodOf(db: Db, credentialId: string, accessPoint: "door" | "bed") {
   const [row] = await db.select({ method: accessPoints.method }).from(accessPoints).where(and(eq(accessPoints.credentialId, credentialId), eq(accessPoints.accessPoint, accessPoint)));
@@ -191,7 +191,7 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
       if (part === "next") {
         // The previous part stays in the vault as it was: it keeps working until its own end.
         await tx.update(accessPoints).set({ pinId: vault.id, since: now, effectiveUntil }).where(eq(accessPoints.id, r.ap.id));
-        await appendAccessEvents(tx, [{ type: "credential.value_changed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data: { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: new Date(window.startMs).toISOString(), effectiveUntil: effectiveUntil.toISOString() } }], now);
+        await appendAccessEvents(tx, [{ type: "credential.value_changed", credentialId: r.credential.id, cabinCode: r.cabinCode ?? undefined, data: { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: new Date(window.startMs).toISOString(), effectiveUntil: effectiveUntil.toISOString() } }], now);
       } else {
         // The standard value never reached the lock (every write was refused, or none was sent): release it.
         await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
@@ -201,7 +201,7 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
           .set({ method: "offline", pinId: vault.id, status: "installed", since: now, effectiveFrom, effectiveUntil, nextAction: null, nextTryAt: null })
           .where(eq(accessPoints.id, r.ap.id));
         const data = { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: effectiveFrom.toISOString(), effectiveUntil: effectiveUntil.toISOString() };
-        await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: r.credential.id, cabinRef: r.cabinRef ?? undefined, data }], now);
+        await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: r.credential.id, cabinCode: r.cabinCode ?? undefined, data }], now);
       }
       await windowChangedIfDone(tx, r.credential.id, now);
     });
