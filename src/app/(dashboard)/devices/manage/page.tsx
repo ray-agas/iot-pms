@@ -13,7 +13,7 @@ import { atLeast, type DeviceKind } from "@/server/domain/models";
 import { redactDeviceId } from "@/server/igloohome/redaction";
 import { listAudit } from "@/server/users";
 
-import { adoptBridgeAction, adoptDeviceAction, createSpaceAction, previewBridgeAction, revealDeviceIdAction, deleteSpaceAction, removeManagedAction, updateManagedAction, updateSpaceAction } from "./actions";
+import { adoptBridgeAction, adoptDeviceAction, previewBridgeAction, revealDeviceIdAction, removeManagedAction, updateManagedAction } from "./actions";
 
 export const metadata: Metadata = { title: "Manage devices · iot-pms" };
 
@@ -49,6 +49,8 @@ export default async function ManageDevicesPage() {
     kind: s.kind,
     timeZone: s.timeZone ?? undefined,
     ref: s.ref ?? undefined,
+    siteName: s.siteName ?? undefined,
+    active: s.active,
     propertyName: properties.find((p) => p.id === s.propertyId)?.name,
     devices: s.devices,
     bridges: managedRows.filter((m) => m.spaceId === s.id && m.kind === "bridge").length,
@@ -63,7 +65,7 @@ export default async function ManageDevicesPage() {
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">Manage devices</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Cabins and rooms, and which paired devices iot-pms manages. Only managed, enabled devices can receive health checks, PIN jobs and algoPINs.
+          Cabins (from Bobobox AU) and which paired devices iot-pms manages. Only managed, enabled devices can receive health checks, PIN jobs and algoPINs.
         </p>
       </FadeIn>
       <DeviceRegistryConsole
@@ -73,9 +75,6 @@ export default async function ManageDevicesPage() {
         properties={properties}
         events={events}
         liveError={site.error?.message}
-        createSpace={createSpaceAction}
-        deleteSpace={deleteSpaceAction}
-        updateSpace={updateSpaceAction}
         adopt={adoptDeviceAction}
         preview={previewBridgeAction}
         adoptBridge={adoptBridgeAction}

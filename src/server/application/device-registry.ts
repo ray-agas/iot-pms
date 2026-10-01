@@ -45,6 +45,8 @@ export async function listSpaces(db?: Db) {
       timeZone: spaces.timeZone,
       ref: spaces.ref,
       notes: spaces.notes,
+      siteName: spaces.siteName,
+      active: spaces.active,
       devices: count(managedDevices.id),
     })
     .from(spaces)
@@ -113,6 +115,36 @@ export async function updateSpace(id: number, change: { ref?: string | null; tim
     timeZone !== space.timeZone && (timeZone ? `time zone ${timeZone}` : "time zone removed"),
   ].filter(Boolean);
   if (detail.length) await audit(actor, "space.update", space.name, detail.join(", "), d);
+  return { ok: true };
+}
+
+export interface CabinFromAU {
+  cabinRef: string;
+  name: string;
+  siteName: string;
+  timeZone: string;
+  active: boolean;
+}
+
+/**
+ * A cabin as Bobobox AU sends it (catalog plan step 6; contract §4.1a): the only way a cabin comes to exist in iot-pms.
+ * One space per cabin code, named "name · code" so two sites' "Cabin 01" never clash. Repeating is safe. A cabin switched
+ * off keeps its row and devices (they and any stay refer to it) but is hidden from AU.
+ */
+export async function syncCabin(input: CabinFromAU, actor: string, db?: Db): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const d = db ?? (await getDb());
+  const name = input.name.trim();
+  const siteName = input.siteName.trim();
+  if (!CABIN_CODE.test(input.cabinRef)) return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
+  if (name.length < 1 || name.length > 60) return { ok: false, reason: "name: 1–60 characters" };
+  if (siteName.length < 1 || siteName.length > 80) return { ok: false, reason: "siteName: 1–80 characters" };
+  if (!validTimeZone(input.timeZone)) return { ok: false, reason: "Unknown time zone" };
+  const values = { name: `${name} · ${input.cabinRef}`, siteName, timeZone: input.timeZone, active: input.active };
+  const [before] = await d.select().from(spaces).where(eq(spaces.ref, input.cabinRef));
+  if (before) await d.update(spaces).set(values).where(eq(spaces.id, before.id));
+  else await d.insert(spaces).values({ ...values, kind: "cabin", ref: input.cabinRef, createdBy: actor });
+  const changed = !before || before.name !== values.name || before.siteName !== siteName || before.timeZone !== input.timeZone || before.active !== input.active;
+  if (changed) await audit(actor, "access.cabin_put", input.cabinRef, `${values.name}, ${siteName}, ${input.timeZone}${input.active ? "" : ", switched off"}`, d);
   return { ok: true };
 }
 

@@ -44,6 +44,7 @@
 | Scope | Allows |
 |---|---|
 | `cabins:read` | §4.1, §4.2 |
+| `cabins:write` | §4.1a |
 | `credentials:write` | §4.3–§4.6 |
 | `credentials:read` | §4.8 |
 | `credentials:reveal` | §4.7 (PIN value) |
@@ -73,6 +74,17 @@ Lists the cabins this client may use.
     "connectivity": { "state": "online", "since": "2026-09-30T08:12:00+10:00" } } ] }
 ```
 `connectivity.state` is `online`, `offline` or `unknown` (§6).
+
+### 4.1a `PUT /cabins/{cabinRef}`: AU's cabins (added 2026-10-01, catalog plan step 6)
+Bobobox AU owns sites, room types and cabins. It puts each cabin here when it is saved, and this is the only way a cabin comes to exist in iot-pms. Staff there only attach the Bridge and the locks to it.
+```json
+{ "name": "Cabin 01", "siteName": "Bobobox Sydney", "timeZone": "Australia/Sydney", "active": true }
+```
+- `cabinRef`: 2–40 capital letters, digits or hyphens. It is the cabin's name in both systems and never changes.
+- `200` returns the cabin as stored. Repeating the same body is safe. A changed name, site or time zone is updated in place.
+- `active: false` keeps the cabin and its devices, but hides it from §4.1/§4.2. A new credential on it is `404 CABIN_NOT_FOUND`.
+- `400 VALIDATION` for a bad code, an empty name or site, or an unknown time zone. Needs `cabins:write`.
+- A cabin appears in §4.1 only once it has a door lock (`accessPoints` is empty until then).
 
 ### 4.2 `GET /cabins/{cabinRef}`
 The same fields for one cabin. `404 CABIN_NOT_FOUND` if it doesn't exist.

@@ -11,7 +11,7 @@ import { audit } from "../users";
 // Access Platform machine keys (docs/contracts/access-platform-v1.md §2). A key is 32 random bytes, shown once when created; only its SHA-256 is
 // stored (a slow hash like bcrypt adds nothing for a random 256-bit secret). Created and revoked with `bun run access:key`.
 
-export const ACCESS_SCOPES = ["cabins:read", "credentials:write", "credentials:read", "credentials:reveal", "events:read"] as const;
+export const ACCESS_SCOPES = ["cabins:read", "cabins:write", "credentials:write", "credentials:read", "credentials:reveal", "events:read"] as const;
 export type AccessScope = (typeof ACCESS_SCOPES)[number];
 
 const CLIENT = /^[a-z][a-z0-9-]{1,31}$/;

@@ -35,7 +35,7 @@ async function loadCabins(db: Db, onlyRef?: string) {
   const rows = await db
     .select({ id: spaces.id, ref: spaces.ref, timeZone: spaces.timeZone })
     .from(spaces)
-    .where(onlyRef === undefined ? isNotNull(spaces.ref) : eq(spaces.ref, onlyRef.toUpperCase()))
+    .where(and(eq(spaces.active, true), onlyRef === undefined ? isNotNull(spaces.ref) : eq(spaces.ref, onlyRef.toUpperCase())))
     .orderBy(asc(spaces.ref));
   if (rows.length === 0) return [];
   const devices = await db

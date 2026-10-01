@@ -3,19 +3,16 @@
 import { revalidatePath } from "next/cache";
 
 import { actorOf, auth } from "@/auth";
-import { DEVICE_ROLES, SPACE_KINDS, defaultRole, type DeviceRole, type SpaceKind } from "@/lib/device-roles";
+import { DEVICE_ROLES, defaultRole, type DeviceRole } from "@/lib/device-roles";
 import { igloohome, listAllDevicesOnce } from "@/server/application/dashboard";
 import {
   adoptBundle,
   adoptDevice,
   bundleOf,
-  createSpace,
-  deleteSpace,
   listManaged,
   listSpaces,
   removeManaged,
   updateManaged,
-  updateSpace,
   type BundleItem,
   type BundleResult,
   type RegistryResult,
@@ -41,25 +38,6 @@ const spaceId = (v: unknown) => (Number.isInteger(v) ? (v as number) : undefined
 function done(result: RegistryResult) {
   if (result.ok) revalidatePath("/devices");
   return result;
-}
-
-export async function createSpaceAction(input: { name: string; kind: SpaceKind; timeZone?: string; propertyId?: string }): Promise<RegistryResult> {
-  const session = await superAdmin();
-  if (!session) return DENIED;
-  const kind = SPACE_KINDS.includes(input?.kind) ? input.kind : ("" as SpaceKind);
-  return done(await createSpace({ name: str(input?.name), kind, timeZone: str(input?.timeZone) || undefined, propertyId: str(input?.propertyId) || undefined }, actorOf(session)));
-}
-
-export async function deleteSpaceAction(id: number): Promise<RegistryResult> {
-  const session = await superAdmin();
-  if (!session) return DENIED;
-  return done(await deleteSpace(Number(id), actorOf(session)));
-}
-
-export async function updateSpaceAction(id: number, change: { ref: string; timeZone: string }): Promise<RegistryResult> {
-  const session = await superAdmin();
-  if (!session) return DENIED;
-  return done(await updateSpace(Number(id), { ref: str(change?.ref), timeZone: str(change?.timeZone) }, actorOf(session)));
 }
 
 /** Adopts a device from the live igloohome list by its display ID; the full ID is resolved here, on the server. */

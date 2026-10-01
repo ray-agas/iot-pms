@@ -99,6 +99,13 @@
       "when": 1790804328498,
       "tag": "0013_access_platform_names",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1790827425734,
+      "tag": "0014_cabins_from_au",
+      "breakpoints": true
     }
   ]
 }

@@ -395,3 +395,14 @@ Update this file **in the same change** when any of these change:
 2. Keep the evidence labels.
 3. Update the "Last full review" date at the top when you re-check the whole file.
 4. Record the change in the plan progress log (`docs/plans/`).
+
+## Cabins come from Bobobox AU (catalog plan step 6, 2026-10-01)
+- `PUT /api/access/v1/cabins/{cabinRef}` (scope `cabins:write`, contract §4.1a) → `syncCabin` in `device-registry.ts`. It is the only way a cabin comes to exist.
+  - One space per code, named "name · code". The new columns are `spaces.site_name` and `spaces.active` (migration `0014`).
+  - An inactive cabin is hidden from `GET /cabins` and gets no new credentials.
+- Staff can no longer create, rename or delete cabins: the space actions are gone, and the Devices → Manage "Cabins" panel is read-only and grouped by site. Device pickers offer only synced cabins that are on.
+- `bun run access:reset-cabins` (`reset.ts`) is the one-time dev reset, and runs only with `IOT_PMS_ALLOW_CABIN_RESET=yes`.
+  - It clears the spaces and every Access Platform record.
+  - It keeps the devices (unassigned), the keys, and the job and webhook history.
+  - Event numbers carry on, so AU's feed position stays valid.
+- `createSpace` / `updateSpace` / `deleteSpace` remain only for tests.

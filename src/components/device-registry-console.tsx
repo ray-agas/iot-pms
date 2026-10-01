@@ -31,8 +31,10 @@ export interface SpaceItem {
   name: string;
   kind: SpaceKind;
   timeZone?: string;
-  ref?: string; // Access Platform cabin name
+  ref?: string; // the cabin code (from Bobobox AU)
   propertyName?: string;
+  siteName?: string; // the Bobobox AU site
+  active?: boolean; // false: switched off in AU
   devices: number;
   bridges: number;
 }
@@ -76,9 +78,6 @@ interface Props {
   properties: { id: string; name: string; timezone?: string }[];
   events: { id: number; at: string; actor: string; action: string; target?: string; detail?: string }[];
   liveError?: string;
-  createSpace: (input: { name: string; kind: SpaceKind; timeZone?: string; propertyId?: string }) => Promise<Result>;
-  deleteSpace: (id: number) => Promise<Result>;
-  updateSpace: (id: number, change: { ref: string; timeZone: string }) => Promise<Result>;
   adopt: (input: { ref: string; spaceId?: number; role?: DeviceRole }) => Promise<Result>;
   preview: (ref: string) => Promise<Preview>;
   adoptBridge: (input: { ref: string; spaceId: number; include: string[]; roles?: Record<string, DeviceRole> }) => Promise<BundleResult>;
@@ -94,12 +93,11 @@ const ROLES = Object.entries(DEVICE_ROLES) as [DeviceRole, string][];
 const ease = [0.22, 1, 0.36, 1] as const;
 const field =
   "h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none transition-shadow focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40 disabled:opacity-60";
-const ZONES = ["Asia/Jakarta", "Australia/Sydney", "Australia/Melbourne", "Australia/Brisbane", "Australia/Adelaide", "Australia/Perth"];
 const CANDIDATES_SHOWN = 12;
 const GROUPS_SHOWN = 20;
 
 const label = (d: { name?: string; kind: string }) => d.name ?? `Unnamed ${KIND_LABEL[d.kind]?.toLowerCase() ?? "device"}`;
-const spaceLabel = (s: SpaceItem) => `${s.kind === "cabin" ? "Cabin" : "Room"} · ${s.name}`;
+const spaceLabel = (s: SpaceItem) => (s.siteName ? `${s.siteName} · ${s.name}` : s.name);
 
 export function DeviceRegistryConsole(props: Props) {
   const { spaces, managed, candidates, events } = props;
@@ -171,7 +169,7 @@ export function DeviceRegistryConsole(props: Props) {
         </div>
 
         <aside className="flex flex-col gap-5 self-start">
-          <SpacesPanel {...props} pending={pending} run={run} />
+          <SpacesPanel {...props} />
           <section aria-labelledby="registry-audit" className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
             <h2 id="registry-audit" className="flex items-center gap-2 font-semibold">
               <ShieldCheck className="size-4 text-primary" aria-hidden /> Registry activity
@@ -397,7 +395,8 @@ function SpaceSelect({
   return (
     <select {...rest} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(field, "w-auto max-w-56")}>
       <option value="">{empty}</option>
-      {spaces.map((s) => (
+      {/* Only cabins from Bobobox AU that are on; a device's current place stays listed so the choice is not lost. */}
+      {spaces.filter((s) => (s.ref && s.active !== false) || String(s.id) === value).map((s) => (
         <option key={s.id} value={s.id}>
           {spaceLabel(s)}
         </option>
@@ -713,150 +712,53 @@ function ManagedRow({
 
 // --- Cabins & rooms ------------------------------------------------------------------------------
 
-function SpacesPanel({ spaces, properties, createSpace, deleteSpace, updateSpace, pending, run }: Props & { pending: boolean; run: Run }) {
-  const [draft, setDraft] = useState({ name: "", kind: "cabin" as SpaceKind, timeZone: "", propertyId: "" });
+/**
+ * The cabins iot-pms knows (catalog plan step 6). They come only from Bobobox AU, which owns sites, room types and
+ * cabins; staff here attach devices to them. Read-only: name, code and time zone are AU's.
+ */
+function SpacesPanel({ spaces }: Props) {
   const [q, setQ] = useState("");
-  const [access, setCodeEdit] = useState<{ id: number; ref: string; timeZone: string } | undefined>();
-  const property = properties.find((p) => p.id === draft.propertyId);
-  const listed = spaces.filter((s) => matches(q, s.name, s.propertyName));
+  const listed = spaces.filter((s) => matches(q, s.name, s.siteName));
+  const sites = [...new Set(listed.map((s) => s.siteName ?? "Not from Bobobox AU"))];
   return (
     <section aria-labelledby="spaces" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
       <h2 id="spaces" className="font-semibold">
-        Cabins &amp; rooms <span className="text-sm font-normal text-muted-foreground">({spaces.length})</span>
+        Cabins <span className="text-sm font-normal text-muted-foreground">({spaces.length})</span>
       </h2>
-      <form
-        className="flex flex-col gap-2.5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const name = draft.name.trim();
-          run(() => createSpace({ ...draft, name }), () => `${draft.kind === "cabin" ? "Cabin" : "Room"} ${name} added`);
-          setDraft({ name: "", kind: draft.kind, timeZone: "", propertyId: "" });
-        }}
-      >
-        <div role="radiogroup" aria-label="Kind" className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1">
-          {(["cabin", "room"] as const).map((kind) => {
-            const Icon = SPACE_ICON[kind];
-            const active = draft.kind === kind;
-            return (
-              <button
-                key={kind}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() => setDraft({ ...draft, kind })}
-                className={cn(
-                  "relative flex h-8 items-center justify-center gap-1.5 rounded-md text-sm font-medium capitalize outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                  active ? "text-foreground" : "text-muted-foreground",
-                )}
-              >
-                {active && <motion.span layoutId="space-kind" className="absolute inset-0 rounded-md bg-background shadow-sm" transition={{ duration: 0.25, ease }} />}
-                <Icon className="relative size-4" aria-hidden />
-                <span className="relative">{kind}</span>
-              </button>
-            );
-          })}
+      <p className="text-xs text-muted-foreground">Cabins come from Bobobox AU (Admin → site → Cabins). Here you attach the Bridge and the locks to them.</p>
+      {spaces.length > 8 && <SearchInput value={q} onChange={setQ} placeholder="Search cabins" />}
+      {spaces.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No cabins yet. Add them to a site in Bobobox AU; they appear here within seconds.</p>
+      ) : (
+        <div className="flex max-h-96 flex-col gap-3 overflow-y-auto border-t pt-2">
+          {sites.map((site) => (
+            <div key={site}>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{site}</h3>
+              <ul className="flex flex-col divide-y text-sm">
+                {listed
+                  .filter((s) => (s.siteName ?? "Not from Bobobox AU") === site)
+                  .map((s) => {
+                    const Icon = SPACE_ICON[s.kind];
+                    return (
+                      <li key={s.id} className="flex items-center gap-2 py-2">
+                        <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-medium">{s.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {s.devices} device{s.devices === 1 ? "" : "s"}
+                            {s.bridges > 1 ? ` · ${s.bridges} Bridges` : ""}
+                            {s.timeZone ? ` · ${s.timeZone}` : ""}
+                          </span>
+                        </span>
+                        {!s.ref && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">made here (old)</span>}
+                        {s.active === false && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">switched off in AU</span>}
+                      </li>
+                    );
+                  })}
+              </ul>
+            </div>
+          ))}
         </div>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Name
-          <input required maxLength={60} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={draft.kind === "cabin" ? "e.g. Cabin A-01" : "e.g. Room 101"} className={field} />
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          igloohome property (optional)
-          <select value={draft.propertyId} onChange={(e) => setDraft({ ...draft, propertyId: e.target.value })} className={field}>
-            <option value="">None</option>
-            {properties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium">
-          Time zone (optional)
-          <input list="zones" value={draft.timeZone} onChange={(e) => setDraft({ ...draft, timeZone: e.target.value })} placeholder={property?.timezone ?? "Uses the property's zone"} className={field} />
-          <datalist id="zones">
-            {ZONES.map((z) => (
-              <option key={z} value={z} />
-            ))}
-          </datalist>
-        </label>
-        <Button type="submit" size="sm" disabled={pending || !draft.name.trim()}>
-          <Plus /> Add {draft.kind}
-        </Button>
-      </form>
-
-      {spaces.length > 8 && <SearchInput value={q} onChange={setQ} placeholder="Search cabins and rooms" />}
-      {spaces.length > 0 && (
-        <ul className="flex max-h-96 flex-col divide-y overflow-y-auto border-t pt-1 text-sm">
-          {listed.map((s) => {
-            const Icon = SPACE_ICON[s.kind];
-            return (
-              <li key={s.id} className="flex flex-wrap items-center gap-2 py-2">
-                <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{s.name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {s.devices} device{s.devices === 1 ? "" : "s"}
-                    {s.bridges > 1 ? ` · ${s.bridges} Bridges` : ""}
-                    {s.propertyName ? ` · ${s.propertyName}` : ""}
-                    {s.timeZone ? ` · ${s.timeZone}` : ""}
-                    {s.ref ? ` · Access Platform ${s.ref}` : ""}
-                  </span>
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Cabin code for ${s.name}`}
-                  title="The cabin name Bobobox AU uses (Access Platform)"
-                  disabled={pending}
-                  onClick={() => setCodeEdit(access?.id === s.id ? undefined : { id: s.id, ref: s.ref ?? "", timeZone: s.timeZone ?? "" })}
-                >
-                  Access Platform
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={`Delete ${s.name}`}
-                  title={s.devices ? "Move or remove its devices first" : `Delete ${s.name}`}
-                  disabled={pending || s.devices > 0}
-                  onClick={() => run(() => deleteSpace(s.id), () => `${s.name} deleted`)}
-                >
-                  <X />
-                </Button>
-                {access?.id === s.id && (
-                  <form
-                    className="flex w-full flex-col gap-2 rounded-lg bg-muted/50 p-2"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const ref = access.ref.trim().toUpperCase();
-                      run(() => updateSpace(s.id, { ref, timeZone: access.timeZone }), () => (ref ? `${s.name} is Access Platform cabin ${ref}` : `${s.name} is no longer an Access Platform cabin`), () => setCodeEdit(undefined));
-                    }}
-                  >
-                    <label className="flex flex-col gap-1 text-xs font-medium">
-                      Cabin code (empty = not a cabin Bobobox AU sells)
-                      <input value={access.ref} maxLength={40} onChange={(e) => setCodeEdit({ ...access, ref: e.target.value })} placeholder="e.g. SYD01-C07" className={cn(field, "uppercase placeholder:normal-case")} />
-                    </label>
-                    <label className="flex flex-col gap-1 text-xs font-medium">
-                      Time zone (required for the Access Platform)
-                      {/* A dropdown, not a suggestion list: a filled-in suggestion field only offers zones matching its text. */}
-                      <select value={access.timeZone} onChange={(e) => setCodeEdit({ ...access, timeZone: e.target.value })} className={field}>
-                        <option value="">None</option>
-                        {[...new Set([...ZONES, ...(access.timeZone ? [access.timeZone] : [])])].map((z) => (
-                          <option key={z} value={z}>
-                            {z}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <Button type="submit" size="sm" disabled={pending}>
-                      Save
-                    </Button>
-                  </form>
-                )}
-              </li>
-            );
-          })}
-        </ul>
       )}
     </section>
   );

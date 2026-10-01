@@ -15,6 +15,7 @@
     "worker": "bun --conditions=react-server scripts/access-worker.ts",
     "access:harness": "bun --conditions=react-server scripts/access-harness.ts",
     "access:bench": "bun --conditions=react-server scripts/access-bench.ts",
+    "access:reset-cabins": "bun --conditions=react-server scripts/access-reset-cabins.ts",
     "experiment": "bun --conditions=react-server scripts/experiment.ts",
     "events": "bun --conditions=react-server scripts/events.ts",
     "db:generate": "drizzle-kit generate",

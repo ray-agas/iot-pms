@@ -11,7 +11,7 @@ import * as secretRoute from "@/app/api/access/v1/credentials/[credentialId]/sec
 import * as windowRoute from "@/app/api/access/v1/credentials/[credentialId]/window/route";
 import * as eventsRoute from "@/app/api/access/v1/events/route";
 
-import { adoptDevice, createSpace, listSpaces, updateSpace } from "../application/device-registry";
+import { adoptDevice, listSpaces, syncCabin } from "../application/device-registry";
 import { MACHINE_SCOPES, recordSync } from "../application/scopes";
 import { getPinKey } from "../config";
 import { decryptPin } from "../crypto/pin-cipher";
@@ -81,9 +81,9 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
       requests = [];
       await recordSync(MACHINE_SCOPES, "harness", db);
       for (const [i, cabin] of (body.cabins ?? DEFAULT_CABINS).entries()) {
-        await createSpace({ name: `Harness ${cabin.cabinRef}`, kind: "cabin" }, "harness", db);
-        const space = (await listSpaces(db)).find((s) => s.name === `Harness ${cabin.cabinRef}`)!;
-        await updateSpace(space.id, { ref: cabin.cabinRef, timeZone: cabin.timeZone }, "harness", db);
+        // As Bobobox AU puts its cabins (catalog plan step 6): the only way a cabin comes to exist.
+        await syncCabin({ cabinRef: cabin.cabinRef, name: "Harness", siteName: "Harness", timeZone: cabin.timeZone, active: true }, "harness", db);
+        const space = (await listSpaces(db)).find((s) => s.ref === cabin.cabinRef)!;
         const add = (role: "door_lock" | "keypad" | "switch" | "bridge", kind: "lock" | "keypad" | "switch" | "bridge", id: string) =>
           adoptDevice({ deviceId: `${id}${String(i).padStart(2, "0")}harness`, kind, spaceId: space.id, role }, "harness", db);
         await add("door_lock", "lock", "IGB4");

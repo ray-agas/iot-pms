@@ -145,6 +145,8 @@ export const spaces = pgTable(
     timeZone: text("time_zone"), // IANA; falls back to the property's
     ref: text("ref").unique("spaces_ref_key"), // Access Platform cabinRef agreed with Bobobox AU (docs/contracts/access-platform-v1.md); null = not an Access Platform cabin
     notes: text("notes"),
+    siteName: text("site_name"), // the Bobobox AU site this cabin belongs to (catalog plan step 6)
+    active: boolean("active").notNull().default(true), // false: AU switched the cabin off; hidden from AU, no new PINs
     createdAt: ts("created_at").notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
   },
