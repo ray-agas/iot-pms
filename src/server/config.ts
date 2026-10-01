@@ -162,7 +162,7 @@ export function parseWebhookConfig(env: Env): WebhookConfig {
   return {
     publicKeyBase64,
     requireValidSignature,
-    fingerprintKey: createHmac("sha256", env.AUTH_SECRET).update("iot-pms/pin-fingerprint/v1").digest("hex"),
+    fingerprintKey: createHmac("sha256", env.AUTH_SECRET).update("iot-pms/pin-fingerprint/v1").digest("hex"), // language-allow(own-name): a hash label; changing it would change every stored fingerprint
     maxBodyBytes: 256 * 1024,
   };
 }
@@ -189,12 +189,12 @@ export function getIgloohomeConfig(): IgloohomeConfig | undefined {
 
 /** Plan F7b: how many cabins/rooms the Devices page watches live at once (default 3, 1–10). */
 export function getMonitorMax(env: Env = process.env): number {
-  const n = Number(env.IOT_PMS_MONITOR_MAX ?? 3);
-  if (!Number.isInteger(n) || n < 1 || n > 10) throw new ConfigError("IOT_PMS_MONITOR_MAX must be a whole number from 1 to 10");
+  const n = Number(env.ACCESS_PLATFORM_MONITOR_MAX ?? 3);
+  if (!Number.isInteger(n) || n < 1 || n > 10) throw new ConfigError("ACCESS_PLATFORM_MONITOR_MAX must be a whole number from 1 to 10");
   return n;
 }
 
 /** Plan F4: the PIN vault key; undefined = vault off (startup refuses that while PIN creation is enabled). */
 export function getPinKey(env: Env = process.env): Buffer | undefined {
-  return parsePinKey(env.IOT_PMS_PIN_KEY);
+  return parsePinKey(env.ACCESS_PLATFORM_PIN_KEY);
 }

@@ -19,7 +19,7 @@ import { openTestDb } from "../helpers/db";
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40); // the vault fingerprint key derives from it
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 const NOW = new Date("2026-10-02T04:00:30Z"); // 14:00:30 in Sydney
@@ -52,7 +52,7 @@ const stay = (over: Record<string, unknown> = {}) => ({
 });
 
 const issue = (db: Db, body: unknown, id: string = randomUUID(), now = NOW, randomPin?: () => string) =>
-  issueCredential(db, { id, body, actor: "client:au/scheduler", client: "au" }, { now, randomPin });
+  issueCredential(db, { id, body, actor: "client:pms/scheduler", client: "pms" }, { now, randomPin });
 
 const errorCode = (reply: { body: unknown }) => (reply.body as { error?: { code: string } }).error?.code;
 
@@ -159,14 +159,14 @@ describe("PUT /credentials/{id} (§4.3)", () => {
 
   test("without the vault key nothing is accepted (503, retryable)", async () => {
     const db = await cabins();
-    const saved = process.env.IOT_PMS_PIN_KEY;
-    delete process.env.IOT_PMS_PIN_KEY;
+    const saved = process.env.ACCESS_PLATFORM_PIN_KEY;
+    delete process.env.ACCESS_PLATFORM_PIN_KEY;
     try {
       const reply = await issue(db, stay());
       expect(reply.status).toBe(503);
       expect(reply.body).toMatchObject({ error: { code: "UNAVAILABLE", retryable: true } });
     } finally {
-      process.env.IOT_PMS_PIN_KEY = saved;
+      process.env.ACCESS_PLATFORM_PIN_KEY = saved;
     }
     expect(await db.select().from(accessPoints)).toEqual([]);
   });

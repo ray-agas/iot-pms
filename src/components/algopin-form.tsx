@@ -309,7 +309,7 @@ export function AlgoPinForm({
                     {result.endAt ? ` → ${result.endAt}` : ""} · pinId {result.pinId ?? "—"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Shown only now. iot-pms stores a fingerprint, not the PIN, so it can match the PIN when the lock reports it was used.
+                    Shown only now. The Access Platform stores a fingerprint, not the PIN, so it can match the PIN when the lock reports it was used.
                     {result.activateByMs ? ` Enter it on the lock before ${fmt(result.activateByMs, tz)}.` : ""}
                   </p>
                 </>

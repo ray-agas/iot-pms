@@ -11,9 +11,9 @@ const formerly = /formerly|was called|renamed from/i;
 const rule = (r: Rule): Rule => ({ ...r, exclude: new RegExp(`${HISTORY.source}${r.exclude ? `|${r.exclude.source}` : ""}`) });
 
 export const RULES: Rule[] = [
-  rule({ id: "system-name", prefer: "PMS (Bobobox PMS), the Access Platform's client; 'AU' only ever means the Australian market", pattern: /\bAU\b|Bobobox AU|client:au|"au"/, exemptLine: formerly }),
+  rule({ id: "system-name", prefer: "PMS (Bobobox PMS), the Access Platform's client; 'AU' only ever means the Australian market", pattern: /(?<!en-)\bAU\b|Bobobox AU|client:au|"au"/, exemptLine: formerly }),
   rule({ id: "own-name", prefer: "Access Platform (access-platform, ACCESS_PLATFORM_): this is not a PMS", pattern: /iot-pms|IoT[ -]PMS|iot_pms|IOT_PMS_/, exemptLine: formerly }),
-  rule({ id: "x3", prefer: "Access Platform", pattern: /\bx3\b/i }),
+  rule({ id: "x3", prefer: "Access Platform", pattern: /\bx3\b/i, exemptLine: formerly }),
   rule({ id: "lock-platform", prefer: "Access Platform", pattern: /lock platform|Lock Platform|lock-platform|LockPlatform/, exemptLine: formerly }),
   rule({
     id: "space",

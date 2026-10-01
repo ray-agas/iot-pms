@@ -16,7 +16,7 @@ import { openTestDb } from "../helpers/db";
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 const NOW = Date.parse("2026-09-30T05:20:00Z");

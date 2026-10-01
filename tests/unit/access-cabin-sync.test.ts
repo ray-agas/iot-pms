@@ -9,15 +9,15 @@ import { createKey } from "@/server/access-platform/keys";
 
 import { openTestDb } from "../helpers/db";
 
-// Catalog plan step 6 (bobobox-au docs/plans/catalog-plan.md; contract §4.1a): cabins come from Bobobox AU. AU puts each
-// cabin by its code; iot-pms keeps one space per code and staff only attach devices to it. iot-pms creates no cabins.
+// Catalog plan step 6 (bobobox-au docs/plans/catalog-plan.md; contract §4.1a): cabins come from Bobobox PMS. PMS puts each
+// cabin by its code; Access Platform keeps one space per code and staff only attach devices to it. The Access Platform creates no cabins.
 
 afterEach(() => setAccessDb(undefined));
 
 async function setup(scopes = ["cabins:read", "cabins:write"]) {
   const db = await openTestDb();
   setAccessDb(db);
-  const key = await createKey({ client: "au", scopes }, "cli", db);
+  const key = await createKey({ client: "pms", scopes }, "cli", db);
   if (!key.ok) throw new Error(key.reason);
   return { db, headers: { authorization: `Bearer ${key.key}`, "content-type": "application/json", "x-actor": "staff:owner@bobobox.test" } };
 }
@@ -28,7 +28,7 @@ const list = async (headers: Record<string, string>) => (await (await getCabins(
 const CABIN = { name: "Cabin 01", siteName: "Bobobox Sydney", timeZone: "Australia/Sydney", active: true };
 
 describe("PUT /cabins/{cabinRef}", () => {
-  test("creates the cabin: one space by its code, named so two sites' 'Cabin 01' never clash; AU then sees it", async () => {
+  test("creates the cabin: one space by its code, named so two sites' 'Cabin 01' never clash; PMS then sees it", async () => {
     const { db, headers } = await setup();
     const res = await put(headers, "SYD01-C01", CABIN);
     expect(res.status).toBe(200);
@@ -45,7 +45,7 @@ describe("PUT /cabins/{cabinRef}", () => {
     expect((await listSpaces(db)).map((s) => [s.ref, s.name, s.timeZone, s.siteName])).toEqual([["SYD01-C01", "Pod 1 · SYD01-C01", "Australia/Brisbane", "Bobobox Sydney CBD"]]);
   });
 
-  test("a cabin switched off is kept, but hidden from AU and refused for new PINs", async () => {
+  test("a cabin switched off is kept, but hidden from the PMS and refused for new PINs", async () => {
     const { db, headers } = await setup();
     await put(headers, "SYD01-C01", CABIN);
     await put(headers, "SYD01-C01", { ...CABIN, active: false });
@@ -61,7 +61,7 @@ describe("PUT /cabins/{cabinRef}", () => {
     expect((await put(headers, "SYD01-C01", { ...CABIN, timeZone: "Mars/Olympus" })).status).toBe(400);
     expect((await put(headers, "SYD01-C01", { ...CABIN, active: "yes" })).status).toBe(400);
     await put(headers, "SYD01-C01", CABIN);
-    expect((await listAudit(10, db)).filter((a) => a.action === "access.cabin_put").map((a) => [a.actor, a.target])).toEqual([["client:au/staff:owner@bobobox.test", "SYD01-C01"]]);
+    expect((await listAudit(10, db)).filter((a) => a.action === "access.cabin_put").map((a) => [a.actor, a.target])).toEqual([["client:pms/staff:owner@bobobox.test", "SYD01-C01"]]);
   });
 
   test("needs cabins:write", async () => {

@@ -14,7 +14,7 @@ import { audit } from "../users";
 // Per-user igloohome scopes (plan F3).
 // - Ceiling: what igloohome grants our client (synced from server-health). A super-admin always has all of it.
 // - Everyone else: the read scopes (Q5) plus what a super-admin assigned, never beyond the ceiling.
-// iot-pms checks these before every operation, and the call itself uses a token requested with exactly these
+// The Access Platform checks these before every operation, and the call itself uses a token requested with exactly these
 // scopes, so igloohome enforces them too.
 
 export interface Ceiling {

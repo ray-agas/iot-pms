@@ -75,7 +75,7 @@ export async function createCustomPinAction(deviceRef: string, raw: CustomPinDra
   }));
 }
 
-/** Bridge job 5. The PIN is typed by the operator (iot-pms never stores PINs). */
+/** Bridge job 5. The PIN is typed by the operator (The Access Platform never stores PINs). */
 export async function deletePinAction(deviceRef: string, pin: string, confirm?: { reason: string; password: string }): Promise<PinJobResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, reason: "Not signed in" };

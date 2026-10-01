@@ -18,7 +18,7 @@ import { DOOR, events, fakeIgloohome, installedDoor, issue, later, lockAnswers, 
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 const jobs = (db: Db) => db.select().from(providerJobs).orderBy(asc(providerJobs.id));
@@ -161,7 +161,7 @@ describe("giving up", () => {
     });
     const id = await installedDoor(db, api, { validUntil: "2026-10-02T17:00:00+10:00" });
     down = true;
-    await revokeCredential(db, { id, body: { reason: "lost_pin", when: "now" }, actor: "client:au" }, { now: later(60) });
+    await revokeCredential(db, { id, body: { reason: "lost_pin", when: "now" }, actor: "client:pms" }, { now: later(60) });
     for (let s = 60; s < 10770; s += 300) await tick(db, api, later(s));
     expect(await status(db, id)).toBe("revoking");
     await tick(db, api, new Date("2026-10-02T07:00:00Z")); // 17:00, the end

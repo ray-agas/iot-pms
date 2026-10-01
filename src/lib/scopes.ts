@@ -10,7 +10,7 @@ export interface ScopeInfo {
   scope: string;
   label: string;
   group: ScopeGroup;
-  /** What iot-pms uses it for; undefined = iot-pms has no feature for it (assigning it grants nothing here). */
+  /** What Access Platform uses it for; undefined = Access Platform has no feature for it (assigning it grants nothing here). */
   usedFor?: string;
 }
 
@@ -56,7 +56,7 @@ export const GROUP_LABEL: Record<ScopeGroup, string> = {
 export const shortScope = (scope: string) => scope.replace(/^igloohomeapi\//, "");
 
 /**
- * What a token may carry (plans F3, F4b): only scopes an iot-pms feature uses, and physical ones (lock/unlock) only
+ * What a token may carry (plans F3, F4b): only scopes an Access Platform feature uses, and physical ones (lock/unlock) only
  * when `physical` is asked for, which only the emergency flow does.
  */
 export function tokenScopes(scopes: string[], physical = false): string[] {

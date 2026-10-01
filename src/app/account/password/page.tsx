@@ -7,7 +7,7 @@ import { PASSWORD_MIN } from "@/server/users";
 
 import { PasswordForm } from "./password-form";
 
-export const metadata: Metadata = { title: "Change password · iot-pms" };
+export const metadata: Metadata = { title: "Change password · Access Platform" };
 
 // Outside the dashboard layout on purpose: users with a temporary password are sent here first.
 export default async function PasswordPage() {

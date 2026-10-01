@@ -160,7 +160,7 @@ export function ScopeEditor({
                     <span className="min-w-0">
                       <span className="block leading-tight">{s.label}</span>
                       <span className="block text-[11px] leading-tight text-muted-foreground">
-                        {!granted ? "Not granted to our client" : read ? "Everyone has this" : (s.usedFor ?? "No iot-pms feature uses this yet")}
+                        {!granted ? "Not granted to our client" : read ? "Everyone has this" : (s.usedFor ?? "No Access Platform feature uses this yet")}
                       </span>
                     </span>
                   </label>

@@ -16,7 +16,7 @@ import { runAccessTick } from "@/server/access-platform/worker";
 import { openTestDb } from "./db";
 
 // Shared Access Platform test setup: one Sydney cabin with a door lock, a bed keypad + switch and a Bridge; a scripted igloohome.
-// Needs AUTH_SECRET and IOT_PMS_PIN_KEY in process.env (set in the test's beforeAll).
+// Needs AUTH_SECRET and ACCESS_PLATFORM_PIN_KEY in process.env (set in the test's beforeAll).
 
 export const DOOR = "IGB401door01";
 export const KEYPAD = "EK2X01keypad";
@@ -86,7 +86,7 @@ export const stay = (over: Record<string, unknown> = {}) => ({
 
 export async function issue(db: Db, over: Record<string, unknown> = {}, now = NOW) {
   const id = randomUUID();
-  const reply = await issueCredential(db, { id, body: stay(over), actor: "client:au/scheduler", client: "au" }, { now });
+  const reply = await issueCredential(db, { id, body: stay(over), actor: "client:pms/scheduler", client: "pms" }, { now });
   expect(reply.status).toBe(202);
   return id;
 }

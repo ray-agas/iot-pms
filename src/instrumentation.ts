@@ -8,7 +8,7 @@ export async function register() {
   // Plan F4: PINs created without the vault would be lost for good, so creating them requires the key.
   const pinFlags = getIgloohomeConfig();
   if ((pinFlags?.enableAlgoPin || pinFlags?.enablePinJobs) && !getPinKey()) {
-    throw new ConfigError("IOT_PMS_PIN_KEY is required while IGLOOHOME_ENABLE_ALGOPIN or IGLOOHOME_ENABLE_PIN_JOBS is true (see .env.example)");
+    throw new ConfigError("ACCESS_PLATFORM_PIN_KEY is required while IGLOOHOME_ENABLE_ALGOPIN or IGLOOHOME_ENABLE_PIN_JOBS is true (see .env.example)");
   }
   getAuthConfig();
   // e.g. REQUIRE_VALID_SIGNATURE=true without a public key: refuse to start instead of 500-ing every webhook.
@@ -18,17 +18,17 @@ export async function register() {
   await getDb();
   // Plan F2 (Q7): empty users table → the .env fallback account becomes the first super-admin.
   const { ensureBootstrap } = await import("@/server/users");
-  if ((await ensureBootstrap(getAuthConfig())) === "created") console.info("[iot-pms] first super-admin created from the .env fallback account");
-  if (process.env.AUTH_FALLBACK_ROLE) console.warn("[iot-pms] AUTH_FALLBACK_ROLE is ignored: the .env account is always super-admin (break-glass). You can remove it.");
+  if ((await ensureBootstrap(getAuthConfig())) === "created") console.info("[access-platform] first super-admin created from the .env fallback account");
+  if (process.env.AUTH_FALLBACK_ROLE) console.warn("[access-platform] AUTH_FALLBACK_ROLE is ignored: the .env account is always super-admin (break-glass). You can remove it.");
   // Plan F7: the env allowlist is copied into the device registry once; after that the registry is the only source.
   const allowed = getIgloohomeConfig()?.allowedDeviceIds;
   if (allowed) {
     const { importAllowlist } = await import("@/server/application/device-registry");
     const imported = await importAllowlist(allowed);
-    if (imported !== "done_before") console.info(`[iot-pms] device registry: imported ${imported} device(s) from IGLOOHOME_ALLOWED_DEVICE_IDS`);
-    else if (allowed.length) console.warn("[iot-pms] IGLOOHOME_ALLOWED_DEVICE_IDS is ignored: the device registry (Devices → Manage) is the allowlist now. You can remove it.");
+    if (imported !== "done_before") console.info(`[access-platform] device registry: imported ${imported} device(s) from IGLOOHOME_ALLOWED_DEVICE_IDS`);
+    else if (allowed.length) console.warn("[access-platform] IGLOOHOME_ALLOWED_DEVICE_IDS is ignored: the device registry (Devices → Manage) is the allowlist now. You can remove it.");
   }
   if (!getIgloohomeConfig()) {
-    console.warn("[iot-pms] igloohome credentials not set — dashboard runs without API access (see .env.example)");
+    console.warn("[access-platform] igloohome credentials not set — dashboard runs without API access (see .env.example)");
   }
 }

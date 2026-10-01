@@ -12,7 +12,7 @@ import { listAudit, listUsers } from "@/server/users";
 
 import { createUserAction, resetPasswordAction, setUserScopesAction, syncScopesAction, updateUserAction } from "./actions";
 
-export const metadata: Metadata = { title: "People · iot-pms" };
+export const metadata: Metadata = { title: "People · Access Platform" };
 
 export default async function PeoplePage() {
   const session = await auth();
@@ -25,7 +25,7 @@ export default async function PeoplePage() {
         <p className="text-sm font-medium text-primary">Super-admin</p>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">People</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Accounts that can sign in to iot-pms. New accounts get a temporary password that must be changed on first sign-in.
+          Accounts that can sign in to the Access Platform. New accounts get a temporary password that must be changed on first sign-in.
         </p>
       </FadeIn>
       <PeopleConsole

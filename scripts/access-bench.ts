@@ -1,6 +1,6 @@
 // Access Platform bench driver (plan step 11, docs/research/igloohome/experiments/EXP-20260930-01-access-platform-bench.md). Run by the user
 // or by Claude with the user watching the locks. It only writes Access Platform intent to the database; `bun run worker` does the
-// lock work. It never prints a PIN: reveal it in iot-pms → Access → PIN vault.
+// lock work. It never prints a PIN: reveal it in the Access Platform → Access → PIN vault.
 //   bun run access:bench issue <start in min> <minutes> [bed]   e.g. issue 3 10
 //   bun run access:bench bed <credentialId>
 //   bun run access:bench extend <credentialId> <extra minutes>

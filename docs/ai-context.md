@@ -1,8 +1,8 @@
-# iot-pms — AI context
+# Access Platform — AI context
 
 > **Words:** the glossary (`../bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`) fixes the project's words; `tests/language/` guards them.
 
-> **Purpose of this file:** persistent context for AI agents and engineers working on iot-pms. It is a living document: read "Keeping This Document Updated" (§17) before you change the code, and update this file in the same change.
+> **Purpose of this file:** persistent context for AI agents and engineers working on the Access Platform. It is a living document: read "Keeping This Document Updated" (§17) before you change the code, and update this file in the same change.
 >
 > **Sources:** written from the code (paths below) and cross-checked with `docs/architecture/*`, `docs/plans/*` and `docs/research/igloohome/*`. Where the two disagree, the code is described and the gap is listed in §15.
 >
@@ -14,12 +14,12 @@
 
 ## 1. What this system is
 
-**iot-pms is a device-management service and showcase for the igloohome smart-lock ecosystem.** It lists and monitors igloohome devices (locks, keypads, bedlock switches, Bridges), groups them into Bobobox **cabins and rooms**, runs Bridge jobs (health checks, PIN writes and deletes, emergency lock/unlock), issues **algoPINs**, keeps every PIN it creates in an **encrypted vault**, and shows what the igloohome API really does (developer mode, experiments, evidence badges).
+**Access Platform is a device-management service and showcase for the igloohome smart-lock ecosystem.** It lists and monitors igloohome devices (locks, keypads, bedlock switches, Bridges), groups them into Bobobox **cabins and rooms**, runs Bridge jobs (health checks, PIN writes and deletes, emergency lock/unlock), issues **algoPINs**, keeps every PIN it creates in an **encrypted vault**, and shows what the igloohome API really does (developer mode, experiments, evidence badges).
 
 - **Owner and context:** Bobobox (internal). It runs on a lab setup with real hardware: a Bridge, a door lock (IGB4), a bedlock switch (SW1X) with its keypad (EK2X), and a second test room (Bridge + DBX2 lock).
 - **Goal stated by the user:** show everything the igloohome API can do, safely.
-- **Relationship to Bobobox AU** (a separate app, repo `../bobobox-au-architecture`, read-only from here): iot-pms is the **Access Platform** ("Access Platform Lock Platform" in AU's context map; renamed 2026-10-01), upstream of the Access context, with an anti-corruption layer. See [`docs/architecture/system-context.md`](architecture/system-context.md).
-- **Out of scope:** reservations, stays and guests. Those belong to Bobobox AU. Do not add stay or reservation logic here.
+- **Relationship to Bobobox PMS** (a separate app, repo `../bobobox-au-architecture`, read-only from here): The Access Platform is the lock system the PMS calls ("LOCK PLATFORM" in the PRD's context map, formerly called "X3 Lock Platform"; renamed 2026-10-01), upstream of the Access context, with an anti-corruption layer. See [`docs/architecture/system-context.md`](architecture/system-context.md).
+- **Out of scope:** reservations, stays and guests. Those belong to Bobobox PMS. Do not add stay or reservation logic here.
 
 ## 2. Architecture at a glance
 
@@ -28,7 +28,7 @@ flowchart LR
   subgraph Browser
     UI[Dashboard pages<br/>React 19 client components]
   end
-  subgraph Next["iot-pms (Next.js 16, Node runtime, 127.0.0.1)"]
+  subgraph Next["The Access Platform (Next.js 16, Node runtime, 127.0.0.1)"]
     Proxy[proxy.ts<br/>session gate]
     Pages[Server components<br/>src/app/(dashboard)]
     Actions[Server actions<br/>*/actions.ts]
@@ -68,8 +68,8 @@ flowchart LR
 |---|---|---|
 | Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
 | Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
-| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `access/v1/**` (machine API for Bobobox AU, Bearer key) |
-| Access Platform lock platform | [`src/server/access-platform/`](../src/server/access-platform) | Bobobox AU's API ([contract](contracts/access-platform-v1.md), [plan](plans/access-platform-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runAccessTick` (end `at_end` revokes; settle the lock's answers: a write installs, a delete removes or leads to the rewrite of a window change; send each access point's `next_action` as job 4 or 5, revoke first, one open job per Bridge, as `machineCaller`), `lifecycle.ts` (`credential.revoked` / `credential.window_changed` once every access point is there), `reader.ts` (`credential.used`, `cabin.connectivity_changed`), `harness.ts` (the contract harness: the real routes + worker, a scripted lock, `/__harness/*` controls; never imported by the app; `http.ts` `setAccessDb` points the routes at its test database), `offline.ts` (the offline PIN: an hourly algoPIN when the cabin is offline 30 min before the stay, whole hours inward; the next part before the current one ends; `credential.failed OFFLINE_WINDOW_TOO_SHORT`) |
+| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `access/v1/**` (machine API for Bobobox PMS, Bearer key) |
+| Access Platform (machine API) | [`src/server/access-platform/`](../src/server/access-platform) | Bobobox PMS's API ([contract](contracts/access-platform-v1.md), [plan](plans/access-platform-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runAccessTick` (end `at_end` revokes; settle the lock's answers: a write installs, a delete removes or leads to the rewrite of a window change; send each access point's `next_action` as job 4 or 5, revoke first, one open job per Bridge, as `machineCaller`), `lifecycle.ts` (`credential.revoked` / `credential.window_changed` once every access point is there), `reader.ts` (`credential.used`, `cabin.connectivity_changed`), `harness.ts` (the contract harness: the real routes + worker, a scripted lock, `/__harness/*` controls; never imported by the app; `http.ts` `setAccessDb` points the routes at its test database), `offline.ts` (the offline PIN: an hourly algoPIN when the cabin is offline 30 min before the stay, whole hours inward; the next part before the current one ends; `credential.failed OFFLINE_WINDOW_TOO_SHORT`) |
 | Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
 | Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
 | Config | [`src/server/config.ts`](../src/server/config.ts), [`.env.example`](../.env.example), [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md) | Every flag and secret |
@@ -95,14 +95,14 @@ flowchart LR
 | **Device kinds** | `lock`, `keypad`, `bridge`, `switch`, `fob`, `unknown`, derived from the device-ID prefix and API type. Full IDs look like `IGB4…`; the UI shows a **display ID** `IGB4••••••d0` | `mapping.ts`, `redaction.ts` |
 | **Bridge** | Wi-Fi hub. Every remote job (1/2/4/5/9/10/15) goes igloohome cloud → Bridge → device over Bluetooth. Links are reported **on the Bridge and keypad records, not on locks** (API) | `health-check.ts` `loadTargets` |
 | **Switch SW1X + keypad EK2X** | **The keypad holds and checks PINs; the switch is the motor.** A PIN typed on the keypad → keypad log 19/20 → switch log 11 (open) → switch log 48 (auto-relock, 4–6 s). The switch cannot hold PINs; the keypad cannot move anything (HW, EXP-20260928-01) | `src/lib/device-support.ts` |
-| **Space** | A Bobobox **cabin or room** (`kind cabin | room`), optionally linked to an igloohome property and time zone. An **Access Platform cabin** also has `ref`, the `cabinRef` agreed with Bobobox AU (e.g. `SYD01-C07`), and must have its own time zone | `spaces` table, `device-registry.ts` |
-| **Device registry** | Devices iot-pms manages, placed in a space with a role (door_lock, bed_lock, keypad, switch, bridge) and `enabled | disabled`. **Enabled managed devices are the allowlist** every guard reads. Adding a Bridge can bring its linked devices along | `managed_devices`, `device-registry.ts` |
+| **Space** | A Bobobox **cabin or room** (`kind cabin | room`), optionally linked to an igloohome property and time zone. An **Access Platform cabin** also has `ref`, the `cabinRef` agreed with Bobobox PMS (e.g. `SYD01-C07`), and must have its own time zone | `spaces` table, `device-registry.ts` |
+| **Device registry** | Devices the Access Platform manages, placed in a space with a role (door_lock, bed_lock, keypad, switch, bridge) and `enabled | disabled`. **Enabled managed devices are the allowlist** every guard reads. Adding a Bridge can bring its linked devices along | `managed_devices`, `device-registry.ts` |
 | **Job** | A Bridge job row (`provider_jobs`), written *before* the POST (so a crash shows "unknown", never nothing). States: `requested → queued → completed | expired | rejected | unknown`. **Settled from the job-complete webhook on read** (`settle()`), otherwise from polling `GET /jobs/{id}` | `health-check.ts` |
 | **algoPIN** | A PIN computed by igloohome, checked offline by the device (no Bridge). Types: one-time, hourly, daily, permanent. Start is hour-aligned. Hourly/daily/permanent must be **typed once within 24 h** or they stop working. **Deterministic:** same device + type + start hour + variance → same PIN; **a deleted algoPIN stays refused** by the device even if re-issued (HW, K8) | `src/lib/algopin-rules.ts`, `access-codes.ts` |
 | **Custom PIN** | A PIN written to the device by Bridge job 4 and deleted by job 5. One-time (`1`, used up by its first entry), duration (`4`), permanent (`2`). igloohome reserves a PIN value per device until it is deleted: a duplicate gets **406** (API) | `src/lib/pin-job-rules.ts`, `pin-jobs.ts` |
 | **PIN fingerprint** | HMAC of a PIN (key derived from `AUTH_SECRET`). Webhook bodies store fingerprints, never PINs; used to match logs to codes | `webhooks.ts` |
-| **PIN vault** | Every PIN iot-pms creates, **encrypted**. Super-admins reveal (audited) and revoke (job 5, audited, step-up) | `pins`, `pin-vault.ts` |
-| **Roles** | `viewer < operator < super_admin` (`atLeast`). "Operator (admin)" label; the admin/operator naming waits for Bobobox AU DDD | `domain/models.ts` |
+| **PIN vault** | Every PIN the Access Platform creates, **encrypted**. Super-admins reveal (audited) and revoke (job 5, audited, step-up) | `pins`, `pin-vault.ts` |
+| **Roles** | `viewer < operator < super_admin` (`atLeast`). "Operator (admin)" label; the admin/operator naming waits for Bobobox PMS DDD | `domain/models.ts` |
 | **Scopes / ceiling** | igloohome OAuth scopes. The **ceiling** is what igloohome grants our client (synced; 20 scopes, E21). Super-admins have the whole ceiling; others have the 4 read scopes plus what a super-admin assigns | `scopes.ts`, `src/lib/scopes.ts` |
 | **Experiment** | A supported job type on a device kind the docs do not list for it (switch, keypad). Super-admin only, needs `IGLOOHOME_ENABLE_EXPERIMENTS=true` plus step-up. Once proven, a combination moves to the device-support table and becomes a regular feature. Combinations proven **not** to work are left out of the pickers (`provenUnsupported`): the switch in Custom/Delete PIN, the keypad in the Emergency panel. They can only be re-tested from Developer → Try it | `safety.ts`, `device-support.ts` |
 | **Step-up** | A reason (10–200 characters) plus the person's **own password** again, for risky actions. A wrong password is audited; 5 wrong ones in 15 min block step-up for that person (in-memory limiter) | `step-up.ts` |
@@ -121,7 +121,7 @@ flowchart LR
   - the device and property lists (**cached 60 s** in-process);
   - the registry, Bridge status (the newest of: type 10 connection event, type 5 lock-log upload = online, a job refused with 406 = offline; `src/lib/bridge-status.ts`), and the last-known state (`device_state`).
 - **No per-device igloohome call** happens in an ordinary render.
-- `/devices` shows **compact cabin/room rows** with URL filters and paging. **Watching** up to `IOT_PMS_MONITOR_MAX` (default 3) cabins loads live detail (`GET /devices/{id}`, reused 30 s unless the device sent an event) and the full topology panel.
+- `/devices` shows **compact cabin/room rows** with URL filters and paging. **Watching** up to `ACCESS_PLATFORM_MONITOR_MAX` (default 3) cabins loads live detail (`GET /devices/{id}`, reused 30 s unless the device sent an event) and the full topology panel.
 - Live updates: `LiveRefresh` polls `/api/activity?after=` every 4 s (database only). It re-renders at once for watched devices; other events refresh at most every 30 s.
 - Lock state on Devices (`getSite`): for locks and switches, the newest report from the device itself wins, from a lock log that locks or unlocks (type 5, `LOCK_STATE_OF_LOG`) or a status check's `lockOpen` (type 3), over the last 7 days (`latestLockEvidence`, `storage/events.ts`). igloohome's `lockStatus` is the fallback, because it lags (the switch's auto-relock never reached it). The detail says which report set it.
 - Custom PIN form: start and end have a minute field (job 4 takes minutes; algoPINs stay whole hours).
@@ -244,17 +244,17 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `api_calls` | Request inspector: every igloohome call, excerpts redacted and IDs masked | Keeps the latest 2,000 rows |
 | `provider_jobs` | Every Bridge job: kind, type, device, Bridge, state, polls, errors, `pin_fingerprint`, `experimental` | Written before the POST |
 | `access_codes` | Issued algoPINs (fingerprint only) | Status derived |
-| `pins` | **Vault:** AES-256-GCM ciphertext (`v1.<iv>.<tag>.<ct>`, device ID as AAD), key version, fingerprint, links to code or jobs | Key `IOT_PMS_PIN_KEY` |
+| `pins` | **Vault:** AES-256-GCM ciphertext (`v1.<iv>.<tag>.<ct>`, device ID as AAD), key version, fingerprint, links to code or jobs | Key `ACCESS_PLATFORM_PIN_KEY` |
 | `users` | Accounts (bcrypt), role, status, `must_change_password` | Case-insensitive unique username and email |
 | `audit_events` | Who did what: sign-in, users, scopes, registry, PIN reveal/revoke, emergency actions, experiments, ID reveals | Display IDs only, never PINs |
 | `spaces` | Cabins and rooms | Unique name (case-insensitive); unique `ref` (Access Platform cabin name, upper-case), and a `ref` needs a `time_zone` (check constraint) |
 | `managed_devices` | The registry / allowlist | Full device IDs |
 | `access_keys` | Access Platform machine keys: client, SHA-256 of the key, scopes, revoked | At most 2 active per client (rotation); the key itself is never stored |
-| `access_credentials` | Access Platform credentials: AU's UUID, cabin (`space_id`), holder, label, window, request hash, revoke fields, `window_change_open` (a `window_changed` event still owed) | One not-revoked credential per cabin per window (checked under a per-cabin advisory lock) |
+| `access_credentials` | Access Platform credentials: PMS's UUID, cabin (`space_id`), holder, label, window, request hash, revoke fields, `window_change_open` (a `window_changed` event still owed) | One not-revoked credential per cabin per window (checked under a per-cabin advisory lock) |
 | `access_points` | One row per credential and lock (`door` = door lock, `bed` = keypad): device, method, `pin_id` → vault, status, `next_action` (`create` = job 4, `delete` = job 5, null = waiting for the lock or done), effective window, the window the last write job carried (`job_from/until`), `first_used_at` / `last_used_at` (credential.used), attempts, `failures` (counted, 6 = give up), `confirming` (an unknown outcome being checked), `next_try_at`, last job | `next_action` + `next_try_at` are the worker's queue (no separate task table) |
 | `access_cursors` | The Access Platform worker's read positions (`webhooks` = last `webhook_events` id read) | Moved in the same transaction as the events it produced |
-| `access_cabin_links` | The link state last reported to AU per Access Platform cabin (state, since, neutral signal) | `cabin.connectivity_changed` only on a change; an offline only after 60 s |
-| `access_events` | The Access Platform journal read by AU (`GET /events`): seq, `evt_` id, type, credential, cabin, data | **Append-only** (trigger refuses UPDATE, DELETE, TRUNCATE); writers take one advisory lock so `seq` follows commit order; never a PIN |
+| `access_cabin_links` | The link state last reported to the PMS per Access Platform cabin (state, since, neutral signal) | `cabin.connectivity_changed` only on a change; an offline only after 60 s |
+| `access_events` | The Access Platform journal read by the PMS (`GET /events`): seq, `evt_` id, type, credential, cabin, data | **Append-only** (trigger refuses UPDATE, DELETE, TRUNCATE); writers take one advisory lock so `seq` follows commit order; never a PIN |
 | `device_state` | Last-known battery, lock state, last sync per device | Written by live detail |
 | `scope_syncs` | Ceiling history (latest wins) | |
 | `user_scopes` | Assigned scopes per user | Read scopes implicit |
@@ -268,7 +268,7 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | Proxy (`src/proxy.ts` → `authorized`) | Every route except `api/auth`, `api/webhooks`, `api/access`, `login` and static files needs a session; a temporary password redirects everything to `/account/password` |
 | Server actions | Each re-checks the session and role itself (`atLeast`, `requireRole`, local `superAdmin()` helpers) and rebuilds its input |
 | Roles | Viewer: reads. Operator: health checks, PIN jobs and algoPINs **if their scopes allow**. Super-admin: everything, including registry, people, scopes, vault reveal/revoke, emergency lock/unlock, experiments, Reveal ID, job 15 |
-| Scopes | Checked before every igloohome operation; the call uses a token with exactly the caller's usable scopes (`tokenScopes`: no scope without an iot-pms feature; physical scopes only in the emergency token) |
+| Scopes | Checked before every igloohome operation; the call uses a token with exactly the caller's usable scopes (`tokenScopes`: no scope without an Access Platform feature; physical scopes only in the emergency token) |
 | Step-up | Reason and own password for emergency lock/unlock, job 15, experiments and vault revoke |
 | Access Platform machine API (`/api/access/v1`) | No staff session: each route calls `accessHandle` (`src/server/access-platform/http.ts`), which needs `Authorization: Bearer <key>` with the route's scope (`cabins:read`, `credentials:write`, `credentials:read`, `credentials:reveal`, `events:read`). 401 `UNAUTHENTICATED`, 403 `SCOPE_MISSING`; the actor is `client:<name>` or `client:<name>/<X-Actor>`; responses are `no-store`; an unexpected error is a 503 that never echoes the cause |
 | Pages | Super-admin pages (`/people`, `/devices/manage`) return not-found for others |
@@ -277,14 +277,14 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 
 Full list: [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md).
 
-- **Secrets:** `AUTH_SECRET`, igloohome client ID/secret, `DATABASE_URL`, `IOT_PMS_PIN_KEY`, Postgres passwords, `AUTH_FALLBACK_PASSWORD_HASH_B64`.
+- **Secrets:** `AUTH_SECRET`, igloohome client ID/secret, `DATABASE_URL`, `ACCESS_PLATFORM_PIN_KEY`, Postgres passwords, `AUTH_FALLBACK_PASSWORD_HASH_B64`.
 - **Risk flags (default off):** `IGLOOHOME_ENABLE_BRIDGE_JOBS` (9/10/15, Bridge diagnostics), `IGLOOHOME_ENABLE_PIN_JOBS` (4/5), `IGLOOHOME_ENABLE_ALGOPIN`, `IGLOOHOME_ENABLE_REMOTE_LOCK` (1/2), `IGLOOHOME_ENABLE_EXPERIMENTS`. The lab install keeps remote lock and experiments on as a showcase (user decision).
 - **Startup refuses to run** if:
   - scopes are empty;
   - the auth config is invalid;
   - strict webhook mode is on without a key;
-  - `IOT_PMS_MONITOR_MAX` is out of range;
-  - PIN creation is on without `IOT_PMS_PIN_KEY`;
+  - `ACCESS_PLATFORM_MONITOR_MAX` is out of range;
+  - PIN creation is on without `ACCESS_PLATFORM_PIN_KEY`;
   - or the database is unreachable.
 - **Deprecated:** `IGLOOHOME_ALLOWED_DEVICE_IDS` (imported once into the registry) and `AUTH_FALLBACK_ROLE` (ignored). Both warn at startup.
 
@@ -292,13 +292,13 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 
 | Decision | Why | Source |
 |---|---|---|
-| A separate worker process (`bun run worker`) for the Access Platform lock work; Next.js only answers requests | Next.js cannot run loops; the same pattern as Bobobox AU (plan decision X2) | `scripts/access-worker.ts`, `src/server/access-platform/worker.ts` |
-| Server actions + server components for staff; one versioned machine API, `/api/access/v1`, for Bobobox AU only | Staff guards stay on the server; Access Platform is the first outside client (plan decision X7) | `src/app`, `src/server/access-platform` |
+| A separate worker process (`bun run worker`) for the Access Platform lock work; Next.js only answers requests | Next.js cannot run loops; the same pattern as Bobobox PMS (plan decision X2) | `scripts/access-worker.ts`, `src/server/access-platform/worker.ts` |
+| Server actions + server components for staff; one versioned machine API, `/api/access/v1`, for Bobobox PMS only | Staff guards stay on the server; Access Platform is the first outside client (plan decision X7) | `src/app`, `src/server/access-platform` |
 | Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`, integration-architecture §4.2 |
-| Postgres + Drizzle, PGlite for tests | Shared server with Bobobox AU (separate databases); typed queries | plan F1/F1b |
+| Postgres + Drizzle, PGlite for tests | Shared server with Bobobox PMS (separate databases); typed queries | plan F1/F1b |
 | Registry = allowlist | Devices must be deliberately managed before any job | plan F7 |
 | No per-device calls on render; watch up to 3 | igloohome rate limits at scale (1,389 detail calls/day with 6 devices before F7b) | plan F7b |
-| Per-user tokens with the user's scopes | igloohome enforces what iot-pms allows (two layers) | plan F3 |
+| Per-user tokens with the user's scopes | igloohome enforces what the Access Platform allows (two layers) | plan F3 |
 | Encrypted vault, reveal on demand | Super-admins must see and revoke every PIN; audited | plan F4 |
 | Settle jobs from webhooks on read; intake only stores | Found in E22: jobs stuck "queued"; intake must never fail a delivery | EXP-20260927-02 |
 | Proven device/job table instead of the docs' "locks only" | The docs do not cover SW1X/EK2X; hardware tests do | EXP-20260928-01 |
@@ -312,7 +312,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 4. Only enabled managed devices (and their managed Bridge) can receive jobs.
 5. One job in flight per device; **at most 2 job starts per Bridge in any rolling minute** (igloohome support: "the bridge currently handles 2 jobs per minute", DOC; refused jobs don't count); the Bridge-diagnostics 5-minute rule; honour 429 `Retry-After`; 3 unlocks per device per 10 min.
 6. Lock/unlock, job 15, experiments and vault revoke require step-up.
-7. Tokens: never without explicit scopes (except the one-off sync); never a scope without an iot-pms feature; physical scopes only in the emergency token.
+7. Tokens: never without explicit scopes (except the one-off sync); never a scope without an Access Platform feature; physical scopes only in the emergency token.
 8. Browser views carry **display IDs only**. Full IDs are revealed on request to super-admins only (audited).
 9. PINs: vault ciphertext only; fingerprints elsewhere; never in logs, audit rows, API-call excerpts or webhook bodies.
 10. A delete or first use counts for a PIN only **on the same device and after it was issued** (PIN values repeat: deterministic algoPINs, reused custom PINs).
@@ -331,9 +331,9 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 - **Progress logs:**
   - [`docs/plans/iot-pms-platform-foundation-plan.md`](plans/iot-pms-platform-foundation-plan.md) (most recent);
   - [`docs/plans/igloohome-implementation-plan.md`](plans/igloohome-implementation-plan.md) §21 (slice 1 / M5);
-  - `docs/plans/slice-2-guest-stay-access-plan.md` is **superseded**: stays belong to Bobobox AU.
-  - [`docs/contracts/access-platform-v1.md`](contracts/access-platform-v1.md): the **agreed AU ↔ iot-pms contract** (2026-09-30), not implemented yet. It covers the calls, events feed, errors and machine sign-in, in vendor-neutral terms.
-  - [`docs/plans/bobobox-au-access-platform-draft.md`](plans/bobobox-au-access-platform-draft.md): **parked draft**, no code; iot-pms as AU's Access Platform lock platform (one Bridge per cabin). `docs/research/igloohome/13-make-beds24-integration.md` is a reference note on an integration iot-pms does **not** use.
+  - `docs/plans/slice-2-guest-stay-access-plan.md` is **superseded**: stays belong to Bobobox PMS.
+  - [`docs/contracts/access-platform-v1.md`](contracts/access-platform-v1.md): the **agreed PMS ↔ Access Platform contract** (2026-09-30), not implemented yet. It covers the calls, events feed, errors and machine sign-in, in vendor-neutral terms.
+  - [`docs/plans/bobobox-au-access-platform-draft.md`](plans/bobobox-au-access-platform-draft.md): **parked draft**, no code; the Access Platform as the PMS's lock system (one Bridge per cabin). `docs/research/igloohome/13-make-beds24-integration.md` is a reference note on an integration Access Platform does **not** use.
 
 ## 15. Known limitations, gaps and open items
 
@@ -347,7 +347,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 | Access page scale | The Issued list loads 100 codes and filters in the browser; per-code log lookups (`firstUse`, `deletesOf`) become heavy past a few hundred |
 | Door sensor | Fitted 2026-09-29 (user, HW): `doorOpen` 0/1 confirmed; the lock re-locks about 30 s after an unlock with the door closed, and when the door closes (set in the igloohome app, delay down to 1 s; the bench lock uses 3 s). Whether 30 s is configurable: unknown |
 | Not yet tried | Deleting an algoPIN from the keypad **before** first use; keypad PIN capacity; wrong-PIN lockout |
-| Naming | "Operator (admin)" and the Access vocabulary wait for Bobobox AU's DDD context map (Access Platform contract) |
+| Naming | "Operator (admin)" and the Access vocabulary wait for Bobobox PMS's DDD context map (Access Platform contract) |
 | Trial | The igloohome trial ends **2026-10-17** |
 | Docs drift | `CLAUDE.md` is the research-phase brief (it says not to build the dashboard before review). The dashboard now exists; this file describes the current system |
 
@@ -398,13 +398,13 @@ Update this file **in the same change** when any of these change:
 3. Update the "Last full review" date at the top when you re-check the whole file.
 4. Record the change in the plan progress log (`docs/plans/`).
 
-## Cabins come from Bobobox AU (catalog plan step 6, 2026-10-01)
+## Cabins come from Bobobox PMS (catalog plan step 6, 2026-10-01)
 - `PUT /api/access/v1/cabins/{cabinRef}` (scope `cabins:write`, contract §4.1a) → `syncCabin` in `device-registry.ts`. It is the only way a cabin comes to exist.
   - One space per code, named "name · code". The new columns are `spaces.site_name` and `spaces.active` (migration `0014`).
   - An inactive cabin is hidden from `GET /cabins` and gets no new credentials.
 - Staff can no longer create, rename or delete cabins: the space actions are gone, and the Devices → Manage "Cabins" panel is read-only and grouped by site. Device pickers offer only synced cabins that are on.
-- `bun run access:reset-cabins` (`reset.ts`) is the one-time dev reset, and runs only with `IOT_PMS_ALLOW_CABIN_RESET=yes`.
+- `bun run access:reset-cabins` (`reset.ts`) is the one-time dev reset, and runs only with `ACCESS_PLATFORM_ALLOW_CABIN_RESET=yes`.
   - It clears the spaces and every Access Platform record.
   - It keeps the devices (unassigned), the keys, and the job and webhook history.
-  - Event numbers carry on, so AU's feed position stays valid.
+  - Event numbers carry on, so PMS's feed position stays valid.
 - `createSpace` / `updateSpace` / `deleteSpace` remain only for tests.

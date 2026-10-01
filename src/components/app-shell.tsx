@@ -40,7 +40,7 @@ function Brand() {
         <KeySquare className="size-5" aria-hidden />
       </span>
       <span className="flex flex-col leading-tight">
-        <span className="text-sm font-semibold tracking-tight">iot-pms</span>
+        <span className="text-sm font-semibold tracking-tight">The Access Platform</span>
         <span className="text-[11px] text-muted-foreground">igloohome lab</span>
       </span>
     </Link>

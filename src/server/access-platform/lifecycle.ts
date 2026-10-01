@@ -47,7 +47,7 @@ export type FailReason = "LOCK_UNREACHABLE" | "OFFLINE_WINDOW_TOO_SHORT" | "LOCK
 
 /**
  * credential.failed (contract §7.2): this access point will not get the PIN; nothing more is sent for it. An audit
- * row tells staff (the Registry and Access activity show it). AU's reaction is the FR-505 ladder (an ops alert in the slice).
+ * row tells staff (the Registry and Access activity show it). PMS's reaction is the FR-505 ladder (an ops alert in the slice).
  */
 export async function failAccessPoint(tx: Db, ap: { id: number; credentialId: string; accessPoint: string }, reason: FailReason, now: Date): Promise<void> {
   const [c] = await tx.select({ cabinRef: spaces.ref }).from(accessCredentials).innerJoin(spaces, eq(spaces.id, accessCredentials.spaceId)).where(eq(accessCredentials.id, ap.credentialId));

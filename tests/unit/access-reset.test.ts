@@ -9,13 +9,13 @@ import { createKey } from "@/server/access-platform/keys";
 
 import { accessCabin, fakeIgloohome, installedDoor } from "../helpers/access-platform";
 
-// Catalog plan step 6: the one-time dev reset before cabins come from Bobobox AU. It clears the hand-made cabins and every
+// Catalog plan step 6: the one-time dev reset before cabins come from Bobobox PMS. It clears the hand-made cabins and every
 // Access Platform record, and keeps what is needed to connect the hardware again: the devices, their kinds, Bridge links
 // and status, the job and webhook history, and the machine keys. Devices are left without a cabin.
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 describe("resetCabins", () => {
@@ -29,11 +29,11 @@ describe("resetCabins", () => {
     expect(await listSpaces(db)).toEqual(spacesBefore); // nothing changed yet
   });
 
-  test("clears cabins and Access Platform records; keeps devices (unassigned), keys, and the job history", async () => {
+  test("clears cabins and the Access Platform records; keeps devices (unassigned), keys, and the job history", async () => {
     const db = await accessCabin();
     const { api } = fakeIgloohome();
     await installedDoor(db, api);
-    await createKey({ client: "au", scopes: ["cabins:read"] }, "cli", db);
+    await createKey({ client: "pms", scopes: ["cabins:read"] }, "cli", db);
     const devicesBefore = await listManaged(db);
     const jobsBefore = (await db.select().from(providerJobs)).length;
 

@@ -31,7 +31,7 @@ export const JOB_SCOPE: Record<JobKind, string> = {
   pull_logs: "igloohomeapi/get-activity-logs-bridge-proxied-job",
 };
 
-/** Plan G1: kinds iot-pms lets a super-admin experiment on (the docs list Bridge jobs for locks only). */
+/** Plan G1: kinds Access Platform lets a super-admin experiment on (the docs list Bridge jobs for locks only). */
 const EXPERIMENT_KINDS: DeviceKind[] = ["lock", "switch", "keypad"];
 /** Jobs that need a reason and the person's password every time, experiment or not. */
 export const CONFIRM_KINDS: JobKind[] = ["remote_lock", "remote_unlock", "pull_logs"];
@@ -100,8 +100,8 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
 
   const bridgeId = isBridgeJob ? input.device.id : input.bridgeId;
   if (!bridgeId) return deny("No Bridge link reported by the API for this device");
-  if (!input.allowlist.includes(input.device.id)) return deny("Device is not managed by iot-pms, or is disabled (Devices → Manage)");
-  if (!input.allowlist.includes(bridgeId)) return deny("Bridge is not managed by iot-pms, or is disabled (Devices → Manage)");
+  if (!input.allowlist.includes(input.device.id)) return deny("Device is not managed by the Access Platform, or is disabled (Devices → Manage)");
+  if (!input.allowlist.includes(bridgeId)) return deny("Bridge is not managed by the Access Platform, or is disabled (Devices → Manage)");
 
   // One job at a time per device: a second request while one is queued only adds load on the lock.
   const inFlight = input.recentJobs.find(
@@ -164,7 +164,7 @@ export interface AlgoPinIssueInput {
 export function checkAlgoPinIssue(input: AlgoPinIssueInput): { allowed: true } | { allowed: false; reason: string } {
   if (!atLeast(input.role, "operator")) return { allowed: false, reason: "Operator role required" };
   if (!input.enabled) return { allowed: false, reason: "algoPIN creation is off (IGLOOHOME_ENABLE_ALGOPIN is not true)" };
-  if (!input.allowlist.includes(input.deviceId)) return { allowed: false, reason: "Device is not managed by iot-pms, or is disabled (Devices → Manage)" };
+  if (!input.allowlist.includes(input.deviceId)) return { allowed: false, reason: "Device is not managed by the Access Platform, or is disabled (Devices → Manage)" };
   if (!input.algoPinCapable) return { allowed: false, reason: "igloohome does not list this device as algoPIN-capable" };
   const why = scopeDenial(input.scope, { scopes: input.grantedScopes, ceiling: input.ceiling ?? input.grantedScopes });
   if (why) return { allowed: false, reason: why };

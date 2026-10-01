@@ -4,6 +4,6 @@ export { auth as proxy } from "@/auth";
 
 export const config = {
   // api/webhooks is public on purpose (igloohome posts events there); it has its own signature check.
-  // api/access is the machine API for Bobobox AU: every route checks its Bearer key and scope (src/server/access-platform/http.ts).
+  // api/access is the machine API for Bobobox PMS: every route checks its Bearer key and scope (src/server/access-platform/http.ts).
   matcher: ["/((?!api/auth|api/webhooks|api/access|login|_next/static|_next/image|favicon.ico).*)"],
 };

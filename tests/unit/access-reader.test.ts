@@ -16,7 +16,7 @@ import { BRIDGE, DOOR, KEYPAD, NOW, events, fakeIgloohome, installedDoor, later,
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 const fingerprintOf = async (db: Db, deviceId: string) => (await db.select().from(pins).where(eq(pins.deviceId, deviceId)))[0].fingerprint;
@@ -88,7 +88,7 @@ describe("credential.used (§5.2)", () => {
     const db = await accessCabin();
     const { api } = fakeIgloohome();
     const id = await installedDoor(db, api);
-    await addAccessPoint(db, { id, accessPoint: "bed", actor: "client:au" }, { now: later(40) });
+    await addAccessPoint(db, { id, accessPoint: "bed", actor: "client:pms" }, { now: later(40) });
     await tick(db, api, later(40));
     await lockAnswers(db, "job-2", 0);
     await tick(db, api, later(60));

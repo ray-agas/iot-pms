@@ -11,7 +11,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/access/v1/ca
   });
 }
 
-// §4.1a: Bobobox AU puts its cabins here, by their code; it is the only way a cabin comes to exist (catalog plan step 6).
+// §4.1a: Bobobox PMS puts its cabins here, by their code; it is the only way a cabin comes to exist (catalog plan step 6).
 export async function PUT(request: Request, ctx: RouteContext<"/api/access/v1/cabins/[cabinRef]">) {
   const { cabinRef } = await ctx.params;
   return accessHandle(request, "cabins:write", async ({ db, actor }) => {

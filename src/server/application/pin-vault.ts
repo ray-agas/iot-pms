@@ -16,9 +16,9 @@ import { firstUse, listAccessCodes } from "./access-codes";
 import { getJob } from "./health-check";
 import { DEFAULT_JOB_WINDOW_MS } from "./safety";
 
-// PIN vault (plan F4). Every PIN iot-pms creates is stored encrypted. Operators see it once, at creation; a
+// PIN vault (plan F4). Every PIN the Access Platform creates is stored encrypted. Operators see it once, at creation; a
 // super-admin can reveal any stored PIN and revoke it with one click (job 5). Reveals and revokes are audited.
-// With no IOT_PMS_PIN_KEY the vault is off: nothing is stored (startup refuses that while PIN creation is on).
+// With no ACCESS_PLATFORM_PIN_KEY the vault is off: nothing is stored (startup refuses that while PIN creation is on).
 
 export const vaultEnabled = () => Boolean(getPinKey());
 
@@ -64,7 +64,7 @@ export async function storePin(input: StoreInput, db?: Db): Promise<number | und
     const [row] = await (db ?? (await getDb())).insert(pins).values(vaultRow(input, key)).returning({ id: pins.id });
     return row.id;
   } catch (error) {
-    console.error("[iot-pms] PIN vault insert failed (the PIN itself was created):", (error as Error).message);
+    console.error("[access-platform] PIN vault insert failed (the PIN itself was created):", (error as Error).message);
     return undefined;
   }
 }
@@ -128,7 +128,7 @@ export async function revokeBlocked(row: typeof pins.$inferSelect, db?: Db, now 
 /** Decrypts one stored PIN. The caller must be a super-admin (checked in the action). Audited. */
 export async function revealPin(id: number, actor: string, db?: Db): Promise<{ ok: true; pin: string } | { ok: false; reason: string }> {
   const key = getPinKey();
-  if (!key) return { ok: false, reason: "The PIN vault is off (IOT_PMS_PIN_KEY is not set)" };
+  if (!key) return { ok: false, reason: "The PIN vault is off (ACCESS_PLATFORM_PIN_KEY is not set)" };
   const d = db ?? (await getDb());
   const [row] = await d.select().from(pins).where(eq(pins.id, id));
   if (!row) return { ok: false, reason: "No such PIN" };

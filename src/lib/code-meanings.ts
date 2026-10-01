@@ -52,7 +52,7 @@ const OUTCOME: Record<string, string> = {
   unsupported: "Not supported by this model (418)",
   rate_limited: "Rate limited (429)",
   contract: "Response did not match the documented shape",
-  forbidden_operation: "Blocked by iot-pms safety rules",
+  forbidden_operation: "Blocked by the Access Platform safety rules",
   rejected: "Rejected before or by igloohome",
   not_configured: "igloohome credentials are not set",
 };
@@ -97,7 +97,7 @@ export function decode(kind: CodeKind, value: string | number, opts: { meaning?:
     case "http":
       return { title: `HTTP ${n}`, meaning: opts.meaning ?? HTTP[n] ?? (n >= 500 ? "igloohome server error" : "Not documented"), source: "02-endpoint-inventory.md" };
     case "outcome":
-      return { title: `Outcome ${value}`, meaning: opts.meaning ?? OUTCOME[String(value)] ?? "Unknown outcome", source: "iot-pms errors.ts" };
+      return { title: `Outcome ${value}`, meaning: opts.meaning ?? OUTCOME[String(value)] ?? "Unknown outcome", source: "The Access Platform errors.ts" };
     case "model": {
       const { prefix, model } = lookupModel(String(value));
       return {

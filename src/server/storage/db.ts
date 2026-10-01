@@ -34,7 +34,7 @@ async function adoptLegacySchema(sql: postgres.Sql) {
     if (n === 0) await tx`INSERT INTO drizzle.__drizzle_migrations (hash, created_at) VALUES (${baseline.hash}, ${baseline.folderMillis})`;
     await tx`DROP TABLE public.schema_migrations`;
   });
-  console.info("[iot-pms] adopted the existing database as the Drizzle baseline");
+  console.info("[access-platform] adopted the existing database as the Drizzle baseline");
 }
 
 export async function openPostgres(url: string): Promise<Db> {

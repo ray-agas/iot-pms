@@ -31,10 +31,10 @@ export interface SpaceItem {
   name: string;
   kind: SpaceKind;
   timeZone?: string;
-  ref?: string; // the cabin code (from Bobobox AU)
+  ref?: string; // the cabin code (from Bobobox PMS)
   propertyName?: string;
-  siteName?: string; // the Bobobox AU site
-  active?: boolean; // false: switched off in AU
+  siteName?: string; // the Bobobox PMS site
+  active?: boolean; // false: switched off in the PMS
   devices: number;
   bridges: number;
 }
@@ -217,7 +217,7 @@ export function DeviceRegistryConsole(props: Props) {
           <AlertDialogHeader>
             <AlertDialogTitle>Stop managing {removing ? label(removing) : "this device"}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Nothing changes on the lock or in igloohome, and existing PINs keep working. iot-pms will refuse jobs on it until it is added again. To pause it
+              Nothing changes on the lock or in igloohome, and existing PINs keep working. The Access Platform will refuse jobs on it until it is added again. To pause it
               instead, use Disable.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -395,7 +395,7 @@ function SpaceSelect({
   return (
     <select {...rest} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(field, "w-auto max-w-56")}>
       <option value="">{empty}</option>
-      {/* Only cabins from Bobobox AU that are on; a device's current place stays listed so the choice is not lost. */}
+      {/* Only cabins from Bobobox PMS that are on; a device's current place stays listed so the choice is not lost. */}
       {spaces.filter((s) => (s.ref && s.active !== false) || String(s.id) === value).map((s) => (
         <option key={s.id} value={s.id}>
           {spaceLabel(s)}
@@ -713,22 +713,22 @@ function ManagedRow({
 // --- Cabins & rooms ------------------------------------------------------------------------------
 
 /**
- * The cabins iot-pms knows (catalog plan step 6). They come only from Bobobox AU, which owns sites, room types and
- * cabins; staff here attach devices to them. Read-only: name, code and time zone are AU's.
+ * The cabins the Access Platform knows (catalog plan step 6). They come only from Bobobox PMS, which owns sites, room types and
+ * cabins; staff here attach devices to them. Read-only: name, code and time zone are PMS's.
  */
 function SpacesPanel({ spaces }: Props) {
   const [q, setQ] = useState("");
   const listed = spaces.filter((s) => matches(q, s.name, s.siteName));
-  const sites = [...new Set(listed.map((s) => s.siteName ?? "Not from Bobobox AU"))];
+  const sites = [...new Set(listed.map((s) => s.siteName ?? "Not from Bobobox PMS"))];
   return (
     <section aria-labelledby="spaces" className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
       <h2 id="spaces" className="font-semibold">
         Cabins <span className="text-sm font-normal text-muted-foreground">({spaces.length})</span>
       </h2>
-      <p className="text-xs text-muted-foreground">Cabins come from Bobobox AU (Admin → site → Cabins). Here you attach the Bridge and the locks to them.</p>
+      <p className="text-xs text-muted-foreground">Cabins come from Bobobox PMS (Admin → site → Cabins). Here you attach the Bridge and the locks to them.</p>
       {spaces.length > 8 && <SearchInput value={q} onChange={setQ} placeholder="Search cabins" />}
       {spaces.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No cabins yet. Add them to a site in Bobobox AU; they appear here within seconds.</p>
+        <p className="text-sm text-muted-foreground">No cabins yet. Add them to a site in Bobobox PMS; they appear here within seconds.</p>
       ) : (
         <div className="flex max-h-96 flex-col gap-3 overflow-y-auto border-t pt-2">
           {sites.map((site) => (
@@ -736,7 +736,7 @@ function SpacesPanel({ spaces }: Props) {
               <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{site}</h3>
               <ul className="flex flex-col divide-y text-sm">
                 {listed
-                  .filter((s) => (s.siteName ?? "Not from Bobobox AU") === site)
+                  .filter((s) => (s.siteName ?? "Not from Bobobox PMS") === site)
                   .map((s) => {
                     const Icon = SPACE_ICON[s.kind];
                     return (
@@ -751,7 +751,7 @@ function SpacesPanel({ spaces }: Props) {
                           </span>
                         </span>
                         {!s.ref && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">made here (old)</span>}
-                        {s.active === false && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">switched off in AU</span>}
+                        {s.active === false && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">switched off in the PMS</span>}
                       </li>
                     );
                   })}

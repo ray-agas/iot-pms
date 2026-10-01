@@ -24,7 +24,7 @@ import { openTestDb } from "../helpers/db";
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 const s = (name: string) => `igloohomeapi/${name}`;
@@ -57,7 +57,7 @@ async function cabin() {
 async function issue(db: Db, over: Record<string, unknown> = {}) {
   const id = randomUUID();
   const body = { cabinRef: "SYD01-C01", holderRef: "res_1", label: "K7M3PQ", validFrom: "2026-10-02T15:00:00+10:00", validUntil: "2026-10-04T11:15:00+10:00", accessPoints: ["door"], ...over };
-  const reply = await issueCredential(db, { id, body, actor: "client:au/scheduler", client: "au" }, { now: NOW });
+  const reply = await issueCredential(db, { id, body, actor: "client:pms/scheduler", client: "pms" }, { now: NOW });
   expect(reply.status).toBe(202);
   return id;
 }
@@ -82,7 +82,7 @@ describe("sending (plan §5.2)", () => {
     await tick(db, api);
     expect(calls).toEqual([
       [DOOR, BRIDGE, { jobType: 4, jobData: { accessName: "K7M3PQ", pin: await vaultPin(db, DOOR), pinType: 4, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:15:00+11:00" } }],
-    ]); // Sydney moves to daylight time on 4 October 2026: the same instant as AU's 11:15+10:00, in the lock's local time
+    ]); // Sydney moves to daylight time on 4 October 2026: the same instant as PMS's 11:15+10:00, in the lock's local time
     const [job] = await db.select().from(providerJobs);
     expect(job).toMatchObject({ actor: "access:worker", kind: "pin_create", state: "queued", providerJobId: "job-1" });
     const [ap] = await db.select().from(accessPoints).where(eq(accessPoints.credentialId, id));
@@ -192,7 +192,7 @@ describe("GET /credentials/{id}/secret (§4.7)", () => {
   test("409 until installed, then the value per installed access point, audited with the actor and never logged", async () => {
     const db = await cabin();
     const id = await issue(db);
-    const early = await revealCredential(db, id, "client:au/scheduler");
+    const early = await revealCredential(db, id, "client:pms/scheduler");
     expect([early.status, (early.body as { error: { code: string } }).error.code]).toEqual([409, "NOT_INSTALLED"]);
 
     const { api } = fakeIgloohome();
@@ -200,19 +200,19 @@ describe("GET /credentials/{id}/secret (§4.7)", () => {
     await lockAnswers(db, "job-1", 0);
     await tick(db, api, later(30));
     const pin = await vaultPin(db, DOOR);
-    expect(await revealCredential(db, id, "client:au/scheduler")).toEqual({ status: 200, body: { credentialId: id, values: [{ accessPoint: "door", pin, method: "standard" }] } });
+    expect(await revealCredential(db, id, "client:pms/scheduler")).toEqual({ status: 200, body: { credentialId: id, values: [{ accessPoint: "door", pin, method: "standard" }] } });
 
     const reveals = (await listAudit(10, db)).filter((e) => e.action === "access.reveal");
-    expect(reveals).toEqual([expect.objectContaining({ actor: "client:au/scheduler", target: "SYD01-C01" })]);
+    expect(reveals).toEqual([expect.objectContaining({ actor: "client:pms/scheduler", target: "SYD01-C01" })]);
     expect(JSON.stringify(await listAudit(50, db))).not.toContain(pin);
   });
 
   test("unknown is 404; revoked is 410", async () => {
     const db = await cabin();
     const id = await issue(db);
-    expect((await revealCredential(db, randomUUID(), "client:au")).status).toBe(404);
+    expect((await revealCredential(db, randomUUID(), "client:pms")).status).toBe(404);
     await db.update(accessCredentials).set({ revokedAt: later(1) }).where(eq(accessCredentials.id, id));
-    const gone = await revealCredential(db, id, "client:au");
+    const gone = await revealCredential(db, id, "client:pms");
     expect([gone.status, (gone.body as { error: { code: string } }).error.code]).toEqual([410, "CREDENTIAL_REVOKED"]);
   });
 });

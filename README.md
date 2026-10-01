@@ -1,4 +1,4 @@
-# iot-pms
+# Access Platform
 
 Device-management service and showcase for the igloohome smart-lock ecosystem (locks, keypads, bedlock switches, Bridges) at Bobobox: cabins and rooms, Bridge jobs, algoPINs, an encrypted PIN vault, emergency lock/unlock and a developer view of the API.
 
@@ -12,7 +12,7 @@ Stack: Next.js 16 (App Router, TypeScript) · Auth.js v5 · Postgres 17 + Drizzl
 bun install
 cp .env.example .env            # never commit .env
 colima start && docker compose up -d db   # Postgres (see db/README.md); set DATABASE_URL
-openssl rand -base64 32         # → AUTH_SECRET, and another for IOT_PMS_PIN_KEY
+openssl rand -base64 32         # → AUTH_SECRET, and another for ACCESS_PLATFORM_PIN_KEY
 bun run hash-password           # → AUTH_FALLBACK_PASSWORD_HASH_B64 (password typed hidden, never stored)
 # set AUTH_FALLBACK_USERNAME, and IGLOOHOME_CLIENT_ID / IGLOOHOME_CLIENT_SECRET when available
 bun run dev                     # then open http://localhost:3000 (use localhost, not 127.0.0.1)

@@ -28,7 +28,7 @@ import {
 
 import { runTryIt, setDeveloperMode } from "./actions";
 
-export const metadata: Metadata = { title: "Developer · iot-pms" };
+export const metadata: Metadata = { title: "Developer · Access Platform" };
 
 // R1 operations run as guarded health checks (jobs/actions.ts); these are their console fields.
 const R1_FIELDS: Record<string, TryItField[]> = {

@@ -7,7 +7,7 @@ import { appendAccessEvents, readAccessFeed } from "@/server/access-platform/jou
 
 // Access Platform feed guarantee (docs/contracts/access-platform-v1.md §5.1): "the feed never skips an event". Real Postgres only: PGlite has
 // one connection and cannot interleave transactions. Runs when TEST_DATABASE_URL points at a database whose name ends
-// in _test (its public and drizzle schemas are wiped first). Same technique and test as Bobobox AU's journal.
+// in _test (its public and drizzle schemas are wiped first). Same technique and test as Bobobox PMS's journal.
 const url = process.env.TEST_DATABASE_URL;
 const enabled = Boolean(url && new URL(url).pathname.endsWith("_test"));
 let db: Db;

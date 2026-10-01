@@ -18,7 +18,7 @@ const OTHER = "IGB401lock02";
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40); // webhook fingerprint key derives from it
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 describe("PIN cipher", () => {

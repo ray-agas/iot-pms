@@ -15,7 +15,7 @@ import { listAudit } from "@/server/users";
 
 import { adoptBridgeAction, adoptDeviceAction, previewBridgeAction, revealDeviceIdAction, removeManagedAction, updateManagedAction } from "./actions";
 
-export const metadata: Metadata = { title: "Manage devices · iot-pms" };
+export const metadata: Metadata = { title: "Manage devices · Access Platform" };
 
 export default async function ManageDevicesPage() {
   const session = await auth();
@@ -65,7 +65,7 @@ export default async function ManageDevicesPage() {
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">Manage devices</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Cabins (from Bobobox AU) and which paired devices iot-pms manages. Only managed, enabled devices can receive health checks, PIN jobs and algoPINs.
+          Cabins (from Bobobox PMS) and which paired devices Access Platform manages. Only managed, enabled devices can receive health checks, PIN jobs and algoPINs.
         </p>
       </FadeIn>
       <DeviceRegistryConsole

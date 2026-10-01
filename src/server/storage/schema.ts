@@ -73,7 +73,7 @@ export const providerJobs = pgTable(
   (t) => [index("provider_jobs_bridge").on(t.bridgeId, t.kind, t.createdAt)],
 );
 
-/** algoPINs issued by iot-pms. Fingerprint only (the vault, plan F4, adds encrypted storage). */
+/** algoPINs issued by the Access Platform. Fingerprint only (the vault, plan F4, adds encrypted storage). */
 export const accessCodes = pgTable("access_codes", {
   id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
   createdAt: ts("created_at").notNull(),
@@ -143,10 +143,10 @@ export const spaces = pgTable(
     kind: text("kind").notNull().$type<SpaceKind>(),
     propertyId: text("property_id"), // igloohome property, optional
     timeZone: text("time_zone"), // IANA; falls back to the property's
-    ref: text("ref").unique("spaces_ref_key"), // Access Platform cabinRef agreed with Bobobox AU (docs/contracts/access-platform-v1.md); null = not an Access Platform cabin
+    ref: text("ref").unique("spaces_ref_key"), // Access Platform cabinRef agreed with Bobobox PMS (docs/contracts/access-platform-v1.md); null = not an Access Platform cabin
     notes: text("notes"),
-    siteName: text("site_name"), // the Bobobox AU site this cabin belongs to (catalog plan step 6)
-    active: boolean("active").notNull().default(true), // false: AU switched the cabin off; hidden from AU, no new PINs
+    siteName: text("site_name"), // the Bobobox PMS site this cabin belongs to (catalog plan step 6)
+    active: boolean("active").notNull().default(true), // false: PMS switched the cabin off; hidden from the PMS, no new PINs
     createdAt: ts("created_at").notNull().defaultNow(),
     createdBy: text("created_by").notNull(),
   },
@@ -157,7 +157,7 @@ export const spaces = pgTable(
   ],
 );
 
-/** Devices iot-pms manages (plan F7). Enabled rows ARE the allowlist the safety guards read (replaces IGLOOHOME_ALLOWED_DEVICE_IDS). */
+/** Devices the Access Platform manages (plan F7). Enabled rows ARE the allowlist the safety guards read (replaces IGLOOHOME_ALLOWED_DEVICE_IDS). */
 export const managedDevices = pgTable(
   "managed_devices",
   {
@@ -218,7 +218,7 @@ export const userScopes = pgTable(
 
 
 /**
- * PIN vault (plan F4): every PIN iot-pms creates, encrypted (src/server/crypto/pin-cipher.ts). Only a super-admin can
+ * PIN vault (plan F4): every PIN the Access Platform creates, encrypted (src/server/crypto/pin-cipher.ts). Only a super-admin can
  * reveal one; reveals and revokes are audited. Status is derived from the linked access code or jobs.
  */
 export const pins = pgTable(
@@ -246,14 +246,14 @@ export const pins = pgTable(
 );
 
 /**
- * Access Platform machine keys (docs/contracts/access-platform-v1.md §2): how Bobobox AU signs in to /api/access/v1. One row per key; a client may
+ * Access Platform machine keys (docs/contracts/access-platform-v1.md §2): how Bobobox PMS signs in to /api/access/v1. One row per key; a client may
  * have two active keys, so it can switch before the old one is revoked. Only the SHA-256 of the key is stored.
  */
 export const accessKeys = pgTable(
   "access_keys",
   {
     id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
-    client: text("client").notNull(), // e.g. "au"; the actor is recorded as client:<client>
+    client: text("client").notNull(), // e.g. "pms"; the actor is recorded as client:<client>
     keyHash: text("key_hash").notNull().unique("access_keys_key_hash_key"),
     scopes: text("scopes").array().notNull(),
     createdAt: ts("created_at").notNull().defaultNow(),
@@ -269,7 +269,7 @@ export type AccessStatus = "pending" | "installed" | "updating" | "revoking" | "
 
 /**
  * Access Platform credentials (docs/contracts/access-platform-v1.md §4.3, §4.8): one stay's PIN, in one window, on one cabin. The id is the UUID
- * Bobobox AU chose, so every call is idempotent on it. `revoked_at` is set once the PIN opens nothing any more.
+ * Bobobox PMS chose, so every call is idempotent on it. `revoked_at` is set once the PIN opens nothing any more.
  */
 export const accessCredentials = pgTable(
   "access_credentials",
@@ -279,7 +279,7 @@ export const accessCredentials = pgTable(
       .notNull()
       .references(() => spaces.id, { onDelete: "restrict" }),
     client: text("client").notNull(),
-    holderRef: text("holder_ref").notNull(), // AU's reservation reference, opaque here
+    holderRef: text("holder_ref").notNull(), // PMS's reservation reference, opaque here
     label: text("label").notNull(), // written to the lock's access name: a booking code, never a guest name
     validFrom: ts("valid_from").notNull(),
     validUntil: ts("valid_until").notNull(),
@@ -338,12 +338,12 @@ export const accessPoints = pgTable(
 );
 
 /**
- * The Access Platform journal (docs/contracts/access-platform-v1.md §5): events for Bobobox AU, written in the same transaction as the change
- * and never changed or deleted (a trigger refuses it). Never holds a PIN value. AU reads it with GET /events?after=.
+ * The Access Platform journal (docs/contracts/access-platform-v1.md §5): events for Bobobox PMS, written in the same transaction as the change
+ * and never changed or deleted (a trigger refuses it). Never holds a PIN value. PMS reads it with GET /events?after=.
  */
 export const accessEvents = pgTable("access_events", {
   seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-  id: text("id").notNull().unique("access_events_id_key"), // evt_<uuid>; AU dedupes by it
+  id: text("id").notNull().unique("access_events_id_key"), // evt_<uuid>; PMS dedupes by it
   type: text("type").notNull(),
   credentialId: uuid("credential_id"),
   cabinRef: text("cabin_ref"),
@@ -357,7 +357,7 @@ export const accessCursors = pgTable("access_cursors", {
   position: bigint("position", { mode: "number" }).notNull(),
 });
 
-/** The link state last reported to Bobobox AU per Access Platform cabin (cabin.connectivity_changed, contract §6). */
+/** The link state last reported to Bobobox PMS per Access Platform cabin (cabin.connectivity_changed, contract §6). */
 export const accessCabinLinks = pgTable("access_cabin_links", {
   spaceId: integer("space_id")
     .primaryKey()

@@ -22,8 +22,8 @@ import { createKey, ACCESS_SCOPES } from "./keys";
 import { runAccessTick } from "./worker";
 
 // The Access Platform contract harness (plan step 10). The real /api/access/v1 route files, on a test database, with the real worker
-// on a clock the harness moves and a scripted igloohome: Bobobox AU's contract suite runs against the real Access Platform without
-// touching a lock. Controls under /__harness/ stand in for the lock and time (the same ones AU's fake Access Platform has).
+// on a clock the harness moves and a scripted igloohome: Bobobox PMS's contract suite runs against the real Access Platform without
+// touching a lock. Controls under /__harness/ stand in for the lock and time (the same ones PMS's fake Access Platform has).
 // Never imported by the app. Started by scripts/access-harness.ts, which accepts only a database named *_test.
 
 export function assertTestDatabase(url: string | undefined): void {
@@ -82,7 +82,7 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
       requests = [];
       await recordSync(MACHINE_SCOPES, "harness", db);
       for (const [i, cabin] of (body.cabins ?? DEFAULT_CABINS).entries()) {
-        // As Bobobox AU puts its cabins (catalog plan step 6): the only way a cabin comes to exist.
+        // As Bobobox PMS puts its cabins (catalog plan step 6): the only way a cabin comes to exist.
         await syncCabin({ cabinRef: cabin.cabinRef, name: "Harness", siteName: "Harness", timeZone: cabin.timeZone, active: true }, "harness", db);
         const space = (await listSpaces(db)).find((s) => s.ref === cabin.cabinRef)!;
         const add = (role: "door_lock" | "keypad" | "switch" | "bridge", kind: "lock" | "keypad" | "switch" | "bridge", id: string) =>
@@ -94,7 +94,7 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
           await add("switch", "switch", "SW1X");
         }
       }
-      const key = await createKey({ client: "au", scopes: [...ACCESS_SCOPES] }, "harness", db);
+      const key = await createKey({ client: "pms", scopes: [...ACCESS_SCOPES] }, "harness", db);
       return reply({ clientKey: key.ok ? key.key : null });
     },
     /** The lock takes the PIN: the worker sends the job, the lock answers 0 (webhook type 3), the worker settles. */

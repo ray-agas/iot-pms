@@ -20,7 +20,7 @@ import { failAccessPoint, windowChangedIfDone } from "./lifecycle";
 // The offline PIN (docs/contracts/access-platform-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
 // stay (or already inside it), Access Platform stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
 // computes it and the lock checks it on its own, so it works with the Bridge down; nothing has to reach the lock.
-//   - Whole local hours inside the window (start up, end down): never valid outside what AU asked for.
+//   - Whole local hours inside the window (start up, end down): never valid outside what PMS asked for.
 //   - Never both methods on one access point: only an access point with nothing in flight (next action "create") and
 //     no unknown write being checked (`confirming`).
 //   - The bed of an offline door is offline too: an algoPIN (7+ digits) can't be written as a 6-digit custom PIN.
@@ -81,7 +81,7 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
  * An offline PIN's window can't change (§4.5). When the credential now ends later than the PIN covers (an extend, or a
  * stay longer than 672 h), a new offline PIN starts where the current one ends. It is issued 30 minutes before that,
  * not earlier: the current one keeps working until its own end, and a PIN issued more than 256 h ahead could never be
- * deleted (DOC). credential.value_changed tells AU to read the new value (§4.7).
+ * deleted (DOC). credential.value_changed tells PMS to read the new value (§4.7).
  * ponytail: a revoke-now in those 30 minutes deletes the new part only; the old one still ends on its own.
  */
 async function nextParts(deps: OfflineDeps): Promise<number> {

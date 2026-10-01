@@ -11,7 +11,7 @@ export interface CodeMeaning {
 
 export type DeviceKind = "lock" | "keypad" | "bridge" | "fob" | "switch" | "unknown";
 
-// "admin" is shown as a label on operator until Bobobox AU's DDD work settles the name (foundation plan §8, option C).
+// "admin" is shown as a label on operator until Bobobox PMS's DDD work settles the name (foundation plan §8, option C).
 export type Role = "viewer" | "operator" | "super_admin";
 
 const ROLE_RANK: Record<Role, number> = { viewer: 0, operator: 1, super_admin: 2 };

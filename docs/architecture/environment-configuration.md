@@ -27,7 +27,7 @@ All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` val
 |---|---|---|---|---|
 | `LOG_LEVEL` | no | no | `info` | pino level |
 | `DATABASE_URL` | yes | **secret** | *(none)* | Postgres connection (role `iot_pms`, database `iot_pms`), Colima/Docker: see `db/README.md`. Checked at startup |
-| `POSTGRES_SUPERUSER_PASSWORD`, `IOT_PMS_DB_PASSWORD` | for `docker compose` | **secret** | *(none)* | Used once, when the data volume is created (`db/init/10-iot-pms.sh`). Letters and digits only |
+| `POSTGRES_SUPERUSER_PASSWORD`, `ACCESS_PLATFORM_DB_PASSWORD` | for `docker compose` | **secret** | *(none)* | Used once, when the data volume is created (`db/init/10-iot-pms.sh`). Letters and digits only |
 | `SQLITE_IMPORT_PATH` | no | no | `./var/iot-pms.db` | Legacy SQLite file read by `bun run db:import-sqlite` |
 
 ### Dashboard login
@@ -64,13 +64,13 @@ All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` val
 
 PIN fingerprints in stored webhook events use a key derived from `AUTH_SECRET`; rotating `AUTH_SECRET` changes all future fingerprints (and so the link between vault entries and activity logs).
 
-### iot-pms
+### Access Platform
 
 | Variable | Required | Secret | Default | Meaning |
 |---|---|---|---|---|
 | `DATABASE_URL` | yes | **yes** | *(none)* | Postgres as role `iot_pms` (plan F1). Migrations run at startup |
-| `IOT_PMS_PIN_KEY` | while algoPIN or PIN jobs are on | **yes** | *(none)* | Plan F4 vault key: 32 random bytes, base64 (`openssl rand -base64 32`). Losing it makes stored PINs unreadable in iot-pms; the PINs keep working on the locks |
-| `IOT_PMS_MONITOR_MAX` | no | no | `3` | Plan F7b: how many cabins/rooms the Devices page watches live at once (1–10) |
+| `ACCESS_PLATFORM_PIN_KEY` | while algoPIN or PIN jobs are on | **yes** | *(none)* | Plan F4 vault key: 32 random bytes, base64 (`openssl rand -base64 32`). Losing it makes stored PINs unreadable in the Access Platform; the PINs keep working on the locks |
+| `ACCESS_PLATFORM_MONITOR_MAX` | no | no | `3` | Plan F7b: how many cabins/rooms the Devices page watches live at once (1–10) |
 
 ## 3. Rules
 
@@ -78,5 +78,5 @@ PIN fingerprints in stored webhook events use a key derived from `AUTH_SECRET`; 
 - Rotate the igloohome client secret in the portal, or the fallback password, if either was ever exposed.
 - The fallback login is a shared single account: fine on localhost for the POC, **not** acceptable for exposure beyond the internal network. Switch to Google before that.
 - Adding a mutating igloohome scope requires an approved plan; the client also hard-restricts job types (architecture §4.2). Jobs 1/2 are reachable only through `createLockJob` (plan F4b).
-- Tokens never carry scopes that no iot-pms feature uses; physical scopes only go into the emergency flow's own token (plans F3, F4b).
+- Tokens never carry scopes that no Access Platform feature uses; physical scopes only go into the emergency flow's own token (plans F3, F4b).
 - Full device IDs only in the local Postgres database; docs, audit rows and every screen use redacted IDs.

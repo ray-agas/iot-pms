@@ -9,7 +9,7 @@ import { accessEvents } from "../storage/schema";
 import { accessError, type AccessReply } from "./http";
 
 // The Access Platform journal (docs/contracts/access-platform-v1.md §5): written in the same transaction as the change it reports, read by
-// Bobobox AU with GET /events?after=<seq>. The feed never skips an event (tests/concurrency/access-journal-order.test.ts).
+// Bobobox PMS with GET /events?after=<seq>. The feed never skips an event (tests/concurrency/access-journal-order.test.ts).
 
 export interface AccessEventInput {
   type: string;

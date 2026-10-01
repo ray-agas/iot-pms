@@ -21,11 +21,11 @@ const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 describe("Access Platform machine keys", () => {
   test("a key is shown once, stored only as a hash, and signs in with its scopes", async () => {
     const db = await openTestDb();
-    const created = await createKey({ client: "au", scopes: ALL }, "cli", db);
+    const created = await createKey({ client: "pms", scopes: ALL }, "cli", db);
     if (!created.ok) throw new Error(created.reason);
     expect(created.key).toMatch(/^access_[A-Za-z0-9_-]{43}$/);
     expect(JSON.stringify(await db.select().from(accessKeys))).not.toContain(created.key.slice(3));
-    expect(await authenticate(db, `Bearer ${created.key}`)).toMatchObject({ client: "au", scopes: ALL });
+    expect(await authenticate(db, `Bearer ${created.key}`)).toMatchObject({ client: "pms", scopes: ALL });
     expect(await authenticate(db, `Bearer ${created.key}x`)).toBeUndefined();
     expect(await authenticate(db, created.key)).toBeUndefined(); // no "Bearer "
     expect(await authenticate(db, null)).toBeUndefined();
@@ -33,29 +33,29 @@ describe("Access Platform machine keys", () => {
 
   test("scopes and client names are checked; at most two active keys per client (rotation)", async () => {
     const db = await openTestDb();
-    expect(await createKey({ client: "au", scopes: ["cabins:read", "doors:open"] }, "cli", db)).toEqual({ ok: false, reason: "Unknown scope: doors:open" });
-    expect(await createKey({ client: "au", scopes: [] }, "cli", db)).toEqual({ ok: false, reason: "At least one scope" });
-    expect(await createKey({ client: "AU app", scopes: ALL }, "cli", db)).toMatchObject({ ok: false, reason: expect.stringContaining("Client name") });
-    const first = await createKey({ client: "au", scopes: ALL }, "cli", db);
-    expect(await createKey({ client: "au", scopes: ALL }, "cli", db)).toMatchObject({ ok: true });
-    expect(await createKey({ client: "au", scopes: ALL }, "cli", db)).toEqual({ ok: false, reason: "au already has 2 active keys; revoke one first" });
+    expect(await createKey({ client: "pms", scopes: ["cabins:read", "doors:open"] }, "cli", db)).toEqual({ ok: false, reason: "Unknown scope: doors:open" });
+    expect(await createKey({ client: "pms", scopes: [] }, "cli", db)).toEqual({ ok: false, reason: "At least one scope" });
+    expect(await createKey({ client: "PMS app", scopes: ALL }, "cli", db)).toMatchObject({ ok: false, reason: expect.stringContaining("Client name") });
+    const first = await createKey({ client: "pms", scopes: ALL }, "cli", db);
+    expect(await createKey({ client: "pms", scopes: ALL }, "cli", db)).toMatchObject({ ok: true });
+    expect(await createKey({ client: "pms", scopes: ALL }, "cli", db)).toEqual({ ok: false, reason: "pms already has 2 active keys; revoke one first" });
     if (!first.ok) throw new Error(first.reason);
     expect(await revokeKey(first.id, "cli", db)).toEqual({ ok: true });
     expect(await revokeKey(first.id, "cli", db)).toEqual({ ok: false, reason: "No such active key" });
     expect(await authenticate(db, `Bearer ${first.key}`)).toBeUndefined();
-    expect(await createKey({ client: "au", scopes: ALL }, "cli", db)).toMatchObject({ ok: true });
+    expect(await createKey({ client: "pms", scopes: ALL }, "cli", db)).toMatchObject({ ok: true });
     expect((await listKeys(db)).filter((k) => !k.revokedAt)).toHaveLength(2);
   });
 
   test("creating and revoking are audited without the key", async () => {
     const db = await openTestDb();
-    const created = await createKey({ client: "au", scopes: ["cabins:read"] }, "cli", db);
+    const created = await createKey({ client: "pms", scopes: ["cabins:read"] }, "cli", db);
     if (!created.ok) throw new Error(created.reason);
     await revokeKey(created.id, "cli", db);
     const events = await listAudit(10, db);
     expect(events.map((e) => [e.action, e.target])).toEqual([
-      ["access.key_revoke", "au"],
-      ["access.key_create", "au"],
+      ["access.key_revoke", "pms"],
+      ["access.key_create", "pms"],
     ]);
     expect(JSON.stringify(events)).not.toContain(created.key.slice(3));
   });
@@ -64,7 +64,7 @@ describe("Access Platform machine keys", () => {
 describe("Access Platform request handling (§2, §7.1)", () => {
   test("missing or wrong keys get 401, a key without the scope gets 403, in the contract's envelope", async () => {
     const db = await openTestDb();
-    const created = await createKey({ client: "au", scopes: ["events:read"] }, "cli", db);
+    const created = await createKey({ client: "pms", scopes: ["events:read"] }, "cli", db);
     if (!created.ok) throw new Error(created.reason);
 
     const none = await call(db, { "x-request-id": "req-1" }, "cabins:read");
@@ -81,7 +81,7 @@ describe("Access Platform request handling (§2, §7.1)", () => {
 
   test("a good request passes the client and actor on, echoes or makes a request id, and never caches", async () => {
     const db = await openTestDb();
-    const created = await createKey({ client: "au", scopes: ["cabins:read"] }, "cli", db);
+    const created = await createKey({ client: "pms", scopes: ["cabins:read"] }, "cli", db);
     if (!created.ok) throw new Error(created.reason);
     let seen: unknown;
     const res = await accessHandle(
@@ -94,14 +94,14 @@ describe("Access Platform request handling (§2, §7.1)", () => {
       { db },
     );
     expect(res.status).toBe(200);
-    expect(seen).toEqual({ client: "au", actor: "client:au/scheduler" });
+    expect(seen).toEqual({ client: "pms", actor: "client:pms/scheduler" });
     expect(res.headers.get("x-request-id")).toMatch(/^[0-9a-f-]{36}$/);
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
   test("an unexpected failure is a retryable 503 that says nothing about the cause", async () => {
     const db = await openTestDb();
-    const created = await createKey({ client: "au", scopes: ["cabins:read"] }, "cli", db);
+    const created = await createKey({ client: "pms", scopes: ["cabins:read"] }, "cli", db);
     if (!created.ok) throw new Error(created.reason);
     const res = await call(db, bearer(created.key), "cabins:read", async () => {
       throw new Error("connection to 10.0.0.5 refused");

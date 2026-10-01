@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { deviceNames } from "@/server/application/dashboard";
 import { listJobs, type JobState } from "@/server/application/health-check";
 
-export const metadata: Metadata = { title: "Health checks · iot-pms" };
+export const metadata: Metadata = { title: "Health checks · Access Platform" };
 
 const TONE: Record<JobState, string> = {
   requested: "bg-info/12 text-info",

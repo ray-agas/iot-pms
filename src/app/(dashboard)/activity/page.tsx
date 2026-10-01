@@ -6,7 +6,7 @@ import { FadeIn } from "@/components/motion";
 import { EvidenceBadge } from "@/components/visuals";
 import { deviceNames, getActivityFeed, getSite } from "@/server/application/dashboard";
 
-export const metadata: Metadata = { title: "Activity · iot-pms" };
+export const metadata: Metadata = { title: "Activity · Access Platform" };
 
 export default async function ActivityPage({ searchParams }: PageProps<"/activity">) {
   const [feed, names, site, params] = await Promise.all([getActivityFeed({ limit: 300 }), deviceNames(), getSite(), searchParams]);

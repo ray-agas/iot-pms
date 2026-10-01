@@ -45,7 +45,7 @@ describe("device registry", () => {
 
   test("guards refuse unmanaged and disabled devices; enabled ones pass", async () => {
     const db = await openTestDb();
-    expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: false, reason: expect.stringContaining("not managed by iot-pms") });
+    expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: false, reason: expect.stringContaining("not managed by the Access Platform") });
 
     await adoptDevice({ deviceId: LOCK, kind: "lock" }, "root", db);
     expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: false, reason: expect.stringContaining("Bridge is not managed") });

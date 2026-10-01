@@ -20,7 +20,7 @@ import { getIgloohomeConfig } from "@/server/config";
 
 import { createAlgoPinAction, createCustomPinAction, deletePinAction, revealPinAction, revokePinAction, vaultStatusesAction } from "./actions";
 
-export const metadata: Metadata = { title: "Access · iot-pms" };
+export const metadata: Metadata = { title: "Access · Access Platform" };
 
 export default async function AccessPage() {
   const session = await auth();

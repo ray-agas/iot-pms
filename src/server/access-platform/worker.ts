@@ -173,7 +173,7 @@ async function again(tx: Db, ap: typeof accessPoints.$inferSelect, action: "crea
 /**
  * 9 on a first write, not a check: the value is on that lock already, but not ours (a PIN made outside Access Platform). Pick another
  * value; sibling access points not sent yet take it too, so door and bed keep the same value.
- * ponytail: a sibling already on its lock keeps the old value; AU reads each access point's value (§4.7).
+ * ponytail: a sibling already on its lock keeps the old value; PMS reads each access point's value (§4.7).
  */
 async function newValue(tx: Db, ap: typeof accessPoints.$inferSelect, now: Date) {
   const key = getPinKey();

@@ -9,7 +9,7 @@ Postgres 17 on Docker (Colima), `docker-compose.yml` at the repo root.
 - `bunx drizzle-kit check` checks the migration files for consistency. Tests use PGlite with the same migrations (`tests/helpers/db.ts`).
 - `db/init/*.sh` runs only when the data volume is empty.
 
-## Adding another app's database later (e.g. Bobobox AU)
+## Adding another app's database later (e.g. Bobobox PMS)
 
 The server is shared, but every app gets its own database and role, and no app reads another app's tables. As the superuser:
 

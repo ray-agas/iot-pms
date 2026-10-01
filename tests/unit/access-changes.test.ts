@@ -15,10 +15,10 @@ import { DOOR, KEYPAD, NOW, errorCode, events, fakeIgloohome, installedDoor, iss
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
-const ACTOR = "client:au/scheduler";
+const ACTOR = "client:pms/scheduler";
 const bed = (db: Db, id: string, now = later(60), accessPoint = "bed") => addAccessPoint(db, { id, accessPoint, actor: ACTOR }, { now });
 const extend = (db: Db, id: string, validUntil: unknown, now = later(60)) => changeWindow(db, { id, body: { validUntil }, actor: ACTOR }, { now });
 const revoke = (db: Db, id: string, body: unknown, now = later(60)) => revokeCredential(db, { id, body, actor: ACTOR }, { now });

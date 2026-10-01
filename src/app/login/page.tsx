@@ -24,7 +24,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <KeySquare className="size-7" aria-hidden />
           </span>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">iot-pms</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">The Access Platform</h1>
             <p className="text-sm text-muted-foreground">igloohome integration dashboard · internal use</p>
           </div>
         </header>

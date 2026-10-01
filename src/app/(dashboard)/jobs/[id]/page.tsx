@@ -9,7 +9,7 @@ import { getJob } from "@/server/application/health-check";
 
 import { refreshJobAction } from "../actions";
 
-export const metadata: Metadata = { title: "Health check · iot-pms" };
+export const metadata: Metadata = { title: "Health check · Access Platform" };
 
 export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
   const id = Number((await params).id);

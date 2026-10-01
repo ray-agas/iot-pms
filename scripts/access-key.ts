@@ -1,8 +1,8 @@
-// Access Platform machine keys for Bobobox AU (docs/contracts/access-platform-v1.md §2). Run by an iot-pms super-admin on the server:
+// Access Platform machine keys for Bobobox PMS (docs/contracts/access-platform-v1.md §2). Run by an Access Platform super-admin on the server:
 //   bun run access:key create au cabins:read,credentials:write,credentials:read,credentials:reveal,events:read
 //   bun run access:key list
 //   bun run access:key revoke <id>
-// A new key is printed once and never stored in plain text; put it in AU's .env and nowhere else.
+// A new key is printed once and never stored in plain text; put it in the PMS's .env and nowhere else.
 import { ACCESS_SCOPES, createKey, listKeys, revokeKey } from "@/server/access-platform/keys";
 
 const actor = `cli:${process.env.USER ?? "unknown"}`;

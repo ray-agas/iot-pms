@@ -9,7 +9,7 @@ import { pins, spaces, webhookEvents, accessPoints, accessCabinLinks, accessCred
 import { accessCabinLinks as cabinLinksNow } from "./cabins";
 import { appendAccessEvents } from "./journal";
 
-// The Access Platform worker's readers (plan step 7). Webhook intake only stores (rule 12); these interpret, for Bobobox AU:
+// The Access Platform worker's readers (plan step 7). Webhook intake only stores (rule 12); these interpret, for Bobobox PMS:
 //   credential.used: a successful PIN entry (lock log 19–26) whose fingerprint is an Access Platform credential's PIN on the same
 //     lock, not older than the credential (rule 10: PIN values repeat across locks and time);
 //   cabin.connectivity_changed: an Access Platform cabin's newest Bridge signal (the same rule as GET /cabins) moved to another state.

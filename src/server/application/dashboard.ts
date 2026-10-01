@@ -31,7 +31,7 @@ export interface LoadError {
   message: string;
 }
 
-// Plan F3: one token per scope set, each requested with exactly those scopes, so igloohome enforces what iot-pms
+// Plan F3: one token per scope set, each requested with exactly those scopes, so igloohome enforces what Access Platform
 // allows. Tokens live in memory only (a day each); a handful of distinct sets in practice.
 const tokenCache = new Map<string, TokenProvider>();
 const clientCache = new Map<string, IgloohomeClient>();
@@ -78,8 +78,8 @@ export function igloohome(): IgloohomeClient | undefined {
 }
 
 /**
- * Client whose token carries the caller's scopes (plan F3), minus any scope no iot-pms feature uses (master PIN,
- * eKey…): a token never holds a permission iot-pms cannot exercise. Physical scopes (lock/unlock) are left out too,
+ * Client whose token carries the caller's scopes (plan F3), minus any scope no Access Platform feature uses (master PIN,
+ * eKey…): a token never holds a permission Access Platform cannot exercise. Physical scopes (lock/unlock) are left out too,
  * unless `physical` is set: only the emergency flow (plan F4b) asks for them, in a token of their own.
  */
 export function igloohomeAs(scopes: string[], { physical = false } = {}): IgloohomeClient | undefined {
@@ -176,7 +176,7 @@ type PublicSnapshot = Omit<DeviceSnapshot, "providerDeviceId" | "linkedDeviceIds
  */
 type Freshness = { freshness: "live" | "last_known" | "list"; stateAt?: string; lockStateBy?: string; lockStateAt?: string };
 
-/** Registry entry (plan F7); undefined = on the igloohome account but not managed by iot-pms. */
+/** Registry entry (plan F7); undefined = on the igloohome account but not managed by the Access Platform. */
 export type ManagedInfo = { status: "enabled" | "disabled"; role?: DeviceRole } | undefined;
 
 export interface DeviceView extends PublicSnapshot {
@@ -206,7 +206,7 @@ export interface SiteView {
   unassigned: DeviceView[];
   /** Registry cabins and rooms (plan F7), then "No cabin or room yet" when managed devices have none. */
   spaces: RoomView[];
-  /** On the account, not managed by iot-pms. */
+  /** On the account, not managed by the Access Platform. */
   unmanaged: (DeviceView | BridgeView)[];
   devices: DeviceView[];
   bridges: BridgeView[];
@@ -285,7 +285,7 @@ export async function liveDetails(api: IgloohomeClient, ids: string[], database?
 /**
  * The site: devices, Bridges, igloohome properties and our cabins/rooms (plan F7b). Account lists come from a 60 s
  * cache and lock state from the last-known store, so an ordinary render makes no per-device igloohome call.
- * `watch` = comma-separated space ids whose devices get live detail (Devices page, at most IOT_PMS_MONITOR_MAX).
+ * `watch` = comma-separated space ids whose devices get live detail (Devices page, at most ACCESS_PLATFORM_MONITOR_MAX).
  */
 export const getSite = cache(async (watch: string = ""): Promise<{ data?: SiteView; error?: LoadError }> => {
   const api = igloohome();

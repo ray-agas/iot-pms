@@ -118,7 +118,7 @@ export function PinVaultList({
   );
 
   if (!enabled) {
-    return <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">The PIN vault is off: set IOT_PMS_PIN_KEY and restart.</p>;
+    return <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">The PIN vault is off: set ACCESS_PLATFORM_PIN_KEY and restart.</p>;
   }
 
   return (
@@ -130,7 +130,7 @@ export function PinVaultList({
           </h2>
           <p className="text-sm text-muted-foreground">
             {superAdmin
-              ? "Every PIN iot-pms created since the vault started, encrypted. Revealing or revoking one is recorded."
+              ? "Every PIN the Access Platform created since the vault started, encrypted. Revealing or revoking one is recorded."
               : "PINs are stored encrypted. Only a super-admin can reveal or revoke them."}
           </p>
         </div>
@@ -251,7 +251,7 @@ export function PinVaultList({
           <AlertDialogHeader>
             <AlertDialogTitle>Revoke “{confirm?.accessName || "Unnamed"}” on {confirm ? name(confirm) : ""}?</AlertDialogTitle>
             <AlertDialogDescription>
-              iot-pms sends Delete PIN (job 5) through the Bridge. Once the device confirms, this PIN stops working. It cannot be undone, and it is sent
+              Access Platform sends Delete PIN (job 5) through the Bridge. Once the device confirms, this PIN stops working. It cannot be undone, and it is sent
               once, never retried.
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -14,7 +14,7 @@ import { recentEmergencyActions } from "@/server/application/remote-lock";
 import { callerOf } from "@/server/application/scopes";
 import { atLeast } from "@/server/domain/models";
 
-export const metadata: Metadata = { title: "Overview · iot-pms" };
+export const metadata: Metadata = { title: "Overview · Access Platform" };
 
 const LOW_BATTERY = 30;
 
@@ -116,7 +116,7 @@ export default async function OverviewPage() {
               </div>
               <div className="mt-5">
                 <p className="mb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                  Your scopes (igloohomeapi/…) · {caller.scopes.length} of {caller.ceiling.length} granted to iot-pms
+                  Your scopes (igloohomeapi/…) · {caller.scopes.length} of {caller.ceiling.length} granted to the Access Platform
                 </p>
                 <ul className="flex flex-wrap gap-1.5">
                   {caller.scopes.map((scope) => (
@@ -127,7 +127,7 @@ export default async function OverviewPage() {
                   {caller.ceiling
                     .filter((scope) => !caller.scopes.includes(scope))
                     .map((scope) => (
-                      <li key={scope} title="Granted to iot-pms, not to you" className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-mono text-xs text-muted-foreground">
+                      <li key={scope} title="Granted to the Access Platform, not to you" className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 font-mono text-xs text-muted-foreground">
                         <ShieldX className="size-3.5" aria-hidden /> {shortScope(scope)} <span className="sr-only">(not yours)</span>
                       </li>
                     ))}

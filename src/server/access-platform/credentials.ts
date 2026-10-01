@@ -142,7 +142,7 @@ export async function addAccessPoint(db: Db, input: { id: string; accessPoint: s
     const tx = t as unknown as Db;
     await tx.execute(sql`select pg_advisory_xact_lock(${CABIN_LOCK}, ${c.credential.spaceId})`);
     if (await has(tx)) return;
-    // Same value as the door (AU decision 2026-09-29). An offline door PIN, or a cabin offline now, is plan step 8.
+    // Same value as the door (PMS decision 2026-09-29). An offline door PIN, or a cabin offline now, is plan step 8.
     const [door] = await tx
       .select({ ciphertext: pins.ciphertext, deviceId: pins.deviceId })
       .from(accessPoints)
@@ -250,7 +250,7 @@ export async function revokeCredential(db: Db, input: { id: string; body: unknow
 
 /**
  * GET /credentials/{id}/secret (§4.7): the PIN of every access point the lock confirmed. Scope credentials:reveal;
- * every call is audited with the actor (never the value). AU reads it once, after credential.installed.
+ * every call is audited with the actor (never the value). PMS reads it once, after credential.installed.
  */
 export async function revealCredential(db: Db, id: string, actor: string): Promise<AccessReply> {
   const [c] = UUID.test(id)
@@ -329,7 +329,7 @@ export async function cabinDevices(db: Db, spaceId: number) {
 }
 
 /**
- * D5: iot-pms picks the value. 6 random digits, not easy to guess, and held by no device of the cabin (vault rows not
+ * D5: The Access Platform picks the value. 6 random digits, not easy to guess, and held by no device of the cabin (vault rows not
  * revoked), so adding the bed later can't collide with a value already on the keypad.
  */
 export async function freshPin(tx: Db, deviceIds: string[], random = () => String(randomInt(0, 1_000_000)).padStart(6, "0")): Promise<string> {

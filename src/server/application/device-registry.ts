@@ -12,7 +12,7 @@ import { getDb, isUniqueViolation, type Db } from "../storage/db";
 import { auditEvents, managedDevices, spaces, accessCredentials } from "../storage/schema";
 import { audit } from "../users";
 
-// Device registry (plan F7): cabins and rooms, and the devices iot-pms manages. Enabled devices are the allowlist
+// Device registry (plan F7): cabins and rooms, and the devices Access Platform manages. Enabled devices are the allowlist
 // every safety guard reads. Changes are super-admin only (Q9; checked in the server actions) and always audited.
 // Audit targets carry display IDs only: the audit panel is shown in the browser.
 
@@ -86,7 +86,7 @@ export async function createSpace(
 const CABIN_CODE = /^[A-Z0-9][A-Z0-9-]{1,39}$/;
 
 /**
- * Sets the Access Platform cabin name (the `cabinRef` agreed with Bobobox AU, stored upper-case) and the time zone; undefined =
+ * Sets the Access Platform cabin name (the `cabinRef` agreed with Bobobox PMS, stored upper-case) and the time zone; undefined =
  * unchanged, null or "" = cleared. An Access Platform cabin needs its own zone: Access Platform windows are shown in the cabin's time, and the
  * property fallback is not good enough (the database checks this too).
  */
@@ -100,7 +100,7 @@ export async function updateSpace(id: number, change: { ref?: string | null; tim
   if (timeZone && !validTimeZone(timeZone)) return { ok: false, reason: "Unknown time zone" };
   if (ref && !timeZone) return { ok: false, reason: "An Access Platform cabin needs its own time zone" };
   if (space.ref && ref !== space.ref) {
-    // Bobobox AU knows the cabin by this name; renaming it under a live stay would lose that stay's cabin.
+    // Bobobox PMS knows the cabin by this name; renaming it under a live stay would lose that stay's cabin.
     const [live] = await d.select({ id: accessCredentials.id }).from(accessCredentials).where(and(eq(accessCredentials.spaceId, id), isNull(accessCredentials.revokedAt))).limit(1);
     if (live) return { ok: false, reason: `${space.ref} has live Access Platform credentials; its cabin code can't change` };
   }
@@ -127,9 +127,9 @@ export interface CabinFromAU {
 }
 
 /**
- * A cabin as Bobobox AU sends it (catalog plan step 6; contract §4.1a): the only way a cabin comes to exist in iot-pms.
+ * A cabin as Bobobox PMS sends it (catalog plan step 6; contract §4.1a): the only way a cabin comes to exist in the Access Platform.
  * One space per cabin code, named "name · code" so two sites' "Cabin 01" never clash. Repeating is safe. A cabin switched
- * off keeps its row and devices (they and any stay refer to it) but is hidden from AU.
+ * off keeps its row and devices (they and any stay refer to it) but is hidden from the PMS.
  */
 export async function syncCabin(input: CabinFromAU, actor: string, db?: Db): Promise<{ ok: true } | { ok: false; reason: string }> {
   const d = db ?? (await getDb());

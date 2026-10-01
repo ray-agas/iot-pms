@@ -25,12 +25,12 @@ import { atLeast } from "@/server/domain/models";
 import { remoteLockAction, startHealthCheckAction } from "../jobs/actions";
 import { revealDeviceIdAction } from "./manage/actions";
 
-export const metadata: Metadata = { title: "Devices · iot-pms" };
+export const metadata: Metadata = { title: "Devices · Access Platform" };
 
 type Params = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
-// Plan F7b: a compact, filterable list of cabins and rooms. Only watched ones (at most IOT_PMS_MONITOR_MAX) load
+// Plan F7b: a compact, filterable list of cabins and rooms. Only watched ones (at most ACCESS_PLATFORM_MONITOR_MAX) load
 // per-device detail from igloohome and show the full topology; the rest cost no igloohome call per render.
 export default async function DevicesPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
@@ -186,7 +186,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
               <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed bg-card p-5">
                 <p className="font-medium">No cabins or rooms yet</p>
                 <p className="text-sm text-muted-foreground">
-                  iot-pms only runs jobs on devices it manages. A super-admin adds cabins and rooms and places the paired devices in them.
+                  Access Platform only runs jobs on devices it manages. A super-admin adds cabins and rooms and places the paired devices in them.
                 </p>
                 {canManage && (
                   <Button asChild size="sm">
@@ -230,7 +230,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             <section aria-labelledby="unmanaged" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed p-4">
               <p id="unmanaged" className="text-sm">
                 <span className="font-medium">{site.data.unmanaged.length}</span> device{site.data.unmanaged.length === 1 ? "" : "s"} on the igloohome
-                account {site.data.unmanaged.length === 1 ? "is" : "are"} not managed by iot-pms. No jobs run on them.
+                account {site.data.unmanaged.length === 1 ? "is" : "are"} not managed by the Access Platform. No jobs run on them.
               </p>
               {canManage && (
                 <Link href="/devices/manage" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">

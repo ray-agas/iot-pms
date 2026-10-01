@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
 
 export const metadata: Metadata = {
-  title: "iot-pms · igloohome",
+  title: "The Access Platform · igloohome",
   description: "Internal igloohome integration and verification dashboard",
   robots: { index: false, follow: false },
 };

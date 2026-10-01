@@ -2,7 +2,7 @@ import "server-only";
 
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
-// PIN vault encryption (plan F4). AES-256-GCM with a 32-byte key from IOT_PMS_PIN_KEY (base64). The device ID is
+// PIN vault encryption (plan F4). AES-256-GCM with a 32-byte key from ACCESS_PLATFORM_PIN_KEY (base64). The device ID is
 // bound as additional data, so a ciphertext copied onto another device's row does not decrypt.
 // Stored form: "v<keyVersion>.<iv>.<tag>.<ciphertext>" (base64url parts). The key version allows rotation later.
 
@@ -11,7 +11,7 @@ export const KEY_VERSION = 1;
 export function parsePinKey(value: string | undefined): Buffer | undefined {
   if (!value) return undefined;
   const key = Buffer.from(value, "base64");
-  if (key.length !== 32) throw new Error("IOT_PMS_PIN_KEY must be 32 bytes, base64-encoded (e.g. `openssl rand -base64 32`)");
+  if (key.length !== 32) throw new Error("ACCESS_PLATFORM_PIN_KEY must be 32 bytes, base64-encoded (e.g. `openssl rand -base64 32`)");
   return key;
 }
 

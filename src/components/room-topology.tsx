@@ -277,7 +277,7 @@ function DeviceNode({
             <span className="truncate font-medium">{title}</span>
             <LockStatePill state={device.lockState} />
             {device.managed?.status === "disabled" && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled in iot-pms</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled in the Access Platform</span>
             )}
           </span>
           <span className="block truncate text-xs text-muted-foreground">

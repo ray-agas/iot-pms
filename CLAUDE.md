@@ -1,5 +1,5 @@
 
-# CLAUDE.md — Igloohome IoT PMS
+# CLAUDE.md — Igloohome Access Platform
 
 Next.js 16 rules for coding agents (read before writing Next.js code): @AGENTS.md
 

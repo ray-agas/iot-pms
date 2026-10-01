@@ -7,13 +7,13 @@ import { assertTestDatabase, createHarness } from "@/server/access-platform/harn
 import { openTestDb } from "../helpers/db";
 
 // Plan step 10 (docs/plans/access-platform-implementation-plan.md): the contract harness. The real /api/access/v1 route files on a
-// test database, the real worker on a clock the harness moves, and a scripted igloohome, so Bobobox AU's contract suite
+// test database, the real worker on a clock the harness moves, and a scripted igloohome, so Bobobox PMS's contract suite
 // can run against the real Access Platform without touching a lock. Controls live under /__harness/.
 // openTestDb is one shared in-process database: each test starts one harness and finishes with it.
 
 beforeAll(() => {
   process.env.AUTH_SECRET ??= "s".repeat(40);
-  process.env.IOT_PMS_PIN_KEY = randomBytes(32).toString("base64");
+  process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
 const H = "http://harness.test";

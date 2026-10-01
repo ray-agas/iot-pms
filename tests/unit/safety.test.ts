@@ -160,7 +160,7 @@ describe("algoPIN issue guard (M5)", () => {
     expect(why({})).toBe("allowed");
     expect(why({ role: "viewer" as never })).toBe("Operator role required");
     expect(why({ enabled: false })).toContain("IGLOOHOME_ENABLE_ALGOPIN");
-    expect(why({ allowlist: [] })).toContain("not managed by iot-pms");
+    expect(why({ allowlist: [] })).toContain("not managed by the Access Platform");
     expect(why({ algoPinCapable: false })).toContain("algoPIN-capable");
     expect(why({ scope: "igloohomeapi/algopin-permanent" })).toContain("does not grant our client");
   });
