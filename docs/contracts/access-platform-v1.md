@@ -84,7 +84,7 @@ Bobobox AU owns sites, room types and cabins. It puts each cabin here when it is
 - `200` returns the cabin as stored. Repeating the same body is safe. A changed name, site or time zone is updated in place.
 - `active: false` keeps the cabin and its devices, but hides it from §4.1/§4.2. A new credential on it is `404 CABIN_NOT_FOUND`.
 - `400 VALIDATION` for a bad code, an empty name or site, or an unknown time zone. Needs `cabins:write`.
-- A cabin appears in §4.1 only once it has a door lock (`accessPoints` is empty until then).
+- It appears in §4.1 at once; its `accessPoints` stay empty until staff attach a door lock (and keypad + switch for the bed).
 
 ### 4.2 `GET /cabins/{cabinRef}`
 The same fields for one cabin. `404 CABIN_NOT_FOUND` if it doesn't exist.

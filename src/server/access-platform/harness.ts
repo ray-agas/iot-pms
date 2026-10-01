@@ -40,6 +40,7 @@ type Handler = (request: Request, ctx: { params: Promise<Record<string, string>>
 const ROUTES: [string, RegExp, Handler, string[]][] = [
   ["GET", /^\/cabins$/, cabinsRoute.GET as Handler, []],
   ["GET", /^\/cabins\/([^/]+)$/, cabinRoute.GET as unknown as Handler, ["cabinRef"]],
+  ["PUT", /^\/cabins\/([^/]+)$/, cabinRoute.PUT as unknown as Handler, ["cabinRef"]],
   ["PUT", /^\/credentials\/([^/]+)$/, credentialRoute.PUT as unknown as Handler, ["credentialId"]],
   ["GET", /^\/credentials\/([^/]+)$/, credentialRoute.GET as unknown as Handler, ["credentialId"]],
   ["PUT", /^\/credentials\/([^/]+)\/access-points\/([^/]+)$/, accessPointRoute.PUT as unknown as Handler, ["credentialId", "accessPoint"]],
