@@ -305,6 +305,7 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
 | Settle jobs from webhooks on read; intake only stores | Found in E22: jobs stuck "queued"; intake must never fail a delivery | EXP-20260927-02 |
 | Proven device/job table instead of the docs' "locks only" | The docs do not cover SW1X/EK2X; hardware tests do | EXP-20260928-01 |
 | Warn rather than block on topology (several Bridges per cabin) | Bobobox may put several Bridges in a cabin later | user, F7b |
+| Staff tools are emergency overrides: Delete PIN (operator, the PIN and the typed device name), vault revoke (step-up), registry move/disable (super-admin), emergency lock/unlock (super-admin, reason, password, F4b) do **not** check whether a PMS credential lives on that lock or PIN | They exist for when the normal path fails (guest locked out, lost phone, a lock to retire). Each is gated by role, a confirm and the audit; the credential lifecycle and the PMS are not told. A code review flags this as a bypass: it is on purpose | user, 2026-10-02 |
 
 ## 13. Business rules and invariants (do not break)
 
@@ -334,8 +335,8 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
   - [`docs/plans/iot-pms-platform-foundation-plan.md`](plans/iot-pms-platform-foundation-plan.md) (most recent);
   - [`docs/plans/igloohome-implementation-plan.md`](plans/igloohome-implementation-plan.md) §21 (slice 1 / M5);
   - `docs/plans/slice-2-guest-stay-access-plan.md` is **superseded**: stays belong to Bobobox PMS.
-  - [`docs/contracts/access-platform-v1.md`](contracts/access-platform-v1.md): the **agreed PMS ↔ Access Platform contract** (2026-09-30), not implemented yet. It covers the calls, events feed, errors and machine sign-in, in vendor-neutral terms.
-  - [`docs/plans/bobobox-au-access-platform-draft.md`](plans/bobobox-au-access-platform-draft.md): **parked draft**, no code; the Access Platform as the PMS's lock system (one Bridge per cabin). `docs/research/igloohome/13-make-beds24-integration.md` is a reference note on an integration Access Platform does **not** use.
+  - [`docs/contracts/access-platform-v1.md`](contracts/access-platform-v1.md): the **agreed PMS ↔ Access Platform contract** (2026-09-30), implemented by [`docs/plans/access-platform-implementation-plan.md`](plans/access-platform-implementation-plan.md). It covers the calls, events feed, errors and machine sign-in, in vendor-neutral terms.
+  - [`docs/plans/bobobox-au-access-platform-draft.md`](plans/bobobox-au-access-platform-draft.md): the reasoning behind the Access Platform as the PMS's lock system (one Bridge per cabin); its §7–§8 decisions were built by the implementation plan. `docs/research/igloohome/13-make-beds24-integration.md` is a reference note on an integration Access Platform does **not** use.
 
 ## 15. Known limitations, gaps and open items
 

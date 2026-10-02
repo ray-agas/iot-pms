@@ -213,7 +213,7 @@ PMS reads it again only when the Access Platform emits `credential.value_changed
 - **Ordered by `seq`.** The feed never skips an event. Access Platform only returns events whose transaction has committed and that no earlier-numbered transaction can still overtake.
 - **Written in the same transaction as the change** (journal = outbox that is never deleted), and kept.
 - **At-least-once:** PMS dedupes by `id`, in the same transaction as its own change (PMS Sprint 6).
-- **Only this client's events:** Access Platform filters by the key's cabins.
+- **One client in v1:** Bobobox PMS is the only client, so the feed carries every event. Filtering by the key's cabins comes with a second client, before its key is issued (plan decision X6).
 - **Upgrade path:** a broker (for example NATS) can later carry the same event JSON. Only the delivery part changes; the shape and `id` stay.
 
 ### 5.2 Types (v1)

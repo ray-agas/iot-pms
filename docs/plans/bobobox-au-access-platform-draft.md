@@ -1,6 +1,6 @@
 # Draft: iot-pms as Bobobox AU's Access Platform Lock Platform (research, parked)
 
-> **Status:** research and brainstorm only, **no code**. Parked on 2026-09-28 at the user's request; resume from "Open decisions".
+> **Status (2026-10-02):** built. The decisions in §7–§8 were implemented by [`access-platform-implementation-plan.md`](access-platform-implementation-plan.md) and the contract [`access-platform-v1.md`](../contracts/access-platform-v1.md); this draft stays as the reasoning record. (Written 2026-09-28 as research only, then parked.)
 > **Sources:** Bobobox AU repo `../bobobox-au-architecture/knowledge/` (read-only): `00-source-of-truth/bobobox-au-guest-journey-prd-v2.md`, `…flow-atlas-v2-1-dark.html`, `01-discovery/context-map-au-guest-journey.md`, event-storm, tactical-model, discovery and architecture-review documents. iot-pms facts: [`docs/ai-context.md`](../ai-context.md) and the experiment records.
 > **Labels:** AU = stated in the Bobobox AU docs; EVID = iot-pms code or experiments (API/HW); INF = inference; REC = recommendation.
 
