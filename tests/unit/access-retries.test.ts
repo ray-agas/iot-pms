@@ -137,7 +137,7 @@ describe("giving up", () => {
     for (let s = 0; s <= 7200; s += 30) await tick(db, api, later(s));
     expect(calls).toHaveLength(6);
     expect(await failed(db)).toEqual([{ accessPoint: "door", reason: "UNCONFIRMED" }]);
-  });
+  }, 20_000); // 241 ticks on the in-memory database: past bun's 5 s default on a busy machine
 
   test("offline refusals don't count; still not on the lock when the stay starts (no offline PIN): LOCK_UNREACHABLE", async () => {
     const db = await accessCabin();

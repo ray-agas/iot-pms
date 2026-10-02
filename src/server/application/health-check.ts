@@ -8,7 +8,7 @@ import { JOB_STATUS_WEBHOOK } from "../igloohome/codes";
 import { ProviderError } from "../igloohome/errors";
 import { toDeviceSnapshot, toJobStatus } from "../igloohome/mapping";
 import { eventOf } from "../igloohome/webhooks";
-import { redact, redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
+import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redact, redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
 import type { VendorDevice } from "../igloohome/schemas";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
@@ -181,7 +181,8 @@ export async function startHealthCheck(input: {
 
   const db = await getDb();
   const now = new Date();
-  const target = (await loadTargets()).find((t) => redactDeviceId(t.device.deviceId) === input.deviceRef);
+  const target = byDisplayId(await loadTargets(), input.deviceRef, (t) => redactDeviceId(t.device.deviceId));
+  if (target === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
   if (!target) return { ok: false, reason: "Device not found in the live device list" };
 
   // Re-checked here even though the UI already asked: the server is the only authority.

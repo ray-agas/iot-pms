@@ -16,7 +16,7 @@ export interface AccessCabin {
   cabinCode: string;
   timeZone: string;
   accessPoints: AccessPoint[];
-  connectivity: { state: "online" | "offline" | "unknown"; since: string | null };
+  connectivity: { state: "online" | "offline" | "unknown"; since: string | null; signal: string | null }; // signal: contract §6
 }
 
 /** Vendor-neutral names for how Access Platform learned the link state (contract §6, which lists these values). */
@@ -24,7 +24,7 @@ export const CONNECTIVITY_SIGNALS = { connection_event: "link_report", lock_logs
 const SIGNAL = CONNECTIVITY_SIGNALS;
 
 export async function listAccessCabins(db: Db, onlyCode?: string): Promise<AccessCabin[]> {
-  return (await loadCabins(db, onlyCode)).map(({ cabinCode, timeZone, accessPoints, connectivity: { state, since } }) => ({ cabinCode, timeZone, accessPoints, connectivity: { state, since } }));
+  return (await loadCabins(db, onlyCode)).map(({ cabinCode, timeZone, accessPoints, connectivity }) => ({ cabinCode, timeZone, accessPoints, connectivity }));
 }
 
 /** Every Access Platform cabin's link state and the signal it came from; the worker compares it with the last one it reported. */

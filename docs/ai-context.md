@@ -411,3 +411,12 @@ Update this file **in the same change** when any of these change:
   - It keeps the devices (unassigned), the keys, and the job and webhook history.
   - Event numbers carry on, so PMS's feed position stays valid.
 - `createCabin` / `updateCabin` / `deleteCabin` remain only for tests.
+
+## Review fixes (2026-10-02, PMS `docs/plans/review-fix-plan.md` R4)
+
+- An off-sale cabin gets no new credential (`404 CABIN_NOT_FOUND`, contract §4.1a); a repeated identical `PUT /credentials/{id}` is answered (200) before the window check, so a late repeat is not refused (§1.2).
+- Window changes and revokes are audited with the X-Actor (`credential.window_change_requested`, `credential.revoke_requested`).
+- A refused offline PIN is asked again after a backoff (30 s, 60 s … 5 min, `backoffMs` now in `lifecycle.ts`), counted from `algopin_requests`; the offline install only takes an access point that did not change meanwhile (a revoke in flight wins).
+- `GET /cabins` carries `connectivity.signal` (§6).
+- Staff and machine lookups by display ID go through `byDisplayId`: two devices sharing a display ID are refused (`AMBIGUOUS_DISPLAY_ID`), never the first one picked.
+- Database errors are logged by name only (they quote the row, device ID included).

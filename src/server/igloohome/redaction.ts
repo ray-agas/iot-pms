@@ -41,6 +41,16 @@ export function redactDeviceId(deviceId: string): string {
   return `${deviceId.slice(0, 4)}••••••${deviceId.slice(-2)}`;
 }
 
+/**
+ * The one item whose display ID is `ref`. Display IDs keep 4 + 2 characters, so two devices of one model can share one:
+ * then "ambiguous", and the caller refuses rather than act on the wrong lock. Upgrade path: an opaque server-side key.
+ */
+export function byDisplayId<T>(items: T[], ref: unknown, displayIdOf: (item: T) => string): T | "ambiguous" | undefined {
+  const hits = items.filter((item) => displayIdOf(item) === ref);
+  return hits.length > 1 ? "ambiguous" : hits[0];
+}
+export const AMBIGUOUS_DISPLAY_ID = "Two devices show this same ID; refused so it cannot reach the wrong one";
+
 // Keys whose string value is a device ID. Works on truncated JSON excerpts too (regex, not a parse).
 // `bluetoothName` is the device ID too (Bridge diagnostics lockRssiList, EXP-20260926-01).
 const DEVICE_ID_FIELD = /"(deviceId|bridgeId|lockId|lock_id|accessoryId|proxyId|productId|bluetoothName)"(\s*):(\s*)"([^"]+)"/g;

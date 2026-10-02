@@ -19,7 +19,7 @@ import { jobCompleteEvent } from "../storage/events";
 import { managedDevices, pins, providerJobs, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
 import { cabinDevices, freshPin } from "./credentials";
-import { failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReason } from "./lifecycle";
+import { backoffMs, failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReason } from "./lifecycle";
 import { offlineFallback } from "./offline";
 import { checkConnectivity, readWebhooks } from "./reader";
 
@@ -60,7 +60,7 @@ export async function runAccessTick(deps: TickDeps): Promise<{ ended: number; se
 }
 
 /** Retry delay after the n-th refused attempt: 30 s, 60 s, 120 s … capped at 5 minutes. */
-export const backoffMs = (attempts: number) => Math.min(30_000 * 2 ** (attempts - 1), 5 * MINUTE);
+export { backoffMs }; // it lives in lifecycle.ts, shared with the offline PIN
 
 /** The window a job gives the lock: a start already past becomes the current minute (HW EXP-20260929-01). */
 function jobWindow(c: { validFrom: Date; validUntil: Date }, at: Date) {

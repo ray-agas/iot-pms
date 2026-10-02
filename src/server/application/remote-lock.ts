@@ -4,7 +4,7 @@ import { and, desc, eq, gte, inArray } from "drizzle-orm";
 
 import { getIgloohomeConfig } from "../config";
 import { ProviderError } from "../igloohome/errors";
-import { redactDeviceId } from "../igloohome/redaction";
+import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redactDeviceId } from "../igloohome/redaction";
 import { getDb } from "../storage/db";
 import { auditEvents, deviceState, managedDevices, providerJobs, cabins, webhookEvents } from "../storage/schema";
 import { eventOf } from "../igloohome/webhooks";
@@ -96,7 +96,8 @@ export async function runRemoteLock(input: {
 
   const db = await getDb();
   const now = new Date();
-  const target = (await loadTargets()).find((t) => redactDeviceId(t.device.deviceId) === input.deviceRef);
+  const target = byDisplayId(await loadTargets(), input.deviceRef, (t) => redactDeviceId(t.device.deviceId));
+  if (target === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
   if (!target) return { ok: false, reason: "Lock not found in the live device list" };
   const kind = KIND[input.action];
   const jobs = await recentJobs(db, now);

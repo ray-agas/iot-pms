@@ -46,17 +46,18 @@ export async function issueCredential(db: Db, input: { id: string; body: unknown
   if (!UUID.test(input.id)) return accessError(400, "VALIDATION", "credentialId must be a UUID");
   const parsed = parse(input.body);
   if (typeof parsed === "string") return accessError(400, "VALIDATION", parsed);
+  const id = input.id.toLowerCase();
+  const hash = requestHash(parsed);
+  // A repeat is answered before the window check: the same request late (after its end) is still the same (§1.2).
+  const repeat = await existing(db, id, hash);
+  if (repeat) return repeat;
   const windowError = checkWindow(parsed, deps.now);
   if (windowError) return accessError(422, "WINDOW_INVALID", windowError);
   const key = getPinKey();
   if (!key) return accessError(503, "UNAVAILABLE", "The PIN vault is not configured", true);
 
-  const id = input.id.toLowerCase();
-  const hash = requestHash(parsed);
-  const repeat = await existing(db, id, hash);
-  if (repeat) return repeat;
-
-  const [cabin] = await db.select({ id: cabins.id }).from(cabins).where(eq(cabins.cabinCode, parsed.cabinCode));
+  // An off-sale cabin keeps its devices but gets no new credential (§4.1a).
+  const [cabin] = await db.select({ id: cabins.id }).from(cabins).where(and(eq(cabins.cabinCode, parsed.cabinCode), eq(cabins.onSale, true)));
   if (!cabin) return accessError(404, "CABIN_NOT_FOUND", "No such cabin");
   const devices = await cabinDevices(db, cabin.id);
   const missing = parsed.accessPoints.find((ap) => !devices.accessPoints[ap]);
@@ -196,6 +197,7 @@ export async function changeWindow(db: Db, input: { id: string; body: unknown; a
       .update(accessPoints)
       .set({ status: "updating", nextAction: "delete", nextTryAt: null, since: deps.now })
       .where(and(eq(accessPoints.credentialId, credential.id), eq(accessPoints.status, "installed"), eq(accessPoints.method, "standard")));
+    await audit(input.actor, "credential.window_change_requested", c.cabinCode ?? undefined, `credential ${credential.id}: until ${validUntil.toISOString()}`, tx);
     return "changed" as const;
   });
   if (outcome === "overlap") return accessError(409, "CABIN_HAS_ACTIVE_CREDENTIAL", "This cabin already has a credential in that window");
@@ -222,6 +224,7 @@ export async function revokeCredential(db: Db, input: { id: string; body: unknow
   await db.transaction(async (t) => {
     const tx = t as unknown as Db;
     await tx.update(accessCredentials).set({ revokeWhen: when, revokeReason: b.reason as string }).where(eq(accessCredentials.id, credential.id));
+    await audit(input.actor, "credential.revoke_requested", c.cabinCode ?? undefined, `credential ${credential.id}: ${b.reason as string}, ${when}`, tx);
     if (when === "at_end") {
       if (credential.validUntil <= deps.now) {
         await tx.update(accessPoints).set({ status: "revoked", nextAction: null, since: deps.now }).where(and(eq(accessPoints.credentialId, credential.id), ne(accessPoints.status, "revoked")));
@@ -277,7 +280,7 @@ function parse(body: unknown): IssueRequest | string {
   const b = body as Record<string, unknown>;
   if (typeof b.cabinCode !== "string" || !b.cabinCode) return "cabinCode is required";
   if (typeof b.holderRef !== "string" || !HOLDER.test(b.holderRef)) return "holderRef: 1–100 letters, digits or . : _ -";
-  if (typeof b.label !== "string" || !LABEL.test(b.label)) return "label: 1–32 letters, digits, cabins or . _ - (a booking code, never a guest name)";
+  if (typeof b.label !== "string" || !LABEL.test(b.label)) return "label: 1–32 letters, digits, blanks or . _ - (a booking code, never a guest name)";
   if (typeof b.validFrom !== "string" || !TIME.test(b.validFrom) || Number.isNaN(Date.parse(b.validFrom))) return "validFrom: RFC 3339 with an offset";
   if (typeof b.validUntil !== "string" || !TIME.test(b.validUntil) || Number.isNaN(Date.parse(b.validUntil))) return "validUntil: RFC 3339 with an offset";
   const aps = b.accessPoints;

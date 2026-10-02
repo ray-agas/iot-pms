@@ -20,7 +20,7 @@ import {
 import { atLeast } from "@/server/domain/models";
 import { toDeviceSnapshot } from "@/server/igloohome/mapping";
 import type { VendorDevice } from "@/server/igloohome/schemas";
-import { redactDeviceId } from "@/server/igloohome/redaction";
+import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redactDeviceId } from "@/server/igloohome/redaction";
 import { audit } from "@/server/users";
 
 // Super-admin only (plan F7, Q9). Every action re-checks the session; the browser only ever sends display IDs.
@@ -46,7 +46,8 @@ export async function adoptDeviceAction(input: { ref: string; cabinId?: number; 
   if (!session) return DENIED;
   const api = igloohome();
   if (!api) return { ok: false, reason: "igloohome credentials are not set" };
-  const device = (await api.listAllDevices()).find((d) => redactDeviceId(d.deviceId) === str(input?.ref));
+  const device = byDisplayId(await api.listAllDevices(), str(input?.ref), (d) => redactDeviceId(d.deviceId));
+  if (device === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
   if (!device) return { ok: false, reason: "Not on the igloohome account (pair it in the igloohome app first)" };
   const s = toDeviceSnapshot(device, new Date().toISOString());
   return done(
@@ -97,8 +98,8 @@ async function loadBundle(ref: string) {
   const api = igloohome();
   if (!api) return undefined;
   const devices = await api.listAllDevices();
-  const bridge = devices.find((d) => redactDeviceId(d.deviceId) === ref);
-  if (!bridge) return undefined;
+  const bridge = byDisplayId(devices, ref, (d) => redactDeviceId(d.deviceId));
+  if (!bridge || bridge === "ambiguous") return undefined;
   return { bridge: itemOf(bridge), linked: bundleOf(bridge.deviceId, devices).map(itemOf) };
 }
 
@@ -145,7 +146,8 @@ export async function adoptBridgeAction(input: { ref: string; cabinId: number; i
 export async function revealDeviceIdAction(ref: string): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const session = await superAdmin();
   if (!session) return DENIED;
-  const device = (await listAllDevicesOnce()).find((d) => redactDeviceId(d.deviceId) === str(ref));
+  const device = byDisplayId(await listAllDevicesOnce(), str(ref), (d) => redactDeviceId(d.deviceId));
+  if (device === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
   if (!device) return { ok: false, reason: "Not on the igloohome account" };
   await audit(actorOf(session), "device.id_revealed", redactDeviceId(device.deviceId));
   return { ok: true, id: device.deviceId };

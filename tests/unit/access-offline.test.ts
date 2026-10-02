@@ -113,6 +113,36 @@ describe("the offline fallback (§4.9)", () => {
     expect(online.algoCalls).toEqual([]);
   });
 
+  test("an offline PIN igloohome refuses is retried with backoff (30 s, 60 s …), not every second", async () => {
+    const db = await accessCabin();
+    const { api } = fakeIgloohome(offline());
+    let refusals = 0;
+    api.createAlgoPin = async () => {
+      refusals++;
+      throw new ProviderError("rate_limited", "busy", { status: 429 });
+    };
+    await issue(db);
+    await tick(db, api);
+    for (let s = 0; s < 120; s++) await tick(db, api, later(1770 + s)); // every second for two minutes from T-30
+    expect(refusals).toBe(3); // at 0 s, 30 s and 90 s
+    expect((await db.select().from(algopinRequests)).map((r) => r.state)).toEqual(["rejected", "rejected", "rejected"]);
+  });
+
+  test("a revoke that arrives while igloohome computes the offline PIN wins: the access point is not brought back", async () => {
+    const db = await accessCabin();
+    const { api } = fakeIgloohome(offline());
+    const id = await issue(db);
+    const create = api.createAlgoPin;
+    api.createAlgoPin = async (...args: Parameters<typeof create>) => {
+      await revokeCredential(db, { id, body: { reason: "cancel", when: "now" }, actor: "client:pms/staff:x" }, { now: T_MINUS_30 });
+      return create(...args);
+    };
+    await tick(db, api);
+    await tick(db, api, T_MINUS_30);
+    expect((await doorView(db, id)).status).toBe("revoked");
+    expect((await events(db)).map((e) => e.type).filter((t) => t.startsWith("credential."))).toEqual(["credential.revoked"]); // no credential.installed after it
+  });
+
   test("no whole hour in the window: keep trying until it begins, then credential.failed (OFFLINE_WINDOW_TOO_SHORT)", async () => {
     const db = await accessCabin();
     const { algoCalls, api } = fakeIgloohome(offline());

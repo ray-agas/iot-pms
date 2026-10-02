@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { toProviderError } from "@/server/igloohome/errors";
-import { REDACTED, redact, redactDeviceId, redactFreeText, redactHeaders } from "@/server/igloohome/redaction";
+import { byDisplayId, REDACTED, redact, redactDeviceId, redactFreeText, redactHeaders } from "@/server/igloohome/redaction";
 
 import { errors } from "../fixtures/igloohome/doc-examples";
 
@@ -88,4 +88,12 @@ describe("error mapping (documented bodies)", () => {
   test("error messages are redacted", () => {
     expect(toProviderError(400, { error: "PIN 123456 is already taken" }).message).not.toContain("123456");
   });
+});
+
+test("a display ID that two devices share picks neither: staff jobs refuse instead of reaching the wrong lock", () => {
+  const devices = [{ deviceId: "IGB403fe3b9d" }, { deviceId: "IGB4aaaaaa9d" }, { deviceId: "IGB4bbbbbb11" }];
+  const id = (d: { deviceId: string }) => redactDeviceId(d.deviceId);
+  expect(byDisplayId(devices, redactDeviceId("IGB403fe3b9d"), id)).toBe("ambiguous"); // IGB4••••••9d twice
+  expect(byDisplayId(devices, redactDeviceId("IGB4bbbbbb11"), id)).toEqual({ deviceId: "IGB4bbbbbb11" });
+  expect(byDisplayId(devices, "IGB4••••••00", id)).toBeUndefined();
 });

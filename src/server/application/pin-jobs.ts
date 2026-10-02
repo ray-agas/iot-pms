@@ -10,7 +10,7 @@ import { checkCustomPin, checkDeletePin, type CustomPinDraft, type CustomPinJobD
 import { getIgloohomeConfig, getWebhookConfig } from "../config";
 import type { IgloohomeClient } from "../igloohome/client";
 import { ProviderError, type ProviderErrorCode } from "../igloohome/errors";
-import { redactDeviceId } from "../igloohome/redaction";
+import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redactDeviceId } from "../igloohome/redaction";
 import { pinFingerprint } from "../igloohome/webhooks";
 import { getDb, type Db } from "../storage/db";
 import { providerJobs } from "../storage/schema";
@@ -121,7 +121,8 @@ async function send(
   const api = igloohomeAs(input.caller.scopes); // token carries only this user's scopes (plan F3)
   const rows = await decide(kind, input.caller);
   if (!api || !rows) return { ok: false, reason: "igloohome credentials are not set" };
-  const row = rows.find((r) => r.ref === input.deviceRef);
+  const row = byDisplayId(rows, input.deviceRef, (r) => r.ref);
+  if (row === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
   if (!row) return { ok: false, reason: "Not a lock in the live device list" };
   if (!row.decision.allowed) return { ok: false, reason: row.decision.reason };
   const { target, decision } = row;

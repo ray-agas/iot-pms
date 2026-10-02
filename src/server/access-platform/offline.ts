@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 
 import { ALGOPIN_TYPES, checkAlgoPin, inwardHours, localHourStart, nowIn } from "@/lib/algopin-rules";
 
@@ -15,7 +15,7 @@ import { ProviderError } from "../igloohome/errors";
 import type { Db } from "../storage/db";
 import { algopinRequests, pins, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
-import { failAccessPoint, windowChangedIfDone } from "./lifecycle";
+import { backoffMs, failAccessPoint, windowChangedIfDone } from "./lifecycle";
 
 // The offline PIN (docs/contracts/access-platform-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
 // stay (or already inside it), Access Platform stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
@@ -112,6 +112,19 @@ async function nextParts(deps: OfflineDeps): Promise<number> {
   return done;
 }
 
+/** The last offline PINs asked for this lock and stay were refused: wait 30 s, 60 s … (backoffMs) before asking again. */
+async function refusedRecently(db: Db, deviceId: string, accessName: string, now: Date): Promise<boolean> {
+  const recent = await db
+    .select({ state: algopinRequests.state, createdAt: algopinRequests.createdAt })
+    .from(algopinRequests)
+    .where(and(eq(algopinRequests.deviceId, deviceId), eq(algopinRequests.accessName, accessName)))
+    .orderBy(desc(algopinRequests.id))
+    .limit(10);
+  const failures = recent.findIndex((q) => q.state !== "rejected" && q.state !== "unknown");
+  const inARow = failures === -1 ? recent.length : failures;
+  return inARow > 0 && now.getTime() < recent[0].createdAt.getTime() + backoffMs(inARow);
+}
+
 type Row = { ap: typeof accessPoints.$inferSelect; credential: typeof accessCredentials.$inferSelect; timeZone: string | null; cabinCode: string | null };
 
 async function methodOf(db: Db, credentialId: string, accessPoint: "door" | "bed") {
@@ -138,6 +151,7 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
     console.warn(`[access] access point #${r.ap.id}: no offline PIN: ${decision.reason}`);
     return false;
   }
+  if (await refusedRecently(db, r.ap.deviceId, r.credential.label, now)) return false;
   const tz = r.timeZone!;
   const start = nowIn(tz, window.startMs);
   const end = nowIn(tz, window.endMs);
@@ -175,14 +189,18 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
       const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
       await db.update(algopinRequests).set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message }).where(eq(algopinRequests.id, code.id));
       console.warn(`[access] access point #${r.ap.id}: offline PIN refused: ${e.code}`);
-      return false; // tried again next tick (plan step 9 adds the backoff and the give-up)
+      return false; // tried again after a backoff (refusedRecently); it gives up when the stay starts (sweepStuck)
     }
     const fingerprint = vaultFingerprint(created.pin);
     await db.update(algopinRequests).set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 }).where(eq(algopinRequests.id, code.id));
     if (await deletedBeforeOf(fingerprint, r.ap.deviceId, now, db)) continue; // dead on this lock: next variance
 
-    await db.transaction(async (t) => {
+    const kept = await db.transaction(async (t) => {
       const tx = t as unknown as Db;
+      // A revoke or window change may have come in while igloohome computed the PIN: only an unchanged access point
+      // takes it (as settle does in the worker). The unused algoPIN's value is never shown to anyone.
+      const [current] = await tx.select().from(accessPoints).where(eq(accessPoints.id, r.ap.id)).for("update");
+      if (!current || current.status !== r.ap.status || current.nextAction !== r.ap.nextAction || current.pinId !== r.ap.pinId) return false;
       const [vault] = await tx
         .insert(pins)
         .values(vaultRow({ deviceId: r.ap.deviceId, kind: "algopin", pinType: "hourly", pin: created.pin, accessName: check.body!.accessName, startAt: check.body!.startDate, endAt: check.body!.endDate, algopinRequestId: code.id, actor: ACTOR }, key))
@@ -204,8 +222,9 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
         await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: r.credential.id, cabinCode: r.cabinCode ?? undefined, data }], now);
       }
       await windowChangedIfDone(tx, r.credential.id, now);
+      return true;
     });
-    return true;
+    return kept;
   }
   await fail(db, r, "PROVIDER_ERROR", now); // every variance is dead on this lock
   return true;

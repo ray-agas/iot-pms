@@ -38,6 +38,8 @@ export const AUDIT_ACTIONS = [
   "pin.revoke_refused",
   "credential.revealed",
   "credential.failed",
+  "credential.window_change_requested", // FR-1402: who asked, through the contract's X-Actor
+  "credential.revoke_requested",
   "api_key.created",
   "api_key.revoked",
 ] as const;

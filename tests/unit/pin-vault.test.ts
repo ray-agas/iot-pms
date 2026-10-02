@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
 
 import { randomBytes } from "node:crypto";
 
@@ -72,4 +72,17 @@ describe("vault storage", () => {
     expect(rows.find((r) => r.id === id)?.revokeJobId).toBe(deleteJob);
     expect(rows.find((r) => r.id === other)?.revokeJobId).toBeNull();
   });
+});
+
+test("a vault failure is logged without the database's message: it quotes the row, device ID included (ai-context §13)", async () => {
+  const deviceId = "IGB401secret99";
+  const broken = { insert: () => ({ values: () => ({ returning: () => Promise.reject(new Error(`insert into pins values ('${deviceId}', …)`)) }) }) };
+  const logged = spyOn(console, "error").mockImplementation(() => {});
+  try {
+    expect(await storePin({ deviceId, kind: "custom", pinType: "permanent", pin: "482913", actor: "root" }, broken as never)).toBeUndefined();
+    expect(logged).toHaveBeenCalled();
+    expect(JSON.stringify(logged.mock.calls)).not.toContain(deviceId);
+  } finally {
+    logged.mockRestore();
+  }
 });

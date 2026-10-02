@@ -5,6 +5,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 
 import type { Db } from "@/server/storage/db";
+import { listAudit } from "@/server/users";
 import { pins, providerJobs } from "@/server/storage/schema";
 import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCredential } from "@/server/access-platform/credentials";
 
@@ -264,4 +265,17 @@ describe("POST /credentials/{id}/revoke (§4.6)", () => {
     await tick(db2, second.api, new Date("2026-10-02T04:09:40Z"));
     expect(second.calls).toHaveLength(1);
   });
+});
+
+test("a window change and a revoke are audited with who asked (FR-1402, contract §2 X-Actor)", async () => {
+  const db = await accessCabin();
+  const { api } = fakeIgloohome();
+  const id = await installedDoor(db, api);
+  expect((await extend(db, id, "2026-10-04T13:15:00+11:00")).status).toBe(202);
+  expect((await revoke(db, id, { reason: "checkout", when: "now" })).status).toBe(202);
+  const rows = (await listAudit(10, db)).filter((a) => a.action.startsWith("credential."));
+  expect(rows.map((a) => [a.action, a.actor]).sort()).toEqual([
+    ["credential.revoke_requested", ACTOR],
+    ["credential.window_change_requested", ACTOR],
+  ]);
 });

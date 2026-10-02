@@ -142,19 +142,19 @@ describe("GET /cabins (§4.1, §4.2)", () => {
   test("lists Access Platform cabins only: door = its door lock, bed = a keypad with a switch; unknown connectivity without signals", async () => {
     const db = await registry();
     expect(await listAccessCabins(db)).toEqual([
-      { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"], connectivity: { state: "unknown", since: null } },
-      { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney", accessPoints: ["door"], connectivity: { state: "unknown", since: null } },
+      { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"], connectivity: { state: "unknown", since: null, signal: null } },
+      { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney", accessPoints: ["door"], connectivity: { state: "unknown", since: null, signal: null } },
     ]);
   });
 
-  test("connectivity is the newest Bridge signal: lock logs = online, a 406 refusal = offline", async () => {
+  test("connectivity is the newest Bridge signal, named as in contract §6: lock logs = online, a 406 refusal = offline", async () => {
     const db = await registry();
     await db.insert(webhookEvents).values({ receivedAt: new Date("2026-09-30T08:00:00Z"), dedupeKey: "e1", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} });
     await db.insert(webhookEvents).values({ receivedAt: new Date("2026-09-30T07:00:00Z"), dedupeKey: "e2", eventType: 5, bridgeId: BRIDGE2, verification: "no_key", body: {} });
     await db.insert(providerJobs).values({ createdAt: new Date("2026-09-30T09:00:00Z"), actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR2, bridgeId: BRIDGE2, state: "rejected", errorCode: "bridge_offline" });
     const [c1, c2] = await listAccessCabins(db);
-    expect(c1.connectivity).toEqual({ state: "online", since: "2026-09-30T08:00:00.000Z" });
-    expect(c2.connectivity).toEqual({ state: "offline", since: "2026-09-30T09:00:00.000Z" });
+    expect(c1.connectivity).toEqual({ state: "online", since: "2026-09-30T08:00:00.000Z", signal: "lock_activity" });
+    expect(c2.connectivity).toEqual({ state: "offline", since: "2026-09-30T09:00:00.000Z", signal: "command_refused" });
   });
 
   test("disabled devices don't count; a keypad without a switch is no bed", async () => {

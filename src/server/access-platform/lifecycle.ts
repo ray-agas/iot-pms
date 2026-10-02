@@ -9,6 +9,9 @@ import { cabins, accessPoints, accessCredentials } from "../storage/schema";
 import { audit } from "../users";
 import { appendAccessEvents } from "./journal";
 
+/** Retry delay after the n-th failure in a row: 30 s, 60 s, 120 s … capped at 5 min (worker jobs and offline PINs). */
+export const backoffMs = (attempts: number) => Math.min(30_000 * 2 ** (attempts - 1), 5 * 60_000);
+
 // Credential-level outcomes that depend on every access point (docs/contracts/access-platform-v1.md §4.5, §4.6). Both the API and
 // the worker call these inside the transaction that changed an access point.
 

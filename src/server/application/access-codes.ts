@@ -8,7 +8,7 @@ import { ALGOPIN_TYPES, checkAlgoPin, type AlgoPinDraft, type AlgoPinType } from
 
 import { getIgloohomeConfig, getWebhookConfig } from "../config";
 import { ProviderError } from "../igloohome/errors";
-import { redactDeviceId } from "../igloohome/redaction";
+import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redactDeviceId } from "../igloohome/redaction";
 import { eventOf, pinFingerprint } from "../igloohome/webhooks";
 import { getDb, type Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
@@ -98,7 +98,8 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
   if (!ctx?.api) return { ok: false, reason: "igloohome credentials are not set" };
   const rules = ALGOPIN_TYPES[input.draft.type];
   if (!rules) return { ok: false, reason: "Unknown algoPIN type" };
-  const target = ctx.targets.find((t) => t.ref === input.deviceRef);
+  const target = byDisplayId(ctx.targets, input.deviceRef, (t) => t.ref);
+  if (target === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
   if (!target) return { ok: false, reason: "Device is not listed by GET /devices/support-pins" };
 
   const decision = checkAlgoPinIssue({

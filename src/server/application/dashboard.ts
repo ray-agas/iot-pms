@@ -11,7 +11,7 @@ import type { VendorDevice } from "../igloohome/schemas";
 import { JOB_STATUS_WEBHOOK, LOCK_STATE_OF_LOG, LOG_TYPES, type LogTone, type LogTypeInfo } from "../igloohome/codes";
 import { ProviderError } from "../igloohome/errors";
 import { toConnectionStatus, toDeviceSnapshot } from "../igloohome/mapping";
-import { redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
+import { byDisplayId, redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
 import { eventOf } from "../igloohome/webhooks";
 import { latestLockEvidence } from "../storage/events";
 import { TokenProvider } from "../igloohome/token";
@@ -60,7 +60,7 @@ function newClient(source: CallSource, onRecord?: (record: ApiCallRecord) => voi
       // Inspector log is best effort: a failed insert must never fail the screen.
       void getDb()
         .then((db) => recordApiCall(db, record, source))
-        .catch((error) => console.error("api_calls insert failed", (error as Error).message));
+        .catch((error) => console.error("api_calls insert failed", (error as Error)?.name ?? "error")); // never the message: it quotes the row
     },
   });
 }
@@ -569,8 +569,10 @@ export async function tryOperation(operation: string, params: Record<string, unk
   const api = newClient("try-it", (record) => (last = record));
   if (!api) return { ok: false, operation, outcome: "not_configured", message: "igloohome credentials are not set" };
 
-  const resolveDevice = async (displayId: string) =>
-    (await listAllDevicesOnce()).find((d) => redactDeviceId(d.deviceId) === displayId)?.deviceId;
+  const resolveDevice = async (displayId: string) => {
+    const device = byDisplayId(await listAllDevicesOnce(), displayId, (d) => redactDeviceId(d.deviceId));
+    return device === "ambiguous" ? undefined : device?.deviceId; // ambiguous: refused as not discovered
+  };
   try {
     const body = await runTryIt(api, resolveDevice, operation, params);
     return { ok: true, operation, status: last?.status, latencyMs: last?.latencyMs, outcome: "ok", decoded: decodeStatus(operation, last?.status), body };

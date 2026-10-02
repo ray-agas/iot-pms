@@ -71,9 +71,9 @@ Lists the cabins this client may use.
 { "cabins": [
   { "cabinCode": "SYD01-C07", "timeZone": "Australia/Sydney",
     "accessPoints": ["door", "bed"],
-    "connectivity": { "state": "online", "since": "2026-09-30T08:12:00+10:00" } } ] }
+    "connectivity": { "state": "online", "since": "2026-09-30T08:12:00+10:00", "signal": "link_report" } } ] }
 ```
-`connectivity.state` is `online`, `offline` or `unknown` (§6).
+`connectivity.state` is `online`, `offline` or `unknown`; `signal` says how it was learned (§6).
 
 ### 4.1a `PUT /cabins/{cabinCode}`: PMS's cabins (added 2026-10-01, catalog plan step 6)
 Bobobox PMS owns sites, room types and cabins. It puts each cabin here when it is saved, and this is the only way a cabin comes to exist in the Access Platform. Staff there only attach the gateway and the locks to it.

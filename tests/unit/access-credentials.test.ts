@@ -8,7 +8,7 @@ import { adoptDevice, createCabin, listCabins, updateCabin } from "@/server/appl
 import { getPinKey } from "@/server/config";
 import { decryptPin } from "@/server/crypto/pin-cipher";
 import type { Db } from "@/server/storage/db";
-import { pins, accessPoints, accessEvents } from "@/server/storage/schema";
+import { pins, accessPoints, accessEvents, cabins as cabinTable } from "@/server/storage/schema";
 import { getCredential, issueCredential } from "@/server/access-platform/credentials";
 import { appendAccessEvents, readAccessFeed } from "@/server/access-platform/journal";
 
@@ -98,6 +98,14 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(errorCode(other)).toBe("CREDENTIAL_CONFLICT");
   });
 
+  test("the same request after its window has ended is still answered as the same (200), not refused (§1.2)", async () => {
+    const db = await cabins();
+    const id = randomUUID();
+    await issue(db, stay(), id);
+    const late = await issue(db, stay(), id, new Date("2026-10-05T00:00:00Z")); // after validUntil
+    expect(late.status).toBe(200);
+  });
+
   test("one credential per cabin per time: an overlap is refused, back-to-back and another cabin are fine", async () => {
     const db = await cabins();
     await issue(db, stay());
@@ -136,6 +144,13 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(await code(stay({ accessPoints: ["door", "window"] }))).toEqual([400, "VALIDATION"]);
     expect(await code(stay({ cabinCode: "SYD01-C99" }))).toEqual([404, "CABIN_NOT_FOUND"]);
     expect(await code(stay({ cabinCode: "SYD01-C02", accessPoints: ["door", "bed"] }))).toEqual([422, "ACCESS_POINT_MISSING"]);
+  });
+
+  test("a cabin taken off sale gets no new credential: 404 CABIN_NOT_FOUND (§4.1a)", async () => {
+    const db = await cabins();
+    await db.update(cabinTable).set({ onSale: false }).where(eq(cabinTable.cabinCode, "SYD01-C01"));
+    const reply = await issue(db, stay());
+    expect([reply.status, errorCode(reply)]).toEqual([404, "CABIN_NOT_FOUND"]);
   });
 
   test("door and bed at once get the same value, one vault row per device", async () => {
