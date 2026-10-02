@@ -3,7 +3,7 @@
 // only on purpose, with the bench cabin confirmed (CLAUDE.md §6). Ctrl-C stops it after the current tick.
 import { igloohomeAs } from "@/server/application/igloohome-session";
 import { machineCaller } from "@/server/application/scopes";
-import { getIgloohomeConfig } from "@/server/config";
+import { getAppEnvironment, getIgloohomeConfig } from "@/server/config";
 import { getDb } from "@/server/storage/db";
 import { runAccessTick } from "@/server/access-platform/worker";
 
@@ -11,6 +11,7 @@ const TICK_MS = 1_000;
 let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => (stopping = true));
 
+getAppEnvironment(); // refuse to start without ACCESS_PLATFORM_ENV, like the web app
 const db = await getDb();
 const enabled = Boolean(getIgloohomeConfig()?.enablePinJobs);
 console.info(`[access-worker] started; PIN jobs ${enabled ? "ON: pending Access Platform credentials will be written to their locks" : "off (IGLOOHOME_ENABLE_PIN_JOBS is not true)"}`);

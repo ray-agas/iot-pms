@@ -29,7 +29,7 @@ Stages (all need --yes):
 Elsewhere:
   Bobobox PMS   cd ../bobobox-pms && bun run dev:reset help   (its database, a consumer's replay, retries, the mail inbox)
 
-Refused when NODE_ENV=production or DATABASE_URL is not on this machine.`;
+Refused when ACCESS_PLATFORM_ENV=production or DATABASE_URL is not on this machine.`;
 
 const [stage = "help", ...rest] = process.argv.slice(2);
 if (stage === "help" || !["cabins", "db", "volume"].includes(stage)) {

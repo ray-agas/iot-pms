@@ -9,7 +9,7 @@ export const DELETING = new Set(["db", "cabins", "volume"]);
 
 /** Why a reset must not run here, or undefined when it may: a local database, not production, and --yes to delete. */
 export function checkReset(env: Record<string, string | undefined>, stage: string, flags: string[]): string | undefined {
-  if (env.NODE_ENV === "production") return "refused: NODE_ENV=production (dev:reset is for development only)";
+  if (env.ACCESS_PLATFORM_ENV === "production") return "refused: ACCESS_PLATFORM_ENV=production (dev:reset is for development only)";
   let host = "";
   try {
     host = new URL(env.DATABASE_URL ?? "").hostname;

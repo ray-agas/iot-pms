@@ -187,6 +187,27 @@ export function getIgloohomeConfig(): IgloohomeConfig | undefined {
   return igloohomeConfig ?? undefined;
 }
 
+/**
+ * Where this runs: development or production, said out loud (consistency plan C4, like the PMS's PMS_ENV). Unset or
+ * anything else stops the start, so a forgotten value never counts as "not production". NODE_ENV is not used: Next sets
+ * it to production for any `next start`, even on a laptop.
+ */
+export const APP_ENVIRONMENTS = ["development", "production"] as const;
+export type AppEnvironment = (typeof APP_ENVIRONMENTS)[number];
+
+export function parseAppEnvironment(env: Env): AppEnvironment {
+  const value = env.ACCESS_PLATFORM_ENV;
+  if (!APP_ENVIRONMENTS.includes(value as AppEnvironment)) throw new ConfigError(`ACCESS_PLATFORM_ENV must be one of: ${APP_ENVIRONMENTS.join(", ")} (see .env.example)`);
+  return value as AppEnvironment;
+}
+
+let appEnvironment: AppEnvironment | undefined;
+
+export function getAppEnvironment(): AppEnvironment {
+  appEnvironment ??= parseAppEnvironment(process.env);
+  return appEnvironment;
+}
+
 /** Plan F7b: how many cabin the Devices page watches live at once (default 3, 1–10). */
 export function getMonitorMax(env: Env = process.env): number {
   const n = Number(env.ACCESS_PLATFORM_MONITOR_MAX ?? 3);

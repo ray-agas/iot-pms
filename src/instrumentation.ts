@@ -2,7 +2,8 @@
 // (explicit igloohome scopes, AUTH_SECRET, a login method, the database) instead of failing on the first request.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
-  const { ConfigError, getAuthConfig, getIgloohomeConfig, getMonitorMax, getPinKey, getWebhookConfig, parseScopes } = await import("@/server/config");
+  const { ConfigError, getAppEnvironment, getAuthConfig, getIgloohomeConfig, getMonitorMax, getPinKey, getWebhookConfig, parseScopes } = await import("@/server/config");
+  getAppEnvironment(); // development or production, said out loud (like the PMS's PMS_ENV)
   parseScopes(process.env);
   getMonitorMax();
   // Plan F4: PINs created without the vault would be lost for good, so creating them requires the key.
