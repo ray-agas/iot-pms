@@ -35,7 +35,7 @@ describe("accounts", () => {
 
   test("new account: temporary password, must change it, then signs in with the new one", async () => {
     const db = await openTestDb();
-    const made = await createUser({ username: "ops.one", displayName: "Ops One", role: "operator" }, "root", db);
+    const made = await createUser({ username: "ops.one", displayName: "Ops One", email: "ops.one@bobobox.com", role: "operator" }, "root", db);
     if (!made.ok) throw new Error(made.reason);
     expect(made.user.mustChangePassword).toBe(true);
     expect(made.temporaryPassword).toHaveLength(16);
@@ -51,15 +51,15 @@ describe("accounts", () => {
 
   test("duplicate username and bad input are refused", async () => {
     const db = await openTestDb();
-    await createUser({ username: "ops", displayName: "", role: "operator" }, "root", db);
-    expect(await createUser({ username: "OPS", displayName: "", role: "operator" }, "root", db)).toMatchObject({ ok: false });
-    expect(await createUser({ username: "a", displayName: "", role: "operator" }, "root", db)).toMatchObject({ ok: false });
-    expect(await createUser({ username: "okname", displayName: "", role: "owner" as never }, "root", db)).toMatchObject({ ok: false, reason: "Unknown role" });
+    await createUser({ username: "ops", displayName: "", email: "ops@bobobox.com", role: "operator" }, "root", db);
+    expect(await createUser({ username: "OPS", displayName: "", email: "ops@bobobox.com", role: "operator" }, "root", db)).toMatchObject({ ok: false });
+    expect(await createUser({ username: "a", displayName: "", email: "a@bobobox.com", role: "operator" }, "root", db)).toMatchObject({ ok: false });
+    expect(await createUser({ username: "okname", displayName: "", email: "okname@bobobox.com", role: "owner" as never }, "root", db)).toMatchObject({ ok: false, reason: "Unknown role" });
   });
 
   test("a disabled account cannot sign in; a reset forces a new password", async () => {
     const db = await openTestDb();
-    const made = await createUser({ username: "temp", displayName: "", role: "viewer" }, "root", db);
+    const made = await createUser({ username: "temp", displayName: "", email: "temp@bobobox.com", role: "viewer" }, "root", db);
     if (!made.ok) throw new Error(made.reason);
     await updateUser(made.user.id, { status: "disabled" }, { name: "root" }, db);
     expect(await verifyPassword("temp", made.temporaryPassword!, db)).toBeUndefined();
@@ -78,7 +78,7 @@ describe("accounts", () => {
       ok: false,
       reason: "At least one active super-admin must remain",
     });
-    const second = await createUser({ username: "boss2", displayName: "", role: "super_admin" }, "root", db);
+    const second = await createUser({ username: "boss2", displayName: "", email: "boss2@bobobox.com", role: "super_admin" }, "root", db);
     if (!second.ok) throw new Error(second.reason);
     expect(await updateUser(root.id, { role: "operator" }, { id: second.user.id, name: "boss2" }, db)).toMatchObject({ ok: true });
   });
@@ -88,4 +88,11 @@ describe("accounts", () => {
     expect(checkPassword("myname-password-123", "myname")).toContain("username");
     expect(checkPassword("a long passphrase here", "ops")).toBeUndefined();
   });
+});
+
+test("every account has an email, and one email belongs to one account (Google matches on it)", async () => {
+  const db = await openTestDb();
+  expect(await createUser({ username: "noemail", displayName: "", email: "", role: "viewer" }, "root", db)).toMatchObject({ ok: false, reason: "An e-mail address is required" });
+  await createUser({ username: "first", displayName: "", email: "same@bobobox.com", role: "viewer" }, "root", db);
+  expect(await createUser({ username: "second", displayName: "", email: "SAME@bobobox.com", role: "viewer" }, "root", db)).toMatchObject({ ok: false });
 });
