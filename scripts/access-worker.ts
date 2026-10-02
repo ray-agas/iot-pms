@@ -1,7 +1,7 @@
 // The Access Platform worker (docs/plans/access-platform-implementation-plan.md §5): `bun run worker`, a separate process next to Next.js.
 // It sends real PIN jobs to real locks when IGLOOHOME_ENABLE_PIN_JOBS=true and an Access Platform credential is pending, so run it
 // only on purpose, with the bench cabin confirmed (CLAUDE.md §6). Ctrl-C stops it after the current tick.
-import { igloohomeAs } from "@/server/application/dashboard";
+import { igloohomeAs } from "@/server/application/igloohome-session";
 import { machineCaller } from "@/server/application/scopes";
 import { getIgloohomeConfig } from "@/server/config";
 import { getDb } from "@/server/storage/db";

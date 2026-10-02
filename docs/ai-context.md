@@ -54,6 +54,9 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 13. Access Platform (`/api/access/v1`): every Access Platform event is written to `access_events` in the same transaction as its change and never changed. A cabin has at most one not-revoked credential per window. An Access Platform credential's PIN is in the vault (one row per device, same value) **before** any job; a vault failure fails the request. The Access Platform name of a cabin with a live credential can't change.
    - Guarded by: `tests/concurrency/access-journal-order.test.ts` › "a reader never sees a later event while an earlier one is uncommitted (no gaps)"; `tests/unit/access-credentials.test.ts` › "one credential per cabin per time: an overlap is refused, back-to-back and another cabin are fine"
 
+14. The layers hold: the domain imports nothing; pages and components never touch the database or the vendor's client (the webhook intake route only stores); the contract layer and the scripts never use the staff pages' views.
+   - Guarded by: `tests/architecture/boundaries.test.ts` › "the real src/ and scripts/ have no violations"
+
 ## Open gaps
 
 | Item | Detail |

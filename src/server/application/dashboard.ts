@@ -1,10 +1,10 @@
 import "server-only";
 
-import { and, desc, eq, gt, inArray, isNotNull, max } from "drizzle-orm";
+import { desc, gt, inArray, max } from "drizzle-orm";
 import { cache } from "react";
 
 import { getIgloohomeConfig } from "../config";
-import type { ConnectionStatus, DeviceSnapshot, Evidence } from "../domain/models";
+import type { ConnectionStatus, DeviceSnapshot } from "../domain/models";
 import { CATALOG_BY_ID, decodeStatus } from "../igloohome/catalog";
 import { IgloohomeClient, type ApiCallRecord } from "../igloohome/client";
 import type { VendorDevice } from "../igloohome/schemas";
@@ -14,96 +14,23 @@ import { toConnectionStatus, toDeviceSnapshot } from "../igloohome/mapping";
 import { byDisplayId, redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
 import { eventOf } from "../igloohome/webhooks";
 import { latestLockEvidence } from "../storage/events";
-import { TokenProvider } from "../igloohome/token";
-import { listApiCalls, recordApiCall, type ApiCallView, type CallSource } from "../storage/api-calls";
+import { listApiCalls, type ApiCallView } from "../storage/api-calls";
 import { getDb, type Db } from "../storage/db";
-import { deviceState, providerJobs, webhookEvents } from "../storage/schema";
-import { newestBridgeSignals, SIGNAL_NOTE, type BridgeSignal, type BridgeSignalRow } from "@/lib/bridge-status";
+import { deviceState, webhookEvents } from "../storage/schema";
 import { backfillFromAccount, listManaged, listCabins, type DeviceRole } from "./device-registry";
-import { READ_SCOPES, tokenScopes } from "@/lib/scopes";
 
 import { runTryIt } from "./try-it";
+import { latestBridgeStatus, type BridgeStatus } from "./bridge-status";
+import { igloohome, newClient } from "./igloohome-session";
+
+export { latestBridgeStatus, type BridgeStatus } from "./bridge-status";
+export { igloohome, igloohomeAs, readCeilingFromIgloohome } from "./igloohome-session";
 
 // Read-only use cases for the dashboard (slice 1). No job endpoints are called from here.
 
 export interface LoadError {
   code: ProviderError["code"] | "not_configured";
   message: string;
-}
-
-// Plan F3: one token per scope set, each requested with exactly those scopes, so igloohome enforces what Access Platform
-// allows. Tokens live in memory only (a day each); a handful of distinct sets in practice.
-const tokenCache = new Map<string, TokenProvider>();
-const clientCache = new Map<string, IgloohomeClient>();
-const keyOf = (scopes: string[]) => [...new Set(scopes)].sort().join(" ");
-
-function tokensFor(scopes: string[]): TokenProvider {
-  const key = keyOf(scopes);
-  let tokens = tokenCache.get(key);
-  if (!tokens) {
-    tokens = new TokenProvider({ ...getIgloohomeConfig()!, scopes: key.split(" ") });
-    tokenCache.set(key, tokens);
-  }
-  return tokens;
-}
-
-function newClient(source: CallSource, onRecord?: (record: ApiCallRecord) => void, tokens?: TokenProvider): IgloohomeClient | undefined {
-  const config = getIgloohomeConfig();
-  if (!config) return undefined;
-  tokens ??= tokensFor(appScopes());
-  return new IgloohomeClient({
-    baseUrl: config.apiBaseUrl,
-    tokens,
-    timeoutMs: config.timeoutMs,
-    onCall: (record) => {
-      onRecord?.(record);
-      // Inspector log is best effort: a failed insert must never fail the screen.
-      void getDb()
-        .then((db) => recordApiCall(db, record, source))
-        .catch((error) => console.error("api_calls insert failed", (error as Error)?.name ?? "error")); // never the message: it quotes the row
-    },
-  });
-}
-
-/** Scopes of the shared app client: reads only (Q5). Falls back to IGLOOHOME_SCOPES if none of them is listed there. */
-function appScopes(): string[] {
-  const configured = getIgloohomeConfig()?.scopes ?? [];
-  const reads = READ_SCOPES.filter((x) => configured.includes(x));
-  return reads.length ? reads : configured;
-}
-
-/** Shared app client for reads (calls logged with source "app"). Jobs and credentials use `igloohomeAs`. */
-export function igloohome(): IgloohomeClient | undefined {
-  return igloohomeAs(appScopes());
-}
-
-/**
- * Client whose token carries the caller's scopes (plan F3), minus any scope no Access Platform feature uses (master PIN,
- * eKey…): a token never holds a permission Access Platform cannot exercise. Physical scopes (lock/unlock) are left out too,
- * unless `physical` is set: only the emergency flow (plan F4b) asks for them, in a token of their own.
- */
-export function igloohomeAs(scopes: string[], { physical = false } = {}): IgloohomeClient | undefined {
-  const usable = tokenScopes(scopes, physical);
-  if (!getIgloohomeConfig() || usable.length === 0) return undefined;
-  const key = keyOf(usable);
-  let client = clientCache.get(key);
-  if (!client) {
-    client = newClient("app", undefined, tokensFor(usable));
-    if (client) clientCache.set(key, client);
-  }
-  return client;
-}
-
-/**
- * E21 / scope sync (plan F3): requests ONE token without `scope` (documented: every permission our client has),
- * uses it only for server-health, and drops it. Nothing else ever runs on that token.
- */
-export async function readCeilingFromIgloohome(): Promise<string[]> {
-  const config = getIgloohomeConfig();
-  if (!config) throw new ProviderError("unavailable", "igloohome credentials are not set");
-  const tokens = new TokenProvider({ ...config, scopes: [] }, fetch, Date.now, true);
-  const health = await newClient("app", undefined, tokens)!.serverHealth();
-  return health.scopes ?? [];
 }
 
 /**
@@ -164,7 +91,6 @@ export const getConnection = cache(async (): Promise<{ data?: ConnectionView; er
 
 // --- Site: properties, devices, Bridges ----------------------------------------------
 
-export type BridgeStatus = { online: boolean; since: string; evidence: Evidence; note: string; signal: BridgeSignal } | undefined;
 
 // Views are sent to the browser, so they carry display IDs only (CLAUDE.md §11). `id` = redacted device ID.
 // ponytail: display IDs could collide (same prefix + last 2 chars); switch to an opaque server-side key if they ever do.
@@ -210,39 +136,6 @@ export interface TopologyView {
   devices: DeviceView[];
   bridges: BridgeView[];
   fetchedAt: string;
-}
-
-/** Online state per Bridge (full ID), from the newest signal (lib/bridge-status.ts). Also read by the Access Platform's GET /cabins. */
-export async function latestBridgeStatus(database?: Db): Promise<Map<string, BridgeStatus>> {
-  const db = database ?? (await getDb());
-  const signals: BridgeSignalRow[] = [];
-  // Latest connection event (type 10) per Bridge.
-  const latest = db.select({ id: max(webhookEvents.id) }).from(webhookEvents).where(eq(webhookEvents.eventType, 10)).groupBy(webhookEvents.productId);
-  for (const row of await db.select().from(webhookEvents).where(and(eq(webhookEvents.eventType, 10), inArray(webhookEvents.id, latest)))) {
-    const online = eventOf(row.body)?.data?.isOnline;
-    if (typeof online === "boolean" && row.productId)
-      signals.push({ bridgeId: row.productId, online, at: row.receivedAt, signal: "connection_event", verified: row.verification === "valid" });
-  }
-  // Latest lock-log upload (type 5) per Bridge: proof it was online.
-  const latestLogs = db
-    .select({ id: max(webhookEvents.id) })
-    .from(webhookEvents)
-    .where(and(eq(webhookEvents.eventType, 5), isNotNull(webhookEvents.bridgeId)))
-    .groupBy(webhookEvents.bridgeId);
-  for (const row of await db.select().from(webhookEvents).where(inArray(webhookEvents.id, latestLogs)))
-    if (row.bridgeId) signals.push({ bridgeId: row.bridgeId, online: true, at: row.receivedAt, signal: "lock_logs", verified: row.verification === "valid" });
-  // Latest 406 "Bridge offline" refusal per Bridge.
-  const refused = await db
-    .select({ bridgeId: providerJobs.bridgeId, at: max(providerJobs.createdAt) })
-    .from(providerJobs)
-    .where(eq(providerJobs.errorCode, "bridge_offline"))
-    .groupBy(providerJobs.bridgeId);
-  for (const row of refused) if (row.at) signals.push({ bridgeId: row.bridgeId, online: false, at: row.at, signal: "rejected_offline", verified: true });
-
-  const map = new Map<string, BridgeStatus>();
-  for (const [id, s] of newestBridgeSignals(signals))
-    map.set(id, { online: s.online, since: s.at.toISOString(), evidence: s.verified ? "API" : "UNVERIFIED", note: SIGNAL_NOTE[s.signal], signal: s.signal });
-  return map;
 }
 
 // Live detail for watched cabins: reused for 30 s unless the device sent an event since (then the lock state may differ).

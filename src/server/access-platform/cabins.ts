@@ -2,7 +2,7 @@ import "server-only";
 
 import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 
-import { latestBridgeStatus } from "../application/dashboard";
+import { latestBridgeStatus } from "../application/bridge-status";
 import type { Db } from "../storage/db";
 import { managedDevices, cabins } from "../storage/schema";
 
