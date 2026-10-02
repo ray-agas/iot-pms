@@ -8,7 +8,7 @@ import {
   roleForGoogleEmail,
   verifyFallbackLogin,
 } from "@/server/auth-policy";
-import { ConfigError, parseAuthConfig, parseIgloohomeConfig, parseScopes, type AuthConfig } from "@/server/config";
+import { ConfigError, parseAuthConfig, parseIgloohomeConfig, parseScopes, type AuthConfig, parseAppEnvironment } from "@/server/config";
 
 const SECRET = "x".repeat(40);
 let hashB64 = "";
@@ -146,5 +146,18 @@ describe("login policy", () => {
     expect(limiter.isBlocked("k")).toBe(true);
     now = 2000;
     expect(limiter.isBlocked("k")).toBe(false);
+  });
+});
+
+describe("environment (ACCESS_PLATFORM_ENV, like the PMS's PMS_ENV)", () => {
+  test("must be said out loud: development or production; unset or anything else stops the start", () => {
+    expect(parseAppEnvironment({ ACCESS_PLATFORM_ENV: "development" })).toBe("development");
+    expect(parseAppEnvironment({ ACCESS_PLATFORM_ENV: "production" })).toBe("production");
+    expect(() => parseAppEnvironment({})).toThrow("ACCESS_PLATFORM_ENV must be one of: development, production");
+    expect(() => parseAppEnvironment({ ACCESS_PLATFORM_ENV: "prod" })).toThrow("ACCESS_PLATFORM_ENV must be one of: development, production");
+  });
+
+  test("NODE_ENV does not count: Next sets it to production for any next start", () => {
+    expect(parseAppEnvironment({ ACCESS_PLATFORM_ENV: "development", NODE_ENV: "production" })).toBe("development");
   });
 });
