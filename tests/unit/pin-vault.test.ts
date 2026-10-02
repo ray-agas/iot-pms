@@ -74,7 +74,7 @@ describe("vault storage", () => {
   });
 });
 
-test("a vault failure is logged without the database's message: it quotes the row, device ID included (ai-context §13)", async () => {
+test("a vault failure is logged without the database's message: it quotes the row, device ID included (ai-context invariants)", async () => {
   const deviceId = "IGB401secret99";
   const broken = { insert: () => ({ values: () => ({ returning: () => Promise.reject(new Error(`insert into pins values ('${deviceId}', …)`)) }) }) };
   const logged = spyOn(console, "error").mockImplementation(() => {});

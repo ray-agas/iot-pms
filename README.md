@@ -2,7 +2,7 @@
 
 Device-management service and showcase for the igloohome smart-lock ecosystem (locks, keypads, bedlock switches, Bridges) at Bobobox: cabins, Bridge jobs, algoPINs, an encrypted PIN vault, emergency lock/unlock and a developer view of the API.
 
-**Start here: [docs/ai-context.md](docs/ai-context.md)**, the maintained system overview for engineers and AI agents. Plans: [docs/plans/](docs/plans/) · Research and experiments: [docs/research/igloohome/](docs/research/igloohome/README.md)
+**Start here:** [CLAUDE.md](CLAUDE.md) (how to work here) and [docs/ai-context.md](docs/ai-context.md) (decisions, invariants, open gaps). How it works today is in the Bobobox wiki, generated from the code; the narrative overview is [docs/architecture/overview.md](docs/architecture/overview.md). Plans: [docs/plans/](docs/plans/) · Research method and experiments: [docs/research/README.md](docs/research/README.md)
 
 Stack: Next.js 16 (App Router, TypeScript) · Auth.js v5 · Postgres 17 + Drizzle ORM · Tailwind CSS 4 · zod · **Bun** (package manager, scripts, tests). Next.js itself runs on Node.js.
 
@@ -34,4 +34,4 @@ Tests never call the igloohome API; they use PGlite and documented or captured e
 - Every Bridge job passes one server-side guard (role, feature flag, scope, device registry, device kind, one job at a time, rate limits). Risky actions (lock/unlock, pull logs, experiments, vault revoke) also need a reason and the person's password.
 - Each job family has its own client method (1/2 lock/unlock, 4/5 PINs, 9/10/15 checks and logs); job types documented as "not supported" are never sent.
 - Tokens, secrets and PINs are redacted from every log and call record; screens show masked device IDs. PINs are stored only encrypted (vault).
-- Details: [docs/ai-context.md §13](docs/ai-context.md#13-business-rules-and-invariants-do-not-break).
+- Details: [the invariants in docs/ai-context.md](docs/ai-context.md#invariants-do-not-break).

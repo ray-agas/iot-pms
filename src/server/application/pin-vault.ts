@@ -64,7 +64,7 @@ export async function storePin(input: StoreInput, db?: Db): Promise<number | und
     const [row] = await (db ?? (await getDb())).insert(pins).values(vaultRow(input, key)).returning({ id: pins.id });
     return row.id;
   } catch (error) {
-    // Never the message: a database error quotes the row, device ID included (ai-context §13).
+    // Never the message: a database error quotes the row, device ID included (ai-context invariants).
     console.error("[access-platform] PIN vault insert failed (the PIN itself was created):", (error as Error)?.name ?? "error");
     return undefined;
   }
