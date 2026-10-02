@@ -95,15 +95,20 @@ export const algopinRequests = pgTable("algopin_requests", {
   errorMessage: text("error_message"),
 });
 
-/** Accounts (plan F2). The .env fallback account is copied in as the first super-admin. */
+/**
+ * Accounts (plan F2): Better Auth's "user" model since consistency plan C5. The password is not here: it is a
+ * `credential` row in `accounts`, so session data can never carry a hash. The .env fallback account is copied in as
+ * the first super-admin.
+ */
 export const users = pgTable(
   "users",
   {
     id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
     username: text("username").notNull(),
     displayName: text("display_name").notNull(),
-    email: text("email"), // for Google sign-in (optional)
-    passwordHash: text("password_hash"), // bcrypt; null = Google only
+    email: text("email").notNull(), // every account has one (C5); Google matches on it
+    emailVerified: boolean("email_verified").notNull().default(false), // Better Auth's field: Google says so
+    image: text("image"), // Better Auth's field (Google picture); not shown yet
     role: text("role").notNull().$type<"viewer" | "operator" | "super_admin">(),
     status: text("status").notNull().default("active").$type<"active" | "disabled">(),
     mustChangePassword: boolean("must_change_password").notNull().default(false),
@@ -114,11 +119,62 @@ export const users = pgTable(
   },
   (t) => [
     uniqueIndex("users_username").on(sql`lower(${t.username})`),
-    uniqueIndex("users_email").on(sql`lower(${t.email})`).where(sql`${t.email} IS NOT NULL`),
+    uniqueIndex("users_email").on(sql`lower(${t.email})`),
     check("users_role_check", sql`${t.role} IN ('viewer', 'operator', 'super_admin')`),
     check("users_status_check", sql`${t.status} IN ('active', 'disabled')`),
   ],
 );
+
+/** Better Auth sessions (C5): one row per signed-in browser, 8 hours; the cookie carries `token`. */
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    token: text("token").notNull(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    expiresAt: ts("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("sessions_token").on(t.token), index("sessions_user").on(t.userId)],
+);
+
+/** Better Auth accounts (C5): one row per way of signing in. `credential` = our username + password (bcrypt); `google`. */
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    providerId: text("provider_id").notNull(),
+    accountId: text("account_id").notNull(),
+    password: text("password"),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: ts("access_token_expires_at"),
+    refreshTokenExpiresAt: ts("refresh_token_expires_at"),
+    scope: text("scope"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    updatedAt: ts("updated_at").notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("accounts_provider_account").on(t.providerId, t.accountId), index("accounts_user").on(t.userId)],
+);
+
+/** Better Auth verifications (C5): short-lived values such as the Google sign-in state. */
+export const verifications = pgTable("verifications", {
+  id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+  identifier: text("identifier").notNull(),
+  value: text("value").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
 
 /** Who did what. Never holds a PIN or a password; `detail` is short, redacted text. */
 export const auditEvents = pgTable(

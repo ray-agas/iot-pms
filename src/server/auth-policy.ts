@@ -7,7 +7,7 @@ import bcrypt from "bcryptjs";
 import type { AuthConfig } from "./config";
 import type { Role } from "./domain/models";
 
-// Pure login rules, kept out of src/auth.ts so they can be unit-tested without Auth.js.
+// Pure login rules, unit-tested on their own; src/server/staff-auth.ts applies them.
 
 export function isGoogleSignInAllowed(
   profile: { email?: string | null; email_verified?: boolean | null },

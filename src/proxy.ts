@@ -1,6 +1,16 @@
-// Next.js 16 `proxy` (formerly middleware). Redirects signed-out users to /login via Auth.js `authorized`.
-// Server actions and route handlers still check the role themselves (requireRole) — this is only the first gate.
-export { auth as proxy } from "@/auth";
+import { NextResponse, type NextRequest } from "next/server";
+
+import { sessionFrom } from "@/auth";
+import { gate } from "@/server/staff-auth";
+
+// Next.js 16 `proxy` (formerly middleware; Node runtime, so it reads the session row). Signed-out users go to /login;
+// a temporary password blocks everything except changing it, including direct server-action POSTs (F6 review).
+// Server actions and route handlers still check the role themselves (requireRole): this is only the first gate.
+export async function proxy(request: NextRequest) {
+  const session = await sessionFrom(request.headers);
+  const to = gate(session?.user ?? null, request.nextUrl.pathname);
+  return to === "allow" ? NextResponse.next() : NextResponse.redirect(new URL(to, request.url));
+}
 
 export const config = {
   // api/webhooks is public on purpose (igloohome posts events there); it has its own signature check.

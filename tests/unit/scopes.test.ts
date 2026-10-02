@@ -65,7 +65,7 @@ describe("scope storage", () => {
     const db = await openTestDb();
     const hash = bcrypt.hashSync("x-long-password", 4);
     await ensureBootstrap({ fallback: { username: "root", passwordHash: hash, role: "super_admin" } } as never, db);
-    const op = await createUser({ username: "ops", displayName: "", role: "operator" }, "root", db);
+    const op = await createUser({ username: "ops", displayName: "", role: "operator", email: "ops@bobobox.com" }, "root", db);
     if (!op.ok) throw new Error(op.reason);
 
     expect(await setUserScopes(op.user.id, [s("algopin-onetime"), s("get-devices")], "root", db)).toEqual({ ok: true, scopes: [s("algopin-onetime")] });

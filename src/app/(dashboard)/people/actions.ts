@@ -17,11 +17,11 @@ async function superAdmin() {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const DENIED = { ok: false, reason: "Super-admin role required" } as const;
 
-export async function createUserAction(input: { username: string; displayName: string; role: Role; email?: string }): Promise<AccountResult> {
+export async function createUserAction(input: { username: string; displayName: string; role: Role; email: string }): Promise<AccountResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   return createUser(
-    { username: str(input?.username), displayName: str(input?.displayName), role: str(input?.role) as Role, email: str(input?.email) || undefined },
+    { username: str(input?.username), displayName: str(input?.displayName), role: str(input?.role) as Role, email: str(input?.email) },
     actorOf(session),
   );
 }

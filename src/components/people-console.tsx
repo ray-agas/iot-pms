@@ -27,7 +27,7 @@ interface Props {
   users: User[];
   events: { id: number; at: string; actor: string; action: string; target?: string; detail?: string }[];
   selfId?: number;
-  create: (input: { username: string; displayName: string; role: Role; email?: string }) => Promise<AccountResult>;
+  create: (input: { username: string; displayName: string; role: Role; email: string }) => Promise<AccountResult>;
   update: (id: number, change: { role?: Role; status?: "active" | "disabled" }) => Promise<AccountResult>;
   reset: (id: number) => Promise<AccountResult>;
   /** Plan F3: assigned scopes per user id, the ceiling, and the save action. */
@@ -88,14 +88,13 @@ export function PeopleConsole({ users, events, selfId, create, update, reset, sc
               </select>
             </label>
             <label className="flex flex-col gap-1.5 text-sm font-medium">
-              <span>
-                E-mail <span className="font-normal text-muted-foreground">(optional)</span>
-              </span>
+              <span>E-mail</span>
               <input
                 type="email"
+                required
                 value={draft.email}
                 onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-                placeholder="for Google sign-in"
+                placeholder="also their Google sign-in"
                 className={input}
               />
             </label>
@@ -150,7 +149,7 @@ export function PeopleConsole({ users, events, selfId, create, update, reset, sc
                       </p>
                       <p className="truncate text-xs text-muted-foreground">
                         @{u.username}
-                        {u.email ? ` · ${u.email}` : ""} · last sign-in {u.lastLoginAt ? <RelativeTime iso={u.lastLoginAt} /> : "never"} · by {u.createdBy ?? "—"}
+                        {` · ${u.email}`} · last sign-in {u.lastLoginAt ? <RelativeTime iso={u.lastLoginAt} /> : "never"} · by {u.createdBy ?? "—"}
                       </p>
                     </div>
                   </div>

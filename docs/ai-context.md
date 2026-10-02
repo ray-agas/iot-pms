@@ -29,6 +29,7 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 | Warn rather than block on topology (several Bridges per cabin) | Bobobox may put several Bridges in a cabin later | user, F7b |
 | Staff tools are emergency overrides: Delete PIN (operator, the PIN and the typed device name), vault revoke (step-up), registry move/disable (super-admin), emergency lock/unlock (super-admin, reason, password, F4b) do **not** check whether a PMS credential lives on that lock or PIN | They exist for when the normal path fails (guest locked out, lost phone, a lock to retire). Each is gated by role, a confirm and the audit; the credential lifecycle and the PMS are not told. A code review flags this as a bypass: it is on purpose | user, 2026-10-02 |
 | Cabins come only from Bobobox PMS (`PUT /api/access/v1/cabins/{cabinCode}`); staff attach devices, they do not create cabins | The PMS owns sites and cabins; the Access Platform is the lock connector | PMS catalog plan step 6, user 2026-10-01 |
+| Staff sign-in on Better Auth (the PMS's library), in this database: sessions (8 h) are rows in `sessions`, the password is a `credential` row in `accounts` (bcrypt), Google is `accounts.provider_id = 'google'`. Our rules stay ours (`staff-auth.ts`): the username + password check, the break-glass `.env` account (always super-admin; its row is made active super-admin again), the rate limit, the temporary-password gate. Every account has an e-mail; a Google first sign-in on the company domain creates a viewer (operator if in `AUTH_OPERATOR_EMAILS`) | Same library and table shape as the PMS; a hash can never reach a session payload; a disable or a role change applies on the next request (the user row is read each time). Moved from Auth.js while no real accounts existed (consistency plan C5) | user, 2026-10-03 |
 | Not a full domain model: use cases over Drizzle | The lock lifecycle is driven by the vendor's jobs and webhooks; a second vendor or a real aggregate need would change that | `architecture/system-context.md` |
 
 ## Invariants (do not break)
@@ -56,6 +57,9 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 
 14. The layers hold: the domain imports nothing; pages and components never touch the database or the vendor's client (the webhook intake route only stores); the contract layer and the scripts never use the staff pages' views.
    - Guarded by: `tests/architecture/boundaries.test.ts` › "the real src/ and scripts/ have no violations"
+
+15. Staff sign-in: every failure looks the same (401, same body); 5 failures block a name for 15 min; the session never carries a password hash; the break-glass account always signs in as super-admin; disabling an account ends its session at once; a temporary password allows only changing it.
+   - Guarded by: `tests/unit/staff-auth.test.ts` › "a wrong password, an unknown name and a disabled account fail alike; five failures block the name"; `tests/unit/staff-auth.test.ts` › "disabling an account ends its session at once"
 
 ## Open gaps
 

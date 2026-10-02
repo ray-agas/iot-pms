@@ -53,7 +53,7 @@ flowchart LR
   - `src/server/storage/**` holds the schema and data access.
   - `src/lib/**` holds pure rules shared with client components.
 - **Runs locally:** `next dev -H 127.0.0.1`, plus `bun run worker` (the Access Platform worker, a separate process; it writes real PINs when `IGLOOHOME_ENABLE_PIN_JOBS=true`, and issues real algoPINs as the offline fallback when `IGLOOHOME_ENABLE_ALGOPIN=true`, so it runs only on purpose). Only the webhook path is exposed to the internet, through a Cloudflare tunnel (per the comment in `src/app/api/webhooks/igloohome/route.ts`).
-- **Stack:** Next.js 16.3.6, React 19, TypeScript, **Bun** (install, scripts, tests; Next itself runs on Node), Auth.js v5 beta.32, Drizzle ORM 0.45.3 + postgres.js, PGlite in tests, zod 4, Tailwind 4, shadcn/radix, motion, lucide.
+- **Stack:** Next.js 16.3.6, React 19, TypeScript, **Bun** (install, scripts, tests; Next itself runs on Node), Better Auth 1.7.6 (staff sign-in, C5), Drizzle ORM 0.45.3 + postgres.js, PGlite in tests, zod 4, Tailwind 4, shadcn/radix, motion, lucide.
 
 ## 3. Module map (where things live)
 
@@ -61,7 +61,7 @@ flowchart LR
 |---|---|---|
 | Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
 | Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
-| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...nextauth]`, `activity` (feed polling), `webhooks/igloohome` (public), `access/v1/**` (machine API for Bobobox PMS, Bearer key) |
+| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...all]` (Better Auth), `activity` (feed polling), `webhooks/igloohome` (public), `access/v1/**` (machine API for Bobobox PMS, Bearer key) |
 | Access Platform (machine API) | [`src/server/access-platform/`](../src/server/access-platform) | Bobobox PMS's API ([contract](contracts/access-platform-v1.md), [plan](plans/access-platform-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runAccessTick` (end `at_end` revokes; settle the lock's answers: a write installs, a delete removes or leads to the rewrite of a window change; send each access point's `next_action` as job 4 or 5, revoke first, one open job per Bridge, as `machineCaller`), `lifecycle.ts` (`credential.revoked` / `credential.window_changed` once every access point is there), `reader.ts` (`credential.used`, `cabin.connectivity_changed`), `harness.ts` (the contract harness: the real routes + worker, a scripted lock, `/__harness/*` controls; never imported by the app; `http.ts` `setAccessDb` points the routes at its test database), `offline.ts` (the offline PIN: an hourly algoPIN when the cabin is offline 30 min before the stay, whole hours inward; the next part before the current one ends; `credential.failed OFFLINE_WINDOW_TOO_SHORT`) |
 | Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
 | Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
@@ -104,10 +104,10 @@ flowchart LR
 ## 5. Main flows
 
 ### 5.1 Sign-in and session
-1. `/login` → Credentials provider `"password"`. First `users` (bcrypt, timing-safe dummy hash), then the **break-glass** `.env` account (`AUTH_FALLBACK_*`, always `super_admin`). Optional Google (`@bobobox.com`, allowlist).
+1. `/login` → Better Auth endpoint `POST /api/auth/sign-in/staff` (`src/server/staff-auth.ts`). First `users` + its `credential` row in `accounts` (bcrypt, timing-safe dummy hash), then the **break-glass** `.env` account (`AUTH_FALLBACK_*`, always `super_admin`; its row is made active super-admin again). Optional Google (company domain, allowlist; a first sign-in creates a viewer, or an operator if listed).
 2. Login is rate-limited in memory: 5 failures per 15 min per client+username. Sign-ins are audited.
-3. JWT session (8 h). The account is **re-read at most every 60 s**: disabled users are signed out; role changes apply.
-4. A **temporary password** (new or reset account) sets `mustChangePassword`. `proxy.ts` (`authorized` in `src/auth.ts`) redirects **every request**, including action POSTs, to `/account/password` until it is changed.
+3. Database session (8 h, a row in `sessions`, cookie `access-platform.session_token`). The account is **re-read on every request** (`staffSession`): a disabled user is signed out at once; role changes apply on the next request.
+4. A **temporary password** (new or reset account) sets `mustChangePassword`. `proxy.ts` (`gate` in `staff-auth.ts`) redirects **every request**, including action POSTs, to `/account/password` until it is changed.
 
 ### 5.2 Viewing devices (built for many devices)
 - `getTopology(watch)` (`dashboard.ts`) builds the site from:

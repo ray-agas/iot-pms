@@ -4,7 +4,7 @@ Device-management service and showcase for the igloohome smart-lock ecosystem (l
 
 **Start here:** [CLAUDE.md](CLAUDE.md) (how to work here) and [docs/ai-context.md](docs/ai-context.md) (decisions, invariants, open gaps). How it works today is in the Bobobox wiki, generated from the code; the narrative overview is [docs/architecture/overview.md](docs/architecture/overview.md). Plans: [docs/plans/](docs/plans/) · Research method and experiments: [docs/research/README.md](docs/research/README.md)
 
-Stack: Next.js 16 (App Router, TypeScript) · Auth.js v5 · Postgres 17 + Drizzle ORM · Tailwind CSS 4 · zod · **Bun** (package manager, scripts, tests). Next.js itself runs on Node.js.
+Stack: Next.js 16 (App Router, TypeScript) · Better Auth · Postgres 17 + Drizzle ORM · Tailwind CSS 4 · zod · **Bun** (package manager, scripts, tests). Next.js itself runs on Node.js.
 
 ## Run locally
 

@@ -19,7 +19,7 @@ Date: 2026-09-25 (revised for Next.js + Auth.js). Template: [`/.env.example`](..
 
 ## 2. Variables
 
-All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` value maps to a documented igloohome value above. `AUTH_SECRET`, `AUTH_URL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` follow Auth.js conventions — confirm against the Auth.js version installed at M1.
+All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` value maps to a documented igloohome value above. `AUTH_SECRET`, `AUTH_URL`, `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` kept their Auth.js names after the move to Better Auth (C5, 2026-10-03); `src/server/config.ts` passes them on. Google's redirect URI is `<AUTH_URL>/api/auth/callback/google`.
 
 ### App
 

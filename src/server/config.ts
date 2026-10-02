@@ -28,6 +28,7 @@ const list = (value: string | undefined, separator: RegExp) =>
 
 export interface AuthConfig {
   secret: string;
+  url?: string; // AUTH_URL: the console's own address (sign-in links, Google's return address)
   google?: { clientId: string; clientSecret: string; allowedDomain: string };
   allowedEmails: string[];
   operatorEmails: string[];
@@ -67,6 +68,7 @@ export function parseAuthConfig(env: Env): AuthConfig {
 
   return {
     secret: env.AUTH_SECRET,
+    url: env.AUTH_URL?.trim() || undefined,
     google: googleId && googleSecret ? { clientId: googleId, clientSecret: googleSecret, allowedDomain } : undefined,
     allowedEmails: list(env.AUTH_ALLOWED_EMAILS, /,/).map((email) => email.toLowerCase()),
     operatorEmails: list(env.AUTH_OPERATOR_EMAILS, /,/).map((email) => email.toLowerCase()),

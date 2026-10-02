@@ -91,7 +91,7 @@ describe("tokens and client", () => {
 describe("password re-entry", () => {
   test("only the signed-in person's current password passes", async () => {
     const db = await openTestDb();
-    const made = await createUser({ username: "boss", displayName: "", role: "super_admin" }, "root", db);
+    const made = await createUser({ username: "boss", displayName: "", role: "super_admin", email: "boss@bobobox.com" }, "root", db);
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     expect(await confirmPassword(made.user.id, "correct horse battery", db)).toBe(true);
@@ -104,7 +104,7 @@ describe("step-up confirmation (G1)", () => {
   test("a missing or short reason is refused before the password is even checked", async () => {
     const { checkConfirmation } = await import("@/server/application/step-up");
     const db = await openTestDb();
-    const made = await createUser({ username: "boss2", displayName: "", role: "super_admin" }, "root", db);
+    const made = await createUser({ username: "boss2", displayName: "", role: "super_admin", email: "boss2@bobobox.com" }, "root", db);
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     const who = { uid: made.user.id, actor: "boss2" };
@@ -117,7 +117,7 @@ describe("step-up confirmation (G1)", () => {
     const { checkConfirmation, stepUpLimiter } = await import("@/server/application/step-up");
     const { listAudit } = await import("@/server/users");
     const db = await openTestDb();
-    const made = await createUser({ username: "boss3", displayName: "", role: "super_admin" }, "root", db);
+    const made = await createUser({ username: "boss3", displayName: "", role: "super_admin", email: "boss3@bobobox.com" }, "root", db);
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     const who = { uid: made.user.id, actor: "boss3" };

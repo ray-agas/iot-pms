@@ -127,6 +127,20 @@
       "when": 1790882422808,
       "tag": "0017_access_platform_language",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1790980897993,
+      "tag": "0018_staff_auth_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1790980898400,
+      "tag": "0019_users_password_moved",
+      "breakpoints": true
     }
   ]
 }
