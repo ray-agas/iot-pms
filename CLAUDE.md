@@ -5,7 +5,7 @@ Next.js 16 rules for coding agents (read before writing Next.js code): @AGENTS.m
 
 Current system overview (architecture, flows, rules, status; keep it updated with every change): [docs/ai-context.md](docs/ai-context.md)
 
-**Language:** this project's words are fixed in the ubiquitous-language glossary (`../bobobox-pms-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`). Use them in code, database, API, events, screens and docs; a new domain word goes into the glossary, with its source, before it appears in code. `tests/language/` fails on words the glossary replaced: fix the word, never raise `baseline.json`.
+**Language:** this project's words are fixed in the ubiquitous-language glossary (`../bobobox-pms-architecture/knowledge/00-source-of-truth/ubiquitous-language.md`). Use them in code, database, API, events, screens and docs; a new domain word goes into the glossary, with its source, before it appears in code. `tests/language/` fails on words the glossary replaced: fix the word (there is no baseline; a rare legitimate use is marked on its line with `language-allow(<rule>)`).
 
 ## 1. Project Overview
 
