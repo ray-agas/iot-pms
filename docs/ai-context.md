@@ -406,7 +406,7 @@ Update this file **in the same change** when any of these change:
   - One cabin per code, named "name · code". The new columns are `cabins.site_name` and `cabins.active` (migration `0014`).
   - An inactive cabin is hidden from `GET /cabins` and gets no new credentials.
 - Staff can no longer create, rename or delete cabins: the cabin actions are gone, and the Devices → Manage "Cabins" panel is read-only and grouped by site. Device pickers offer only synced cabins that are on.
-- `bun run access:reset-cabins` (`reset.ts`) is the one-time dev reset, and runs only with `ACCESS_PLATFORM_ALLOW_CABIN_RESET=yes`.
+- `bun run dev:reset cabins --yes` (`reset.ts`) is the cabin reset; `bun run dev:reset help` lists every development reset (cabins, db, the whole volume).
   - It clears the cabins and every Access Platform record.
   - It keeps the devices (unassigned), the keys, and the job and webhook history.
   - Event numbers carry on, so PMS's feed position stays valid.

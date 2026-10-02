@@ -1,5 +1,5 @@
 # Local Postgres for the Access Platform (plan F1). One server; each app gets its own database and role
-# (access_platform now, Bobobox PMS later). Passwords come from .env (git-ignored). Start with: docker compose up -d db
+# (access_platform; bobobox_pms too when BOBOBOX_PMS_DB_PASSWORD is set). Passwords come from .env (git-ignored). Start with: docker compose up -d db
 name: access-platform # the data volume is access-platform_pgdata
 services:
   db:
@@ -10,6 +10,7 @@ services:
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
       ACCESS_PLATFORM_DB_PASSWORD: ${ACCESS_PLATFORM_DB_PASSWORD:?set ACCESS_PLATFORM_DB_PASSWORD in .env}
+      BOBOBOX_PMS_DB_PASSWORD: ${BOBOBOX_PMS_DB_PASSWORD:-} # optional: the init script creates the PMS's databases too
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro

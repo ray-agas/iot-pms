@@ -4,7 +4,7 @@ import type { Db } from "../storage/db";
 import { accessCabinLinks, accessCredentials, accessEvents, accessPoints, managedDevices, pins, cabins } from "../storage/schema";
 import { audit } from "../users";
 
-// The one-time dev reset before cabins come from Bobobox PMS (catalog plan step 6; `bun run access:reset-cabins`).
+// The cabin reset (catalog plan step 6), development only: `bun run dev:reset cabins --yes` (scripts/dev-reset.ts).
 // Cleared: every cabin and every Access Platform record (credentials, their access points and vault PINs, the event
 // journal, link states). Kept, to connect the hardware again: managed devices (kind, role, status, Bridge links) without a
 // cabin, device state, the igloohome account, job and webhook history, and the machine keys. Event numbers carry on, so
