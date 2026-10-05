@@ -26,7 +26,7 @@ import type { DeviceKind } from "@/server/domain/models";
 // disabling and removing devices. Built for hundreds of devices: collapsed groups, search and filters, "show more".
 // Everything here arrives as display IDs; the server resolves full IDs.
 
-export interface CabinItem {
+interface CabinItem {
   id: number;
   name: string;
   timeZone?: string;
@@ -57,7 +57,7 @@ export interface CandidateItem {
   model?: string;
   linked?: number; // Bridges: linked devices reported by igloohome
 }
-export interface PreviewItem {
+interface PreviewItem {
   ref: string;
   name?: string;
   kind: string;

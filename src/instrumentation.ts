@@ -20,7 +20,6 @@ export async function register() {
   // Plan F2 (Q7): empty users table → the .env fallback account becomes the first super-admin.
   const { ensureBootstrap } = await import("@/server/users");
   if ((await ensureBootstrap(getAuthConfig())) === "created") console.info("[access-platform] first super-admin created from the .env fallback account");
-  if (process.env.AUTH_FALLBACK_ROLE) console.warn("[access-platform] AUTH_FALLBACK_ROLE is ignored: the .env account is always super-admin (break-glass). You can remove it.");
   // Plan F7: the env allowlist is copied into the device registry once; after that the registry is the only source.
   const allowed = getIgloohomeConfig()?.allowedDeviceIds;
   if (allowed) {

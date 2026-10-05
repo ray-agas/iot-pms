@@ -11,7 +11,7 @@ import { managedDevices, cabins } from "../storage/schema";
 // switch, HW EXP-20260928-01; plan decision the Access Platform).
 // ponytail: the bed comes from registry roles only; the keypad → switch link is checked live when a PIN is sent (step 5).
 
-export type AccessPoint = "door" | "bed";
+type AccessPoint = "door" | "bed";
 export interface AccessCabin {
   cabinCode: string;
   timeZone: string;

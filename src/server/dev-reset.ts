@@ -5,7 +5,7 @@ import type { Db } from "./storage/db";
 // Development only: the stages `bun run dev:reset` can put back (scripts/dev-reset.ts). Nothing is released yet
 // (the user, 2026-10-02); after release this becomes an operations runbook, not a script anyone can run.
 
-export const DELETING = new Set(["db", "cabins", "volume"]);
+const DELETING = new Set(["db", "cabins", "volume"]);
 
 /** Why a reset must not run here, or undefined when it may: a local database, not production, and --yes to delete. */
 export function checkReset(env: Record<string, string | undefined>, stage: string, flags: string[]): string | undefined {

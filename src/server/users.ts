@@ -14,7 +14,7 @@ import { accounts, auditEvents, users } from "./storage/schema";
 // plan C5 the password is a Better Auth `credential` row in `accounts` (bcrypt, account_id = the user id); Better Auth
 // (staff-auth.ts) keeps the sessions, these rules stay ours.
 
-export const ROLES: Role[] = ["viewer", "operator", "super_admin"];
+const ROLES: Role[] = ["viewer", "operator", "super_admin"];
 export const PASSWORD_MIN = 12;
 
 export interface User {
@@ -53,12 +53,12 @@ export function checkPassword(password: string, username: string): string | unde
   return undefined;
 }
 
-export function checkUsername(username: string): string | undefined {
+function checkUsername(username: string): string | undefined {
   return /^[a-z0-9][a-z0-9._-]{2,31}$/i.test(username) ? undefined : "3–32 characters: letters, digits, . _ -";
 }
 
 /** Short random password for resets; shown once to the super-admin, then must be changed. */
-export function temporaryPassword(): string {
+function temporaryPassword(): string {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789"; // no look-alikes
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => alphabet[b % alphabet.length]).join("");
@@ -80,11 +80,6 @@ export async function listUsers(db?: Db): Promise<User[]> {
 
 export async function findUserById(id: number, db?: Db): Promise<User | undefined> {
   const [row] = await (db ?? (await getDb())).select().from(users).where(eq(users.id, id));
-  return row ? toUser(row) : undefined;
-}
-
-export async function findUserByEmail(email: string, db?: Db): Promise<User | undefined> {
-  const [row] = await (db ?? (await getDb())).select().from(users).where(sql`lower(${users.email}) = lower(${email})`);
   return row ? toUser(row) : undefined;
 }
 
@@ -225,7 +220,7 @@ export async function ensureBootstrap(config: AuthConfig, db?: Db): Promise<"cre
 }
 
 /** The .env break-glass account is not a person: its row gets a placeholder address on a reserved domain. */
-export const breakGlassEmail = (username: string) => `${username.toLowerCase()}@break-glass.invalid`;
+const breakGlassEmail = (username: string) => `${username.toLowerCase()}@break-glass.invalid`;
 
 /**
  * Break-glass sign-in (Q7): the .env account always works as super-admin, even if its database row was demoted,

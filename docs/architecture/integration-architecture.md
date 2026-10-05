@@ -1,5 +1,7 @@
 # Integration Architecture — igloohome POC
 
+> **SUPERSEDED.** This is the slice-1 design of 2026-09-25 (one SQLite file, Auth.js, a single fallback login). The system now runs on Postgres + Drizzle (plan F1), staff sign-in on Better Auth (consistency plan C5) and serves Bobobox PMS through the contract. Current state: [`docs/ai-context.md`](../ai-context.md) (decisions, invariants), [`overview.md`](overview.md) (narrative), [`environment-configuration.md`](environment-configuration.md) (settings). Code comments that cite a section here (§4.2, §5, §8a, §8b) point at the original reasoning; this file is kept as history.
+
 Date: 2026-09-25 (revised: Next.js + Auth.js, per user decision) · Status: PROPOSED (part of [implementation plan](../plans/igloohome-implementation-plan.md)).
 Scope: slice 1 (connect, discover, health-check). Extension points for later slices are noted but not built.
 

@@ -53,7 +53,6 @@ export async function listCabins(db?: Db) {
     .groupBy(cabins.id)
     .orderBy(sql`lower(${cabins.name})`);
 }
-export type CabinRow = Awaited<ReturnType<typeof listCabins>>[number];
 
 export async function createCabin(
   input: { name: string; vendorPropertyId?: string; timeZone?: string; notes?: string },

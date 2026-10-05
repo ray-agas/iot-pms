@@ -8,7 +8,7 @@ import { scopeDenial } from "@/lib/scopes";
 // Health-check guards (plan §13, first-slice-workflow §2.5). Pure: every input is passed in, so tests cover each rule.
 // Order matters only for the message shown; all rules must pass.
 
-export const JOB_TYPE_FOR: Record<JobKind, number> = {
+const JOB_TYPE_FOR: Record<JobKind, number> = {
   lock_battery: HEALTH_CHECK_JOB_TYPES.lockBattery,
   lock_status: HEALTH_CHECK_JOB_TYPES.lockStatus,
   bridge_diagnostics: BRIDGE_DIAGNOSTICS_JOB_TYPE,
@@ -36,10 +36,10 @@ const EXPERIMENT_KINDS: DeviceKind[] = ["lock", "switch", "keypad"];
 /** Jobs that need a reason and the person's password every time, experiment or not. */
 export const CONFIRM_KINDS: JobKind[] = ["remote_lock", "remote_unlock", "pull_logs"];
 
-export const BRIDGE_TARGETED_WINDOW_MS = 5 * 60_000; // documented: max 1 request / 5 min (H29)
+const BRIDGE_TARGETED_WINDOW_MS = 5 * 60_000; // documented: max 1 request / 5 min (H29)
 export const DEFAULT_JOB_WINDOW_MS = 2 * 60_000; // polling window when GET /jobs has no expiryDate
 /** igloohome support (Make section): "the bridge currently handles 2 jobs per minute" (DOC; research 13 §3a). */
-export const BRIDGE_JOBS_PER_MINUTE = 2;
+const BRIDGE_JOBS_PER_MINUTE = 2;
 
 export interface HealthCheckInput {
   role?: Role;

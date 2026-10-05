@@ -11,7 +11,7 @@ import { audit, findUserById, verifyPassword } from "../users";
 // Step-up confirmation (plans F4b, G1): risky jobs need a reason and the person's own password each time, so an
 // unattended open session cannot run them. Shared by lock/unlock, experiments and job 15.
 
-export const REASON_MIN = 10;
+const REASON_MIN = 10;
 
 /**
  * Wrong step-up passwords are limited like logins (5 per 15 min per person), so an open session cannot be used to

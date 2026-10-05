@@ -28,10 +28,9 @@ describe("auth config", () => {
     expect(() => parseAuthConfig({ AUTH_SECRET: SECRET })).toThrow("No login method");
   });
 
-  test("fallback: decodes the base64 bcrypt hash; the .env account is always super-admin (F2, Q7)", () => {
+  test("fallback: decodes the base64 bcrypt hash; no role setting (the .env account is always super-admin: F2, Q7, see verifyFallbackLogin)", () => {
     const config = parseAuthConfig(fallbackEnv());
-    expect(config.fallback?.passwordHash.startsWith("$2")).toBe(true);
-    expect(config.fallback?.role).toBe("super_admin");
+    expect(config.fallback).toEqual({ username: "ops", passwordHash: expect.stringMatching(/^\$2/) });
     expect(config.google).toBeUndefined();
   });
 

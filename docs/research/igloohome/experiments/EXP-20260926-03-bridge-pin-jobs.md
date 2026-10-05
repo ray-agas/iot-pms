@@ -5,7 +5,7 @@
 - **Account:** igloohome User account, TRIAL; scopes `igloohomeapi/create-pin-bridge-proxied-job`, `igloohomeapi/delete-pin-bridge-proxied-job` added; `IGLOOHOME_ENABLE_PIN_JOBS=true`
 - **Target:** `Doorlock` `IGB4••••••d0` via Bridge `bridge` `EB1X••••••32`, bench setup, test device
 - **Risk:** R2 (writes to / removes from lock PIN storage). Approved by the user as part of M5 ("you may continue", 2026-09-26)
-- **Evidence source:** `provider_jobs`, `api_calls`, `webhook_events` in `var/iot-pms.db`. PINs never stored; matched by fingerprint (shown as `A`, `B` below)
+- **Evidence source:** `provider_jobs`, `api_calls`, `webhook_events` in `var/iot-pms.db` (imported into Postgres by plan F1, 2026-09-27; the SQLite file was deleted 2026-10-06). PINs never stored; matched by fingerprint (shown as `A`, `B` below)
 
 ## 1. Runs
 

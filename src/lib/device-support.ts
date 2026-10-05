@@ -4,7 +4,7 @@ import type { DeviceKind, JobKind } from "@/server/domain/models";
 // (EXP-20260928-01). igloohome documents Bridge proxied jobs for locks only. "works" combinations are regular
 // features now; the rest are refused with the reason below (a super-admin can still re-test them as an experiment).
 
-export type Support = "works" | "no_effect" | "no_result";
+type Support = "works" | "no_effect" | "no_result";
 
 export interface SupportEntry {
   support: Support;
@@ -14,7 +14,7 @@ export interface SupportEntry {
 
 const HW = "EXP-20260928-01";
 
-export const DEVICE_JOB_SUPPORT: Partial<Record<DeviceKind, Partial<Record<JobKind, SupportEntry>>>> = {
+const DEVICE_JOB_SUPPORT: Partial<Record<DeviceKind, Partial<Record<JobKind, SupportEntry>>>> = {
   switch: {
     lock_battery: { support: "works", note: `Battery level via the Bridge (result 0, ${HW})` },
     lock_status: { support: "works", note: `Lock state via the Bridge (result 0, ${HW})` },

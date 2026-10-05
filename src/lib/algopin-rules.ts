@@ -12,13 +12,13 @@ export const ALGOPIN_TYPES: Record<AlgoPinType, { label: string; variances: numb
   permanent: { label: "Permanent", variances: 5, needsEnd: false, scope: "igloohomeapi/algopin-permanent", hint: "No end date" },
 };
 
-export const HOURLY_MIN_H = 1;
+const HOURLY_MIN_H = 1;
 export const HOURLY_MAX_H = 672;
 export const DAILY_MIN_D = 29;
 export const DAILY_MAX_D = 367;
 export const ACCESS_NAME_MAX = 60;
-export const NO_DELETE_AFTER_H = 256; // start further ahead than this: the PIN can never be deleted
-export const ACTIVATION_WINDOW_H = 24; // PINs valid > 24 h must be used within 24 h of start
+const NO_DELETE_AFTER_H = 256; // start further ahead than this: the PIN can never be deleted
+const ACTIVATION_WINDOW_H = 24; // PINs valid > 24 h must be used within 24 h of start
 
 const HOUR = 3_600_000;
 
@@ -42,7 +42,7 @@ export interface AlgoPinCheck {
 }
 
 /** Minutes east of UTC for `timeZone` at `utcMs` (e.g. Asia/Jakarta → 420). */
-export function offsetMinutes(timeZone: string, utcMs: number): number {
+function offsetMinutes(timeZone: string, utcMs: number): number {
   const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" })
     .formatToParts(utcMs)
     .find((p) => p.type === "timeZoneName")?.value;

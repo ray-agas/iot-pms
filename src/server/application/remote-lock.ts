@@ -19,7 +19,7 @@ import { checkHealthCheck, JOB_SCOPE } from "./safety";
 import type { Caller } from "./scopes";
 import { checkConfirmation } from "./step-up";
 
-export { confirmPassword, REASON_MIN } from "./step-up";
+export { confirmPassword } from "./step-up";
 
 // Emergency lock/unlock (plan F4b, R3, physical). Super-admin only, off unless IGLOOHOME_ENABLE_REMOTE_LOCK=true,
 // a reason and the person's own password every time, at most 3 unlocks per lock per 10 minutes, never retried.
@@ -28,7 +28,7 @@ export { confirmPassword, REASON_MIN } from "./step-up";
 export type LockAction = "lock" | "unlock";
 const KIND = { lock: "remote_lock", unlock: "remote_unlock" } as const;
 const AUDITED = { lock: "device.locked", unlock: "device.unlocked" } as const;
-export const UNLOCK_LIMIT = { count: 3, windowMs: 10 * 60_000 };
+const UNLOCK_LIMIT = { count: 3, windowMs: 10 * 60_000 };
 
 export interface LockOption {
   allowed: boolean;

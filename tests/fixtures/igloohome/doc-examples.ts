@@ -55,15 +55,6 @@ export const jobStatus = {
   jobType: "UNLOCK",
 };
 
-/** docs.igloohome.co/home/api_devices — GET /devices/{deviceId}/activity 200 */
-export const activityPage = {
-  nextCursor: "65a7d4c8b2c9f1e2d3a4b5c6",
-  payload: [
-    { activityTimeAt: "2024-01-15T14:30:00+08:00", activityType: "UNLOCK", description: "Unlocked by keypad PIN" },
-    { activityTimeAt: "2024-01-15T13:45:00+08:00", activityType: "LOCK", description: "Locked by bluetooth key" },
-  ],
-};
-
 /** Documented error bodies */
 export const errors = {
   trialEnded: { error: "30 days igloohome API trial has ended" },

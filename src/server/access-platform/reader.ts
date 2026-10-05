@@ -71,7 +71,7 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
 }
 
 /** An offline must last this long before it is reported, so a Bridge blip (1.7 s in bench B1) is not news. */
-export const OFFLINE_HOLD_MS = 60_000;
+const OFFLINE_HOLD_MS = 60_000;
 
 /**
  * cabin.connectivity_changed when an Access Platform cabin's link state differs from the last one reported. On first sight only

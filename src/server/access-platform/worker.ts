@@ -36,7 +36,7 @@ import { checkConnectivity, readWebhooks } from "./reader";
 // Rule 1 (decision X1): a refused job (it did not run) is tried again later as a new job; a job with no answer is
 // never sent again blindly: once its job window is over it is checked by sending the same action again (step 9).
 
-export const WORKER_ACTOR = "access:worker";
+const WORKER_ACTOR = "access:worker";
 const MINUTE = 60_000;
 const OPEN = ["requested", "queued", "unknown"];
 
@@ -60,7 +60,6 @@ export async function runAccessTick(deps: TickDeps): Promise<{ ended: number; se
 }
 
 /** Retry delay after the n-th refused attempt: 30 s, 60 s, 120 s … capped at 5 minutes. */
-export { backoffMs }; // it lives in lifecycle.ts, shared with the offline PIN
 
 /** The window a job gives the lock: a start already past becomes the current minute (HW EXP-20260929-01). */
 function jobWindow(c: { validFrom: Date; validUntil: Date }, at: Date) {
@@ -83,7 +82,7 @@ async function endAtEnd({ db, now }: TickDeps): Promise<number> {
   return ended.length;
 }
 
-export const MAX_FAILURES = 6;
+const MAX_FAILURES = 6;
 
 type Outcome = "done" | "wait" | "retry" | "check" | "taken" | "full";
 

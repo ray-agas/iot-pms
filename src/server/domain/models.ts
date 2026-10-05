@@ -35,7 +35,7 @@ export interface ConnectionStatus {
   checkedAt: string;
 }
 
-export interface DocumentedCapabilities {
+interface DocumentedCapabilities {
   algoPin: boolean | "unknown";
   source: string;
   evidence: Evidence;
@@ -69,12 +69,6 @@ export interface ActivityEntry {
   occurredAt?: string;
   kind?: string;
   description?: string;
-}
-
-export interface VendorPropertySummary {
-  id: string;
-  name?: string;
-  timezone?: string;
 }
 
 export type JobKind = "lock_battery" | "lock_status" | "bridge_diagnostics" | "pin_create" | "pin_delete" | "remote_lock" | "remote_unlock" | "pull_logs";

@@ -124,7 +124,7 @@ function merge(current: FeedItem[], incoming: FeedItem[]) {
 }
 
 /** Which Bridge an event belongs to: connection events are about the Bridge itself; lock logs and jobs came through one. */
-export function bridgeOf(item: FeedItem): string {
+function bridgeOf(item: FeedItem): string {
   return item.kind === "bridge" ? item.deviceDisplay : (item.bridgeDisplay ?? NO_BRIDGE);
 }
 const NO_BRIDGE = "none";

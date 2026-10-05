@@ -27,7 +27,7 @@ import type { Caller } from "./scopes";
 // provider_jobs row is written before the POST, the POST is never retried, the job page follows it to the end.
 // The PIN is never stored: only its fingerprint, so the job and later lock logs can be matched.
 
-export const PIN_SCOPES = {
+const PIN_SCOPES = {
   pin_create: "igloohomeapi/create-pin-bridge-proxied-job",
   pin_delete: "igloohomeapi/delete-pin-bridge-proxied-job",
 } as const;

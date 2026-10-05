@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 
 import { compareToBaseline, countHits, type Rule, scanText } from "./scan";
 
-// The language guard's engine (bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md). The guard
+// The language guard's engine (bobobox-pms-architecture/knowledge/00-source-of-truth/ubiquitous-language.md). The guard
 // itself is tests/language/language.test.ts; these tests hold the engine's own behaviour.
 const ban: Rule = { id: "foo", prefer: "bar", pattern: /\bfoo\w*/, allowMatch: /^fooCode$/ };
 

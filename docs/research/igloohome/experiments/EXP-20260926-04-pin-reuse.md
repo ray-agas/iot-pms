@@ -2,7 +2,7 @@
 
 - **Date:** 2026-09-26, 13:30–15:31 UTC (20:30–22:31 Asia/Jakarta)
 - **Operator:** user, dashboard Access page (Custom PIN / Delete PIN), Doorlock `IGB4••••••d0` via Bridge `EB1X••••••32`, bench setup
-- **Evidence:** `provider_jobs` #31–#49, `api_calls`, `webhook_events` in `var/iot-pms.db`. PIN X = fingerprint `90b4d3…` (never stored in clear)
+- **Evidence:** `provider_jobs` #31–#49, `api_calls`, `webhook_events` in `var/iot-pms.db` (imported into Postgres by plan F1, 2026-09-27; the SQLite file was deleted 2026-10-06). PIN X = fingerprint `90b4d3…` (never stored in clear)
 
 ## 1. The cycle (repeated 3 times, identical result)
 

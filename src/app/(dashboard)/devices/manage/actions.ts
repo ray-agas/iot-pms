@@ -77,7 +77,7 @@ export async function removeManagedAction(id: number): Promise<RegistryResult> {
 
 // --- Add by Bridge (plan F7b) ----------------------------------------------------------------
 
-export interface BundlePreviewItem {
+interface BundlePreviewItem {
   ref: string;
   name?: string;
   kind: string;

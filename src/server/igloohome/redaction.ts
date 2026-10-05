@@ -15,7 +15,7 @@ const AUTH_HEADER_VALUE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/g;
 // PIN-like digit runs (4–12 digits). Only applied to free text: it would also hit years in timestamps.
 const DIGIT_RUN = /\b\d{4,12}\b/g;
 
-export function redactText(text: string): string {
+function redactText(text: string): string {
   return text.replace(AUTH_HEADER_VALUE, "$1 " + REDACTED);
 }
 

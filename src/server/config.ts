@@ -4,7 +4,6 @@ import { createHmac, createPublicKey } from "node:crypto";
 
 import { z } from "zod";
 
-import type { Role } from "./domain/models";
 import { parsePinKey } from "./crypto/pin-cipher";
 
 // Env validation (docs/architecture/environment-configuration.md). Parsing functions take an env record so they
@@ -32,7 +31,7 @@ export interface AuthConfig {
   google?: { clientId: string; clientSecret: string; allowedDomain: string };
   allowedEmails: string[];
   operatorEmails: string[];
-  fallback?: { username: string; passwordHash: string; role: Role };
+  fallback?: { username: string; passwordHash: string }; // always super-admin: bootstrap and break-glass (plan F2, Q7)
 }
 
 export function parseAuthConfig(env: Env): AuthConfig {
@@ -60,8 +59,7 @@ export function parseAuthConfig(env: Env): AuthConfig {
     if (!/^\$2[aby]\$\d{2}\$.{53}$/.test(passwordHash)) {
       throw new ConfigError("AUTH_FALLBACK_PASSWORD_HASH_B64 is not a base64-encoded bcrypt hash");
     }
-    // Plan F2 (Q7): the .env account is the bootstrap super-admin and the break-glass login. AUTH_FALLBACK_ROLE is ignored.
-    fallback = { username, passwordHash, role: "super_admin" };
+    fallback = { username, passwordHash };
   }
 
   if (!googleId && !fallback) throw new ConfigError("No login method configured (Google or fallback)");
@@ -194,7 +192,7 @@ export function getIgloohomeConfig(): IgloohomeConfig | undefined {
  * anything else stops the start, so a forgotten value never counts as "not production". NODE_ENV is not used: Next sets
  * it to production for any `next start`, even on a laptop.
  */
-export const APP_ENVIRONMENTS = ["development", "production"] as const;
+const APP_ENVIRONMENTS = ["development", "production"] as const;
 export type AppEnvironment = (typeof APP_ENVIRONMENTS)[number];
 
 export function parseAppEnvironment(env: Env): AppEnvironment {
@@ -210,7 +208,7 @@ export function getAppEnvironment(): AppEnvironment {
   return appEnvironment;
 }
 
-/** Plan F7b: how many cabin the Devices page watches live at once (default 3, 1–10). */
+/** Plan F7b: how many cabins the Devices page watches live at once (default 3, 1–10). */
 export function getMonitorMax(env: Env = process.env): number {
   const n = Number(env.ACCESS_PLATFORM_MONITOR_MAX ?? 3);
   if (!Number.isInteger(n) || n < 1 || n > 10) throw new ConfigError("ACCESS_PLATFORM_MONITOR_MAX must be a whole number from 1 to 10");

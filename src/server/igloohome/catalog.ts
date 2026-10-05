@@ -6,17 +6,17 @@ import type { Evidence } from "../domain/models";
 // Copied from docs/research/igloohome/02-endpoint-inventory.md and CONTRACT.md; nothing here is invented.
 // Update `evidence` when an experiment confirms or contradicts an entry.
 
-export type Risk = "R0" | "R1" | "R2" | "R3"; // R3: physical (lock/unlock)
-export type TryIt = "R0" | "R1" | "none";
+type Risk = "R0" | "R1" | "R2" | "R3"; // R3: physical (lock/unlock)
+type TryIt = "R0" | "R1" | "none";
 
-export interface CatalogParam {
+interface CatalogParam {
   name: string;
   in: "path" | "query" | "body";
   required: boolean;
   rule?: string;
 }
 
-export interface CatalogError {
+interface CatalogError {
   status: number;
   meaning: string;
   evidence: Evidence;

@@ -3,7 +3,7 @@ import type { DeviceGroupView } from "@/server/application/dashboard";
 // Compact cabin rows for the Devices page (plan F7b). Pure: built from the site view and the local event store,
 // so a row costs no igloohome call.
 
-export const LOW_BATTERY = 20;
+const LOW_BATTERY = 20;
 export const PAGE_SIZE = 25;
 
 export type LastEvent = { label: string; tone: string; occurredAt: string };

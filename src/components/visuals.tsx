@@ -32,7 +32,7 @@ export { KIND_LABEL };
 
 // Small visual building blocks shared by the dashboard screens.
 
-export const KIND_ICON: Record<string, LucideIcon> = {
+const KIND_ICON: Record<string, LucideIcon> = {
   lock: LockKeyhole,
   keypad: Grid3x3,
   bridge: RadioTower,

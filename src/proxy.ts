@@ -5,7 +5,7 @@ import { gate } from "@/server/staff-auth";
 
 // Next.js 16 `proxy` (formerly middleware; Node runtime, so it reads the session row). Signed-out users go to /login;
 // a temporary password blocks everything except changing it, including direct server-action POSTs (F6 review).
-// Server actions and route handlers still check the role themselves (requireRole): this is only the first gate.
+// Server actions and route handlers still check the role themselves (atLeast on auth()): this is only the first gate.
 export async function proxy(request: NextRequest) {
   const session = await sessionFrom(request.headers);
   const to = gate(session?.user ?? null, request.nextUrl.pathname);

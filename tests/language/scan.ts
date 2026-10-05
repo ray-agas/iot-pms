@@ -1,4 +1,4 @@
-// The language guard's engine (bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md). Pure
+// The language guard's engine (bobobox-pms-architecture/knowledge/00-source-of-truth/ubiquitous-language.md). Pure
 // functions plus one repo walker, so the guard's own behaviour is tested (scan.test.ts). Tests only: Bun APIs are fine.
 // ponytail: this file is copied into each repo that has a guard (PMS, Access Platform); make it a shared package if a third needs it.
 
@@ -82,7 +82,7 @@ const TEXT = /\.(ts|tsx|mjs|md|css|json)$|(^|\/)\.env\.example$/;
 const SKIP = /(^|\/)(node_modules|\.next|var)\/|(^|\/)(bun\.lock|package-lock\.json|tsconfig\.tsbuildinfo)$|^db\/migrations\/meta\//;
 
 /** Tracked and new (not yet added) text files, so a file is checked before it is committed. Never reads .env. */
-export function listFiles(root: string): string[] {
+function listFiles(root: string): string[] {
   const out = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root }).stdout.toString();
   return out.split("\n").filter((f) => f && TEXT.test(f) && !SKIP.test(f));
 }

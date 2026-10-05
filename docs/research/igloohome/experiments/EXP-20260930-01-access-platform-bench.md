@@ -1,7 +1,7 @@
 # EXP-20260930-01: Access Platform v1 on the real locks (plan step 11)
 
 - **Status:** PAUSED 2026-09-30 19:58Z. B1–B5 and B8 done (B4 and B5 through the API only); B6 and B7 wait until someone is at the hardware (backlog: `docs/plans/access-platform-implementation-plan.md` §10). Started 2026-09-30 09:42Z. Expected results were written before the run (CLAUDE.md §6); "Actual" is filled in during it. Target confirmed by the user: "yes it's a test device … development, i hold the hardware itself, not attached to the door".
-- **Objective:** the Access Platform v1 worker (`bun run worker`) on real hardware: write, extend and revoke PINs, the offline PIN, lock-log uses, and link changes, as the contract says ([`docs/contracts/access-v1.md`](../../../contracts/access-v1.md)).
+- **Objective:** the Access Platform v1 worker (`bun run worker`) on real hardware: write, extend and revoke PINs, the offline PIN, lock-log uses, and link changes, as the contract says ([`docs/contracts/access-platform-v1.md`](../../../contracts/access-platform-v1.md)).
 - **Account:** the igloohome account in iot-pms `.env` (API trial). `IGLOOHOME_ENABLE_PIN_JOBS=true`, `IGLOOHOME_ENABLE_ALGOPIN=true`.
 - **Target (to be confirmed by the user before any job):** Cabin-01 only, Access Platform name `SYD01-C01`, time zone `Australia/Sydney`.
   - Door lock `IGB4••••••d0` (Doorlock): PINs written and deleted (jobs 4/5); an algoPIN in B6.

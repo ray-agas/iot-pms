@@ -20,15 +20,13 @@
     "experiment": "bun --conditions=react-server scripts/experiment.ts",
     "events": "bun --conditions=react-server scripts/events.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun --conditions=react-server scripts/db-migrate.ts",
-    "db:import-sqlite": "bun --conditions=react-server scripts/db-import-sqlite.ts"
+    "db:migrate": "bun --conditions=react-server scripts/db-migrate.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "better-auth": "1.7.6",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.4.0",
-    "date-fns": "^4.4.0",
     "drizzle-orm": "0.45.3",
     "lucide-react": "^1.48.0",
     "motion": "^13.4.4",
@@ -45,7 +43,6 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",
-    "@libsql/client": "^0.18.0",
     "@tailwindcss/postcss": "^4",
     "@types/bun": "^1.4.2",
     "@types/node": "^20",

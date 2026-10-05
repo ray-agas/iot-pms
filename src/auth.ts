@@ -4,7 +4,6 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { getAuthConfig } from "@/server/config";
-import { atLeast, type Role } from "@/server/domain/models";
 import { createStaffAuth, staffSession, type StaffAuth, type StaffSession } from "@/server/staff-auth";
 import { getDb } from "@/server/storage/db";
 
@@ -37,14 +36,6 @@ export async function auth() {
 export async function signOut({ redirectTo }: { redirectTo: string }): Promise<never> {
   await (await staffAuth()).api.signOut({ headers: await headers() });
   redirect(redirectTo);
-}
-
-/** Server-side guard for server actions / route handlers. Never rely on the proxy alone. */
-export async function requireRole(required: Role) {
-  const session = await auth();
-  if (!session) throw new Error("Not signed in");
-  if (!atLeast(session.user.role, required)) throw new Error(`${required === "super_admin" ? "Super-admin" : "Operator"} role required`);
-  return session;
 }
 
 /** Name recorded in audit and job rows. */

@@ -5,13 +5,12 @@ import type {
   ConnectionStatus,
   DeviceKind,
   DeviceSnapshot,
-  VendorPropertySummary,
   ProviderJobStatus,
   TopologyEdge,
 } from "../domain/models";
 import { JOB_STATUS_POLLED, lookupModel } from "./codes";
 import { redactDeviceId, redactFreeText } from "./redaction";
-import type { VendorActivity, VendorDevice, VendorJobStatus, VendorProperty, VendorServerHealth } from "./schemas";
+import type { VendorActivity, VendorDevice, VendorJobStatus, VendorServerHealth } from "./schemas";
 
 // Anti-corruption layer: vendor shapes in, our read models out. Nothing outside src/server/igloohome sees vendor names.
 
@@ -82,10 +81,6 @@ export function toConnectionStatus(
     subscriptionEndsAt: health.endsAt,
     checkedAt,
   };
-}
-
-export function toVendorPropertySummary(property: VendorProperty): VendorPropertySummary {
-  return { id: property.id, name: property.name, timezone: property.timezone };
 }
 
 export function toActivityEntry(activity: VendorActivity): ActivityEntry {

@@ -71,7 +71,7 @@ export async function verifyFallbackLogin(
   const passwordOk = await bcrypt.compare(password, fallback.passwordHash);
   if (usernameOk && passwordOk) {
     limiter.reset(key);
-    return { username: fallback.username, role: fallback.role };
+    return { username: fallback.username, role: "super_admin" }; // the .env account is always super-admin (plan F2, Q7)
   }
   limiter.recordFailure(key);
   return null;

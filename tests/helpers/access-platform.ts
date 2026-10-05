@@ -24,8 +24,8 @@ export const BRIDGE = "EB1X01bridge";
 export const NOW = new Date("2026-10-02T04:00:30Z"); // 14:00:30 in Sydney
 export const later = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
 
-export type Call = [string, string, { jobType: number; jobData: Record<string, unknown> }];
-export type AlgoCall = [string, string, { accessName: string; variance: number; startDate: string; endDate?: string }];
+type Call = [string, string, { jobType: number; jobData: Record<string, unknown> }];
+type AlgoCall = [string, string, { accessName: string; variance: number; startDate: string; endDate?: string }];
 export type FakeApi = { createPinJob: (...args: never[]) => Promise<{ jobId: string }>; createAlgoPin?: (...args: never[]) => Promise<{ pin: string; pinId?: string }> };
 
 /**
@@ -74,7 +74,7 @@ export async function accessCabin() {
   return db;
 }
 
-export const stay = (over: Record<string, unknown> = {}) => ({
+const stay = (over: Record<string, unknown> = {}) => ({
   cabinCode: "SYD01-C01",
   holderRef: "res_1",
   label: "K7M3PQ",

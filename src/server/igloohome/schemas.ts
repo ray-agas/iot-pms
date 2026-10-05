@@ -42,7 +42,7 @@ export const deviceSchema = z.looseObject({
   lockStatus: z.string().optional(),
 });
 
-export const pageSchema = <T extends z.ZodType>(item: T) =>
+const pageSchema = <T extends z.ZodType>(item: T) =>
   z.looseObject({
     nextCursor: z.string().optional().default(""),
     payload: z.array(item),
@@ -50,7 +50,7 @@ export const pageSchema = <T extends z.ZodType>(item: T) =>
 
 export const devicePageSchema = pageSchema(deviceSchema);
 
-export const propertySchema = z.looseObject({
+const propertySchema = z.looseObject({
   id: z.string(),
   name: z.string().optional(),
   timezone: z.string().optional(),
@@ -59,7 +59,7 @@ export const propertySchema = z.looseObject({
 export const propertyPageSchema = pageSchema(propertySchema);
 export const propertyDetailSchema = z.looseObject({ payload: propertySchema });
 
-export const activitySchema = z.looseObject({
+const activitySchema = z.looseObject({
   activityTimeAt: z.string().optional(),
   activityType: z.string().optional(),
   description: z.string().optional(),
@@ -87,7 +87,6 @@ export const jobStatusSchema = z.looseObject({
 });
 
 export type VendorDevice = z.infer<typeof deviceSchema>;
-export type VendorProperty = z.infer<typeof propertySchema>;
 export type VendorActivity = z.infer<typeof activitySchema>;
 export type VendorServerHealth = z.infer<typeof serverHealthSchema>;
 export type VendorJobStatus = z.infer<typeof jobStatusSchema>;

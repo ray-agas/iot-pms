@@ -18,7 +18,7 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 |---|---|---|
 | A separate worker process (`bun run worker`) for the Access Platform lock work; Next.js only answers requests | Next.js cannot run loops; the same pattern as Bobobox PMS (plan decision X2) | `scripts/access-worker.ts`, `src/server/access-platform/worker.ts` |
 | Server actions + server components for staff; one versioned machine API, `/api/access/v1`, for Bobobox PMS only | Staff guards stay on the server; Access Platform is the first outside client (plan decision X7) | `src/app`, `src/server/access-platform` |
-| Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`, integration-architecture §4.2 |
+| Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`; invariant 2 below (first designed in the superseded integration-architecture §4.2) |
 | Postgres + Drizzle, PGlite for tests | Its own local Postgres server (Bobobox PMS runs its own since four-apps plan P6); typed queries | plan F1/F1b; user, 2026-10-05 |
 | Registry = allowlist | Devices must be deliberately managed before any job | plan F7 |
 | No per-device calls on render; watch up to 3 | igloohome rate limits at scale (1,389 detail calls/day with 6 devices before F7b) | plan F7b |
@@ -60,6 +60,9 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 
 15. Staff sign-in: every failure looks the same (401, same body); 5 failures block a name for 15 min; the session never carries a password hash; the break-glass account always signs in as super-admin; disabling an account ends its session at once; a temporary password allows only changing it.
    - Guarded by: `tests/unit/staff-auth.test.ts` › "a wrong password, an unknown name and a disabled account fail alike; five failures block the name"; `tests/unit/staff-auth.test.ts` › "disabling an account ends its session at once"
+
+16. Nothing is left over (cleanup, user 2026-10-06): `.env.example` lists exactly the settings the code reads (an optional one as a commented `# NAME=` line; `NODE_ENV`, `NEXT_RUNTIME` and `USER` come from the platform); every relative Markdown link leads to an existing file; and `bun run lint:unused` (knip, `knip.json`, part of `bun run check`) finds no unused file, export or dependency. Stock shadcn files in `src/components/ui/` may keep unused exports, not unused files; an export used only in its own file loses `export`.
+   - Guarded by: `tests/architecture/settings.test.ts` › "every setting in .env.example is read by something"; `tests/architecture/settings.test.ts` › "every setting the code reads is in .env.example (optional ones as a commented `# NAME=` line)"; `tests/architecture/doc-links.test.ts` › "every relative Markdown link resolves to an existing file"
 
 ## Open gaps
 

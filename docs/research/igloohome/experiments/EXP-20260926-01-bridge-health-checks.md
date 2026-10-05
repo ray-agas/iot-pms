@@ -7,7 +7,7 @@
 - **Not targeted:** `bridge-lab` / `darderdoor` (reported offline by the user), `Keypad-Bedlock` `EK2X••••••81`, `switch-bedlock` `SW1X••••••30` (see §5)
 - **Risk:** R1. Jobs 9 and 10 wake the lock over Bluetooth; no lock movement, no credential change
 - **Preconditions:** `IGLOOHOME_ENABLE_BRIDGE_JOBS=true`; all 6 devices in `IGLOOHOME_ALLOWED_DEVICE_IDS`; Doorlock battery 100 %; webhook receiver live (signature `no_key`, public key still pending)
-- **Evidence source:** `provider_jobs`, `api_calls` and `webhook_events` in `var/iot-pms.db` (local, not committed). Values below are copied from there; device IDs masked. Wi-Fi SSID, IP and DNS are shown: the user judged them harmless for this lab network (2026-09-26).
+- **Evidence source:** `provider_jobs`, `api_calls` and `webhook_events` in `var/iot-pms.db` (imported into Postgres by plan F1, 2026-09-27; the SQLite file was deleted 2026-10-06) (local, not committed). Values below are copied from there; device IDs masked. Wi-Fi SSID, IP and DNS are shown: the user judged them harmless for this lab network (2026-09-26).
 
 ## 1. Runs
 

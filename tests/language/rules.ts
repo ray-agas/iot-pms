@@ -1,7 +1,7 @@
 import type { Rule } from "./scan";
 
 // What the language guard enforces. The words come from the glossary:
-// bobobox-au-architecture/knowledge/00-source-of-truth/ubiquitous-language.md. A rule bans a word the glossary replaced.
+// bobobox-pms-architecture/knowledge/00-source-of-truth/ubiquitous-language.md. A rule bans a word the glossary replaced.
 // Living text is checked (source, tests, scripts, CLAUDE.md, the contract, ai-context). Dated plan logs, research records,
 // old migrations and the guard's own files are history and are not rewritten. A line that must keep an old word says why:
 //   // language-allow(<rule id>): <reason>

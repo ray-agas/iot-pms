@@ -11,7 +11,7 @@
 
 - **Owner and context:** Bobobox (internal). It runs on a lab setup with real hardware: a Bridge, a door lock (IGB4), a bedlock switch (SW1X) with its keypad (EK2X), and a second test room (Bridge + DBX2 lock).
 - **Goal stated by the user:** show everything the igloohome API can do, safely.
-- **Relationship to Bobobox PMS** (a separate app, repo `../bobobox-pms-architecture`, read-only from here): The Access Platform is the lock system the PMS calls ("LOCK PLATFORM" in the PRD's context map, formerly called "X3 Lock Platform"; renamed 2026-10-01), upstream of the Access context, with an anti-corruption layer. See [`docs/architecture/system-context.md`](architecture/system-context.md).
+- **Relationship to Bobobox PMS** (a separate app, repo `../bobobox-pms-architecture`, read-only from here): The Access Platform is the lock system the PMS calls ("LOCK PLATFORM" in the PRD's context map, formerly called "X3 Lock Platform"; renamed 2026-10-01), upstream of the Access context, with an anti-corruption layer. See [`docs/architecture/system-context.md`](system-context.md).
 - **Out of scope:** reservations, stays and guests. Those belong to Bobobox PMS. Do not add stay or reservation logic here.
 
 ## 2. Architecture at a glance
@@ -59,27 +59,27 @@ flowchart LR
 
 | Area | Path | Notes |
 |---|---|---|
-| Routes and pages | [`src/app/(dashboard)/`](../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
-| Auth pages | [`src/app/login/`](../src/app/login), [`src/app/account/password/`](../src/app/account/password) | Forced password change for temporary passwords |
-| HTTP routes | [`src/app/api/`](../src/app/api) | `auth/[...all]` (Better Auth), `activity` (feed polling), `webhooks/igloohome` (public), `access/v1/**` (machine API for Bobobox PMS, Bearer key) |
-| Access Platform (machine API) | [`src/server/access-platform/`](../src/server/access-platform) | Bobobox PMS's API ([contract](contracts/access-platform-v1.md), [plan](plans/access-platform-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runAccessTick` (end `at_end` revokes; settle the lock's answers: a write installs, a delete removes or leads to the rewrite of a window change; send each access point's `next_action` as job 4 or 5, revoke first, one open job per Bridge, as `machineCaller`), `lifecycle.ts` (`credential.revoked` / `credential.window_changed` once every access point is there), `reader.ts` (`credential.used`, `cabin.connectivity_changed`), `harness.ts` (the contract harness: the real routes + worker, a scripted lock, `/__harness/*` controls; never imported by the app; `http.ts` `setAccessDb` points the routes at its test database), `offline.ts` (the offline PIN: an hourly algoPIN when the cabin is offline 30 min before the stay, whole hours inward; the next part before the current one ends; `credential.failed OFFLINE_WINDOW_TOO_SHORT`) |
-| Auth | [`src/auth.ts`](../src/auth.ts), [`src/proxy.ts`](../src/proxy.ts), [`src/server/auth-policy.ts`](../src/server/auth-policy.ts), [`src/server/users.ts`](../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
-| Startup checks | [`src/instrumentation.ts`](../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
-| Config | [`src/server/config.ts`](../src/server/config.ts), [`.env.example`](../.env.example), [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md) | Every flag and secret |
-| igloohome client | [`src/server/igloohome/client.ts`](../src/server/igloohome/client.ts) | The only place that builds igloohome URLs; one method per job family |
-| Operation catalog | [`src/server/igloohome/catalog.ts`](../src/server/igloohome/catalog.ts) | Every operation: path, scope, risk (R0–R3), evidence, docs link, errors |
-| Tokens | [`src/server/igloohome/token.ts`](../src/server/igloohome/token.ts) | Client-credentials token, in memory; `allScopes` mode only for the scope sync |
-| Mapping / schemas / codes | [`mapping.ts`](../src/server/igloohome/mapping.ts), [`schemas.ts`](../src/server/igloohome/schemas.ts), [`src/lib/codes.ts`](../src/lib/codes.ts), [`src/lib/code-meanings.ts`](../src/lib/code-meanings.ts) | Vendor JSON → `DeviceSnapshot`; log/job code dictionaries |
-| Redaction / webhooks | [`redaction.ts`](../src/server/igloohome/redaction.ts), [`webhooks.ts`](../src/server/igloohome/webhooks.ts), [`src/server/webhook-intake.ts`](../src/server/webhook-intake.ts) | Masks IDs and secrets; PIN → HMAC fingerprint; signature check |
-| Use cases | [`src/server/application/`](../src/server/application) | See §6 |
-| Guards (pure) | [`safety.ts`](../src/server/application/safety.ts) | `checkHealthCheck` (all Bridge jobs) and `checkAlgoPinIssue` |
-| Proven device/job table | [`src/lib/device-support.ts`](../src/lib/device-support.ts) | What SW1X and EK2X really do per job (HW) |
-| Scopes (pure) | [`src/lib/scopes.ts`](../src/lib/scopes.ts) | Scope catalog, `effectiveScopes`, `tokenScopes`, `scopeDenial` |
-| Storage | [`src/server/storage/schema.ts`](../src/server/storage/schema.ts), [`db.ts`](../src/server/storage/db.ts), [`db/migrations/`](../db/migrations) | Drizzle schema; migrations run at startup |
-| PIN crypto | [`src/server/crypto/pin-cipher.ts`](../src/server/crypto/pin-cipher.ts) | AES-256-GCM, device ID as additional data |
-| UI components | [`src/components/`](../src/components) | Key ones: `room-topology`, `cabin-list`, `device-registry-console`, `algopin-form`, `pin-job-form`, `pin-vault-list`, `device-picker`, `emergency-lock`, `job-monitor`, `try-it-console`, `people-console`, `live-refresh` |
-| Scripts | [`scripts/`](../scripts) | `db-migrate`, `db-import-sqlite` (one-time), `events`, `experiment` (read-only phase-A), `hash-password`, `access-key` (`bun run access:key create|list|revoke`: Access Platform machine keys, shown once), `access-worker` (`bun run worker`: one `runAccessTick` per second), `access-harness` (`bun run access:harness`: the contract harness on :3300, test database only) |
-| Tests | [`tests/`](../tests) | `bun test`; unit tests on PGlite (`tests/helpers/db.ts`); contract tests against documented and captured examples; never calls igloohome |
+| Routes and pages | [`src/app/(dashboard)/`](../../src/app/(dashboard)) | `page.tsx` Overview · `devices/` (+ `manage/`) · `activity/` · `access/` · `jobs/` (+ `[id]`) · `developer/` · `people/` |
+| Auth pages | [`src/app/login/`](../../src/app/login), [`src/app/account/password/`](../../src/app/account/password) | Forced password change for temporary passwords |
+| HTTP routes | [`src/app/api/`](../../src/app/api) | `auth/[...all]` (Better Auth), `activity` (feed polling), `webhooks/igloohome` (public), `access/v1/**` (machine API for Bobobox PMS, Bearer key) |
+| Access Platform (machine API) | [`src/server/access-platform/`](../../src/server/access-platform) | Bobobox PMS's API ([contract](../contracts/access-platform-v1.md), [plan](../plans/access-platform-implementation-plan.md)): `keys.ts` machine keys, `http.ts` the shared route frame (key, scope, `X-Actor`, `X-Request-Id`, error envelope), `cabins.ts` `GET /cabins`, `credentials.ts` `PUT`/`GET /credentials/{id}` (intent only) and `GET …/secret` (audited reveal after install), `journal.ts` the event journal and `GET /events`, `worker.ts` `runAccessTick` (end `at_end` revokes; settle the lock's answers: a write installs, a delete removes or leads to the rewrite of a window change; send each access point's `next_action` as job 4 or 5, revoke first, one open job per Bridge, as `machineCaller`), `lifecycle.ts` (`credential.revoked` / `credential.window_changed` once every access point is there), `reader.ts` (`credential.used`, `cabin.connectivity_changed`), `harness.ts` (the contract harness: the real routes + worker, a scripted lock, `/__harness/*` controls; never imported by the app; `http.ts` `setAccessDb` points the routes at its test database), `offline.ts` (the offline PIN: an hourly algoPIN when the cabin is offline 30 min before the stay, whole hours inward; the next part before the current one ends; `credential.failed OFFLINE_WINDOW_TOO_SHORT`) |
+| Auth | [`src/auth.ts`](../../src/auth.ts), [`src/proxy.ts`](../../src/proxy.ts), [`src/server/auth-policy.ts`](../../src/server/auth-policy.ts), [`src/server/users.ts`](../../src/server/users.ts) | Credentials (database users + `.env` break-glass) and optional Google |
+| Startup checks | [`src/instrumentation.ts`](../../src/instrumentation.ts) | Fails fast on bad config, runs migrations, bootstraps the first super-admin, imports the legacy env allowlist |
+| Config | [`src/server/config.ts`](../../src/server/config.ts), [`.env.example`](../../.env.example), [`docs/architecture/environment-configuration.md`](environment-configuration.md) | Every flag and secret |
+| igloohome client | [`src/server/igloohome/client.ts`](../../src/server/igloohome/client.ts) | The only place that builds igloohome URLs; one method per job family |
+| Operation catalog | [`src/server/igloohome/catalog.ts`](../../src/server/igloohome/catalog.ts) | Every operation: path, scope, risk (R0–R3), evidence, docs link, errors |
+| Tokens | [`src/server/igloohome/token.ts`](../../src/server/igloohome/token.ts) | Client-credentials token, in memory; `allScopes` mode only for the scope sync |
+| Mapping / schemas / codes | [`mapping.ts`](../../src/server/igloohome/mapping.ts), [`schemas.ts`](../../src/server/igloohome/schemas.ts), [`src/lib/codes.ts`](../../src/lib/codes.ts), [`src/lib/code-meanings.ts`](../../src/lib/code-meanings.ts) | Vendor JSON → `DeviceSnapshot`; log/job code dictionaries |
+| Redaction / webhooks | [`redaction.ts`](../../src/server/igloohome/redaction.ts), [`webhooks.ts`](../../src/server/igloohome/webhooks.ts), [`src/server/webhook-intake.ts`](../../src/server/webhook-intake.ts) | Masks IDs and secrets; PIN → HMAC fingerprint; signature check |
+| Use cases | [`src/server/application/`](../../src/server/application) | See §6 |
+| Guards (pure) | [`safety.ts`](../../src/server/application/safety.ts) | `checkHealthCheck` (all Bridge jobs) and `checkAlgoPinIssue` |
+| Proven device/job table | [`src/lib/device-support.ts`](../../src/lib/device-support.ts) | What SW1X and EK2X really do per job (HW) |
+| Scopes (pure) | [`src/lib/scopes.ts`](../../src/lib/scopes.ts) | Scope catalog, `effectiveScopes`, `tokenScopes`, `scopeDenial` |
+| Storage | [`src/server/storage/schema.ts`](../../src/server/storage/schema.ts), [`db.ts`](../../src/server/storage/db.ts), [`db/migrations/`](../../db/migrations) | Drizzle schema; migrations run at startup |
+| PIN crypto | [`src/server/crypto/pin-cipher.ts`](../../src/server/crypto/pin-cipher.ts) | AES-256-GCM, device ID as additional data |
+| UI components | [`src/components/`](../../src/components) | Key ones: `room-topology`, `cabin-list`, `device-registry-console`, `algopin-form`, `pin-job-form`, `pin-vault-list`, `device-picker`, `emergency-lock`, `job-monitor`, `try-it-console`, `people-console`, `live-refresh` |
+| Scripts | [`scripts/`](../../scripts) | `db-migrate`, `dev-reset` (`bun run dev:reset help`), `events`, `experiment` (read-only phase-A), `hash-password`, `access-key` (`bun run access:key create|list|revoke`: Access Platform machine keys, shown once), `access-worker` (`bun run worker`: one `runAccessTick` per second), `access-harness` (`bun run access:harness`: the contract harness on :3300, test database only) |
+| Tests | [`tests/`](../../tests) | `bun test`; unit tests on PGlite (`tests/helpers/db.ts`); contract tests against documented and captured examples; never calls igloohome |
 
 ## 4. Domain concepts
 
@@ -187,7 +187,7 @@ The PIN is shown once to the creator. Status comes from logs: first use (log 19�
 
 ## 7. igloohome integration
 
-- **Endpoints used** (source of truth: `catalog.ts`; details in [`docs/research/igloohome/02-endpoint-inventory.md`](research/igloohome/02-endpoint-inventory.md) and [`src/server/igloohome/CONTRACT.md`](../src/server/igloohome/CONTRACT.md)):
+- **Endpoints used** (source of truth: `catalog.ts`; details in [`docs/research/igloohome/02-endpoint-inventory.md`](../research/igloohome/02-endpoint-inventory.md) and [`src/server/igloohome/CONTRACT.md`](../../src/server/igloohome/CONTRACT.md)):
 
 | Operation | Method and path | Risk | Evidence |
 |---|---|---|---|
@@ -229,7 +229,7 @@ igloohome → POST /api/webhooks/igloohome (public, not behind login)
 
 ## 9. Persistence (Postgres, Drizzle)
 
-Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0012` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../db/README.md) (role `access_platform`, not a superuser).
+Schema: [`src/server/storage/schema.ts`](../../src/server/storage/schema.ts). Migrations: `db/migrations/0000`–`0019` (`bun run db:generate` writes new ones; they run at startup, and a running `next dev` also applies a new one as soon as it hot-reloads the changed schema). Tests use PGlite with the same migrations. Database setup: [`db/README.md`](../../db/README.md) (role `access_platform`, not a superuser).
 
 | Table | Holds | Notes |
 |---|---|---|
@@ -238,7 +238,10 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 | `provider_jobs` | Every Bridge job: kind, type, device, Bridge, state, polls, errors, `pin_fingerprint`, `experimental` | Written before the POST |
 | `algopin_requests` | Issued algoPINs (fingerprint only) | Status derived |
 | `pins` | **Vault:** AES-256-GCM ciphertext (`v1.<iv>.<tag>.<ct>`, device ID as AAD), key version, fingerprint, links to code or jobs | Key `ACCESS_PLATFORM_PIN_KEY` |
-| `users` | Accounts (bcrypt), role, status, `must_change_password` | Case-insensitive unique username and email |
+| `users` | Staff accounts (Better Auth's user model since C5): username, email, role, status, `must_change_password` | Case-insensitive unique username and email; no password here since migration `0019` |
+| `accounts` | Better Auth sign-in methods per user: `credential` (our username + password, bcrypt) or `google` | The password lives here since migration `0019`; unique per provider and account |
+| `sessions` | Better Auth sessions: one row per signed-in browser (8 hours), the cookie carries its `token` | Signing out deletes the row |
+| `verifications` | Better Auth's short-lived values (e.g. the Google sign-in state) | |
 | `audit_events` | Who did what: sign-in, users, scopes, registry, PIN reveal/revoke, emergency actions, experiments, ID reveals | Display IDs only, never PINs |
 | `cabins` | Cabins | Unique name (case-insensitive); unique `ref` (Access Platform cabin name, upper-case), and a `ref` needs a `time_zone` (check constraint) |
 | `managed_devices` | The registry / allowlist | Full device IDs |
@@ -258,8 +261,8 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 
 | Layer | Rule |
 |---|---|
-| Proxy (`src/proxy.ts` → `authorized`) | Every route except `api/auth`, `api/webhooks`, `api/access`, `login` and static files needs a session; a temporary password redirects everything to `/account/password` |
-| Server actions | Each re-checks the session and role itself (`atLeast`, `requireRole`, local `superAdmin()` helpers) and rebuilds its input |
+| Proxy (`src/proxy.ts` → `proxy`, Next.js 16) | Every route except `api/auth`, `api/webhooks`, `api/access`, `login` and static files needs a session; a temporary password redirects everything to `/account/password` |
+| Server actions | Each re-checks the session and role itself (`auth()` then `atLeast`, or local `superAdmin()` helpers) and rebuilds its input |
 | Roles | Viewer: reads. Operator: health checks, PIN jobs and algoPINs **if their scopes allow**. Super-admin: everything, including registry, people, scopes, vault reveal/revoke, emergency lock/unlock, experiments, Reveal ID, job 15 |
 | Scopes | Checked before every igloohome operation; the call uses a token with exactly the caller's usable scopes (`tokenScopes`: no scope without an Access Platform feature; physical scopes only in the emergency token) |
 | Step-up | Reason and own password for emergency lock/unlock, job 15, experiments and vault revoke |
@@ -268,7 +271,7 @@ Schema: [`src/server/storage/schema.ts`](../src/server/storage/schema.ts). Migra
 
 ## 11. Configuration and flags (summary)
 
-Full list: [`docs/architecture/environment-configuration.md`](architecture/environment-configuration.md).
+Full list: [`docs/architecture/environment-configuration.md`](environment-configuration.md).
 
 - **Secrets:** `AUTH_SECRET`, igloohome client ID/secret, `DATABASE_URL`, `ACCESS_PLATFORM_PIN_KEY`, Postgres passwords, `AUTH_FALLBACK_PASSWORD_HASH_B64`.
 - **Risk flags (default off):** `IGLOOHOME_ENABLE_BRIDGE_JOBS` (9/10/15, Bridge diagnostics), `IGLOOHOME_ENABLE_PIN_JOBS` (4/5), `IGLOOHOME_ENABLE_ALGOPIN`, `IGLOOHOME_ENABLE_REMOTE_LOCK` (1/2), `IGLOOHOME_ENABLE_EXPERIMENTS`. The lab install keeps remote lock and experiments on as a showcase (user decision).
@@ -279,9 +282,9 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
   - `ACCESS_PLATFORM_MONITOR_MAX` is out of range;
   - PIN creation is on without `ACCESS_PLATFORM_PIN_KEY`;
   - or the database is unreachable.
-- **Deprecated:** `IGLOOHOME_ALLOWED_DEVICE_IDS` (imported once into the registry) and `AUTH_FALLBACK_ROLE` (ignored). Both warn at startup.
+- **Deprecated:** `IGLOOHOME_ALLOWED_DEVICE_IDS` (imported once into the registry; warns at startup when set after that).
 
-## 14. Current status (2026-09-28)
+## 14. Status on 2026-09-28 (dated; the current state is in [`docs/ai-context.md`](../ai-context.md))
 
 - **Done:**
   - Slice 1 (connect, discover, health checks) and M5 (algoPIN, custom PIN jobs).
@@ -290,11 +293,11 @@ Full list: [`docs/architecture/environment-configuration.md`](architecture/envir
   - The access UX (device picker, vault filters, compact Issued list).
 - **Tests:** 167 passing (`bun run check`), build passing.
 - **Progress logs:**
-  - [`docs/plans/iot-pms-platform-foundation-plan.md`](plans/iot-pms-platform-foundation-plan.md) (most recent);
-  - [`docs/plans/igloohome-implementation-plan.md`](plans/igloohome-implementation-plan.md) §21 (slice 1 / M5);
+  - [`docs/plans/iot-pms-platform-foundation-plan.md`](../plans/iot-pms-platform-foundation-plan.md) (most recent);
+  - [`docs/plans/igloohome-implementation-plan.md`](../plans/igloohome-implementation-plan.md) §21 (slice 1 / M5);
   - `docs/plans/slice-2-guest-stay-access-plan.md` is **superseded**: stays belong to Bobobox PMS.
-  - [`docs/contracts/access-platform-v1.md`](contracts/access-platform-v1.md): the **agreed PMS ↔ Access Platform contract** (2026-09-30), implemented by [`docs/plans/access-platform-implementation-plan.md`](plans/access-platform-implementation-plan.md). It covers the calls, events feed, errors and machine sign-in, in vendor-neutral terms.
-  - [`docs/plans/bobobox-au-access-platform-draft.md`](plans/bobobox-au-access-platform-draft.md): the reasoning behind the Access Platform as the PMS's lock system (one Bridge per cabin); its §7–§8 decisions were built by the implementation plan. `docs/research/igloohome/13-make-beds24-integration.md` is a reference note on an integration Access Platform does **not** use.
+  - [`docs/contracts/access-platform-v1.md`](../contracts/access-platform-v1.md): the **agreed PMS ↔ Access Platform contract** (2026-09-30), implemented by [`docs/plans/access-platform-implementation-plan.md`](../plans/access-platform-implementation-plan.md). It covers the calls, events feed, errors and machine sign-in, in vendor-neutral terms.
+  - [`docs/plans/bobobox-au-access-platform-draft.md`](../plans/bobobox-au-access-platform-draft.md): the reasoning behind the Access Platform as the PMS's lock system (one Bridge per cabin); its §7–§8 decisions were built by the implementation plan. `docs/research/igloohome/13-make-beds24-integration.md` is a reference note on an integration Access Platform does **not** use.
 
 ## Cabins come from Bobobox PMS (catalog plan step 6, 2026-10-01)
 - `PUT /api/access/v1/cabins/{cabinCode}` (scope `cabins:write`, contract §4.1a) → `syncCabin` in `device-registry.ts`. It is the only way a cabin comes to exist.

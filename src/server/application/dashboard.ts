@@ -23,7 +23,6 @@ import { runTryIt } from "./try-it";
 import { latestBridgeStatus, type BridgeStatus } from "./bridge-status";
 import { igloohome, newClient } from "./igloohome-session";
 
-export { latestBridgeStatus, type BridgeStatus } from "./bridge-status";
 export { igloohome, igloohomeAs, readCeilingFromIgloohome } from "./igloohome-session";
 
 // Read-only use cases for the dashboard (slice 1). No job endpoints are called from here.
@@ -52,7 +51,7 @@ function ttlCache<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
   };
 }
 
-export const LIST_TTL_MS = 60_000;
+const LIST_TTL_MS = 60_000;
 const accountDevices = ttlCache(LIST_TTL_MS, async () => ({ devices: await igloohome()!.listAllDevices(), fetchedAt: new Date().toISOString() }));
 const accountProperties = ttlCache(LIST_TTL_MS, () => igloohome()!.listProperties({ limit: 300 }));
 
@@ -307,7 +306,7 @@ export function placesOf(site: TopologyView | undefined): Map<string, string> {
 
 // --- Activity (from stored webhook events) --------------------------------------------
 
-export type FeedKind = "log" | "job" | "bridge";
+type FeedKind = "log" | "job" | "bridge";
 
 export interface FeedItem {
   key: string;

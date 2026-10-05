@@ -1,9 +1,9 @@
-# Access Platform v1 implementation plan (iot-pms as Bobobox AU's lock platform)
+# Access Platform v1 implementation plan (the Access Platform, then called iot-pms, as Bobobox AU's lock platform)
 
 > **Status:** APPROVED 2026-09-30 (X1–X7 as recommended). In progress; see §10.
-> **Implements:** [`docs/contracts/access-v1.md`](../contracts/access-v1.md) (the AU ↔ iot-pms contract, agreed 2026-09-30).
+> **Implements:** [`docs/contracts/access-platform-v1.md`](../contracts/access-platform-v1.md) (the AU ↔ iot-pms contract, agreed 2026-09-30).
 > **Builds on:** [`docs/ai-context.md`](../ai-context.md) (the current system), [`bobobox-au-access-platform-draft.md`](bobobox-au-access-platform-draft.md) §3–§8 (constraints, bench results, D1–D5), and the experiment records EXP-20260926-04, EXP-20260928-01, EXP-20260929-01.
-> **AU side:** already built and tested against a fake Access Platform (`../bobobox-au`, steps 0–8). This plan makes the real one.
+> **AU side:** already built and tested against a fake Access Platform (`../bobobox-pms`, then called `bobobox-au`, steps 0–8). This plan makes the real one.
 > **Evidence labels:** DOC · API · HW · INF (see ai-context).
 
 ## 0. Words and codes

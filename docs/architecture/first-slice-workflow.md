@@ -4,7 +4,7 @@ Date: 2026-09-25 · Status: PROPOSED. Slice 1 = "Connect, discover, and health-c
 
 ## 1. Actor and preconditions
 
-- **Users:** Bobobox engineers, signed in to the dashboard (Auth.js). `viewer` = read-only; `operator` = viewer + health checks. Until a Google OAuth client exists, one fallback login (role `operator`) is used.
+- **Users:** Bobobox engineers, signed in to the dashboard (Better Auth since consistency plan C5; Auth.js in slice 1). `viewer` = read-only; `operator` = viewer + health checks. Until a Google OAuth client exists, the `.env` fallback login is used; it is always super-admin (plan F2).
 - App runs on the engineer's machine or internal network (`127.0.0.1` by default).
 - `.env` filled with Client ID/Secret and explicit slice-1 scopes ([environment-configuration.md](environment-configuration.md)).
 - No guest depends on the test devices (user-confirmed).

@@ -34,7 +34,7 @@ const RECENT_WINDOW_MS = 30 * 60_000;
 /** The audit action of each job kind that needs a reason and a password. */
 const CONFIRMED_AS: Partial<Record<JobKind, ConfirmedAction>> = { remote_lock: "device.locked", remote_unlock: "device.unlocked", pull_logs: "device.logs_pulled" };
 
-export const KIND_LABEL: Record<JobKind, string> = {
+const KIND_LABEL: Record<JobKind, string> = {
   lock_battery: "Lock battery",
   lock_status: "Lock / door status",
   bridge_diagnostics: "Bridge diagnostics",

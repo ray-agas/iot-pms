@@ -53,7 +53,7 @@
 - **Rotation:** a client can have two active keys, so PMS can switch to a new key before the old one is revoked.
 - **Attribution (FR-1402, "every PIN action records its actor"):** every mutation and every reveal may carry `X-Actor`. Examples: `scheduler`, `guest:<accountId>`, `cs:<agentId>`, `showcase`. The Access Platform stores it in its audit trail next to the client name. Without it, the actor is recorded as `client:<name>`.
 - **Tracing:** PMS sends `X-Request-Id`, and the Access Platform echoes it in the response and its logs.
-- **What PMS never gets:** the lock vendor's credentials, Access Platform staff logins, or any Access Platform screen. Staff sign-in to the Access Platform dashboard (Auth.js) is unrelated to this key.
+- **What PMS never gets:** the lock vendor's credentials, Access Platform staff logins, or any Access Platform screen. Staff sign-in to the Access Platform dashboard (Better Auth) is unrelated to this key.
 
 ## 3. Common rules
 
