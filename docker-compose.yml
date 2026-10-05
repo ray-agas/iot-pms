@@ -9,7 +9,7 @@ services:
       - "127.0.0.1:5432:5432" # localhost only
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:?set POSTGRES_SUPERUSER_PASSWORD in .env}
-      ACCESS_PLATFORM_DB_PASSWORD: ${ACCESS_PLATFORM_DB_PASSWORD:?set ACCESS_PLATFORM_DB_PASSWORD in .env}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env} # the init script takes access_platform's password from it
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init:/docker-entrypoint-initdb.d:ro

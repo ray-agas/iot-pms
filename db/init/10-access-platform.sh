@@ -3,8 +3,12 @@
 # non-superuser role, its database and its test database. This server is the Access Platform's alone; Bobobox PMS runs
 # its own Postgres (bobobox-pms/docker-compose.yml, four-apps plan P6).
 set -eu
+# The account's password is the one in DATABASE_URL (postgres://<user>:<password>@host:port/<database>), so the app and
+# the database never disagree (user, 2026-10-06: no copy of it). Letters and digits only, as .env.example says.
+password=$(printf '%s' "${DATABASE_URL:-}" | sed -nE 's#^postgres(ql)?://[A-Za-z0-9_]+:([A-Za-z0-9]+)@[A-Za-z0-9.:-]+/[A-Za-z0-9_]+$#\2#p')
+[ -n "$password" ] || { echo "DATABASE_URL must be postgres://<user>:<letters and digits>@<host>:<port>/<database>" >&2; exit 1; }
 psql -v ON_ERROR_STOP=1 --username postgres <<SQL
-CREATE ROLE access_platform LOGIN PASSWORD '${ACCESS_PLATFORM_DB_PASSWORD}';
+CREATE ROLE access_platform LOGIN PASSWORD '${password}';
 CREATE DATABASE access_platform OWNER access_platform;
 CREATE DATABASE access_platform_test OWNER access_platform;
 REVOKE ALL ON DATABASE access_platform FROM PUBLIC;

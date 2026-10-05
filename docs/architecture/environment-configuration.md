@@ -28,7 +28,7 @@ All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` val
 | `ACCESS_PLATFORM_ENV` | **yes** | no | *(none)* | `development` or `production`. Unset or anything else stops the web app and the worker (like the PMS's `PMS_ENV`); `bun run dev:reset` refuses `production`. Not `NODE_ENV`, which Next sets to production for any `next start` |
 | `LOG_LEVEL` | no | no | `info` | pino level |
 | `DATABASE_URL` | yes | **secret** | *(none)* | Postgres connection (role `access_platform`, database `access_platform`), Colima/Docker: see `db/README.md`. Checked at startup |
-| `POSTGRES_SUPERUSER_PASSWORD`, `ACCESS_PLATFORM_DB_PASSWORD` | for `docker compose` | **secret** | *(none)* | Used once, when the data volume is created (`db/init/10-access-platform.sh`). Letters and digits only |
+| `POSTGRES_SUPERUSER_PASSWORD` | for `docker compose` | **secret** | *(none)* | The server administrator's password, used once when the data volume is created (`db/init/10-access-platform.sh`, which also takes the `access_platform` password from `DATABASE_URL`: no copy). Letters and digits only |
 | `SQLITE_IMPORT_PATH` | no | no | `./var/access-platform.db` | Legacy SQLite file read by `bun run db:import-sqlite` |
 
 ### Dashboard login
