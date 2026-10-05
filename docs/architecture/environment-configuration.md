@@ -26,7 +26,6 @@ All `IGLOOHOME_*` and custom `AUTH_*` names are **ours**; each `IGLOOHOME_*` val
 | Variable | Required | Secret | Default | Meaning |
 |---|---|---|---|---|
 | `ACCESS_PLATFORM_ENV` | **yes** | no | *(none)* | `development` or `production`. Unset or anything else stops the web app and the worker (like the PMS's `PMS_ENV`); `bun run dev:reset` refuses `production`. Not `NODE_ENV`, which Next sets to production for any `next start` |
-| `BOBOBOX_PMS_DB_PASSWORD` | for `docker compose`, optional | **secret** | *(none)* | When set, a fresh data volume also gets the PMS's `bobobox_pms` and `bobobox_pms_test` databases |
 | `LOG_LEVEL` | no | no | `info` | pino level |
 | `DATABASE_URL` | yes | **secret** | *(none)* | Postgres connection (role `access_platform`, database `access_platform`), Colima/Docker: see `db/README.md`. Checked at startup |
 | `POSTGRES_SUPERUSER_PASSWORD`, `ACCESS_PLATFORM_DB_PASSWORD` | for `docker compose` | **secret** | *(none)* | Used once, when the data volume is created (`db/init/10-access-platform.sh`). Letters and digits only |

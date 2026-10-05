@@ -19,7 +19,7 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 | A separate worker process (`bun run worker`) for the Access Platform lock work; Next.js only answers requests | Next.js cannot run loops; the same pattern as Bobobox PMS (plan decision X2) | `scripts/access-worker.ts`, `src/server/access-platform/worker.ts` |
 | Server actions + server components for staff; one versioned machine API, `/api/access/v1`, for Bobobox PMS only | Staff guards stay on the server; Access Platform is the first outside client (plan decision X7) | `src/app`, `src/server/access-platform` |
 | Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`, integration-architecture §4.2 |
-| Postgres + Drizzle, PGlite for tests | Shared server with Bobobox PMS (separate databases); typed queries | plan F1/F1b |
+| Postgres + Drizzle, PGlite for tests | Its own local Postgres server (Bobobox PMS runs its own since four-apps plan P6); typed queries | plan F1/F1b; user, 2026-10-05 |
 | Registry = allowlist | Devices must be deliberately managed before any job | plan F7 |
 | No per-device calls on render; watch up to 3 | igloohome rate limits at scale (1,389 detail calls/day with 6 devices before F7b) | plan F7b |
 | Per-user tokens with the user's scopes | igloohome enforces what the Access Platform allows (two layers) | plan F3 |

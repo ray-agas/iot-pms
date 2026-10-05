@@ -9,15 +9,10 @@ Postgres 17 on Docker (Colima), `docker-compose.yml` at the repo root.
 - `bunx drizzle-kit check` checks the migration files for consistency. Tests use PGlite with the same migrations (`tests/helpers/db.ts`).
 - `db/init/*.sh` runs only when the data volume is empty.
 
-## Adding another app's database later (e.g. Bobobox PMS)
+## Only the Access Platform
 
-The server is shared, but every app gets its own database and role, and no app reads another app's tables. As the superuser:
-
-```sql
-CREATE ROLE bobobox_pms LOGIN PASSWORD '…';
-CREATE DATABASE bobobox_pms OWNER bobobox_pms;
-REVOKE ALL ON DATABASE bobobox_pms FROM PUBLIC;
-```
+This server holds the Access Platform's databases only. Bobobox PMS runs its own Postgres (`bobobox-pms/docker-compose.yml`,
+127.0.0.1:5433), so resetting this one never touches the PMS (four-apps plan P6, 2026-10-05).
 
 ## Reset (deletes all data)
 

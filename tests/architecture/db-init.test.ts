@@ -9,7 +9,7 @@ it("creates only the Access Platform's role and databases", async () => {
   const init = await Bun.file(join(ROOT, "db/init/10-access-platform.sh")).text();
   expect(init).toContain("CREATE ROLE access_platform LOGIN");
   expect(init).toContain("CREATE DATABASE access_platform_test OWNER access_platform;");
-  expect(init).not.toMatch(/bobobox|BOBOBOX/);
+  expect(init).not.toMatch(/bobobox_pms|BOBOBOX_PMS/); // no PMS role, database or setting (a pointer to its own setup is fine)
   const compose = await Bun.file(join(ROOT, "docker-compose.yml")).text();
   expect(compose).not.toMatch(/BOBOBOX_PMS/);
 });

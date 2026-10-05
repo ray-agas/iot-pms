@@ -20,10 +20,10 @@ Stages (all need --yes):
            (put the key in the PMS's ACCESS_PLATFORM_KEY), adopt the devices again, and in bobobox-pms:
            bun run dev:reset replay access.platform-feed --yes   (event numbers restart at 1)
            bun run dev:reset replay access.platform-cabins --yes (its cabins come back)
-  volume   Deletes the whole local Postgres volume (every database on it, the PMS's too) and starts an empty one.
-           The init script creates access_platform and access_platform_test, and bobobox_pms and bobobox_pms_test
-           when BOBOBOX_PMS_DB_PASSWORD is set in this .env. Stop both dev servers and both workers first. Then:
-           bun run access:key here, and bun run seed in bobobox-pms (both apps migrate when they start).
+  volume   Deletes the Access Platform's local Postgres volume and starts an empty one; the init script creates
+           access_platform and access_platform_test. Bobobox PMS has its own Postgres, which this does not touch.
+           Stop the dev server and the worker first. Then: bun run access:key here (put the key in the PMS's
+           ACCESS_PLATFORM_KEY), and in bobobox-pms: bun run dev:reset replay access.platform-cabins --yes.
   help     This text.
 
 Elsewhere:
