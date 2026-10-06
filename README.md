@@ -8,17 +8,23 @@ Stack: Next.js 16 (App Router, TypeScript) · Better Auth · Postgres 17 + Drizz
 
 ## Run locally
 
-```bash
-bun install
-cp .env.example .env            # never commit .env
-colima start && docker compose up -d db   # Postgres (see db/README.md); set DATABASE_URL
-openssl rand -base64 32         # → AUTH_SECRET, and another for ACCESS_PLATFORM_PIN_KEY
-bun run hash-password           # → AUTH_FALLBACK_PASSWORD_HASH_B64 (password typed hidden, never stored)
-# set AUTH_FALLBACK_USERNAME, and IGLOOHOME_CLIENT_ID / IGLOOHOME_CLIENT_SECRET when available
-bun run dev                     # then open http://localhost:3000 (use localhost, not 127.0.0.1)
-```
+Start this one first; Bobobox PMS (`../bobobox-pms`) then connects to it. Run every command from this folder.
 
-The server binds to `127.0.0.1` only. Migrations run at startup. Without igloohome credentials the dashboard still starts and shows "credentials not set".
+1. **Install and copy the settings:** `bun install`, then `cp .env.example .env` (never commit `.env`).
+2. **Fill `.env`.** Passwords here use letters, digits and `- . _ ~` only (`openssl rand -hex 24` makes one):
+   - `POSTGRES_SUPERUSER_PASSWORD`: the Postgres administrator's password (the app never uses it).
+   - The same new password inside `DATABASE_URL` and `TEST_DATABASE_URL` (replace `<password>`).
+   - `AUTH_SECRET` and `ACCESS_PLATFORM_PIN_KEY`: each from `openssl rand -base64 32`. Keep the PIN key: without it stored PINs cannot be read here.
+   - `AUTH_FALLBACK_USERNAME`, and run `bun run hash-password` (password typed hidden, never stored) for `AUTH_FALLBACK_PASSWORD_HASH_B64`.
+   - `IGLOOHOME_CLIENT_ID` and `IGLOOHOME_CLIENT_SECRET` (without them the dashboard starts and shows "credentials not set").
+   - For real locks: `IGLOOHOME_ENABLE_BRIDGE_JOBS`, `IGLOOHOME_ENABLE_ALGOPIN` and `IGLOOHOME_ENABLE_PIN_JOBS` set to `true`, with the matching scopes in `IGLOOHOME_SCOPES` (see the comments in `.env.example`). `IGLOOHOME_ENABLE_REMOTE_LOCK` stays `false` unless you test emergency lock and unlock.
+3. **Start Postgres:** `colima start && docker compose up -d db` (127.0.0.1:5432; `db/README.md`). The first start creates the `access_platform` role and its two databases.
+4. **Start the web app:** `bun run dev`, then open **http://localhost:3000** (`localhost`, not `127.0.0.1`) and sign in with the fallback user. It binds to `127.0.0.1` only and applies the migrations at startup.
+5. **Make a key for the PMS:** `bun run access:key create au cabins:read,cabins:write,credentials:write,credentials:read,credentials:reveal,events:read`. It prints the key once; put it in the PMS's `.env` as `ACCESS_PLATFORM_KEY`. Lost key: revoke it (`bun run access:key list`, `revoke <id>`) and make another.
+6. **Start the worker** in a second terminal: `bun run worker`. It does the lock work (PINs on the locks, health checks) with igloohome.
+7. **Attach the lock to the cabin**, after the PMS has put its cabin here (step 8 of the PMS's "Run locally"). Cabins come only from the PMS (contract §4.1a): in the dashboard, register the lock (and keypad, switch) in the device registry (Devices → Manage, super-admin), then attach them to the cabin (`SYD01-C01` in the PMS's dev data). Until a door lock is attached the cabin has no access points and a PIN request cannot be installed.
+
+Reset everything here: `docker compose down -v`, then step 3 again (this deletes the data, including the device registry). Check it works: the dashboard shows the cabin and its devices, and `bun run access:key list` shows the key as active.
 
 ## Checks
 
