@@ -31,6 +31,7 @@ export const AUDIT_ACTIONS = [
   "cabin.deleted",
   "cabin.bridge_adopted",
   "cabin.synced",
+  "cabin.removed",
   "cabin.reset",
   // PINs and the machine API
   "pin.revealed",

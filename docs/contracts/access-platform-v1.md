@@ -44,7 +44,7 @@
 | Scope | Allows |
 |---|---|
 | `cabins:read` | §4.1, §4.2 |
-| `cabins:write` | §4.1a |
+| `cabins:write` | §4.1a, §4.1b |
 | `credentials:write` | §4.3–§4.6 |
 | `credentials:read` | §4.8 |
 | `credentials:reveal` | §4.7 (PIN value) |
@@ -85,6 +85,13 @@ Bobobox PMS owns sites, room types and cabins. It puts each cabin here when it i
 - `onSale: false` keeps the cabin and its devices, but hides it from §4.1/§4.2. A new credential on it is `404 CABIN_NOT_FOUND`.
 - `400 VALIDATION` for a bad code, an empty name or site, or an unknown time zone. Needs `cabins:write`.
 - It appears in §4.1 at once; its `accessPoints` stay empty until staff attach a door lock (and keypad + switch for the bed).
+
+### 4.1b `DELETE /cabins/{cabinCode}`: the PMS deletes a cabin (added 2026-10-06, Bobobox admin sites and cabins plan, step 4)
+Bobobox PMS no longer has the cabin. Its devices are **unattached**, not deleted: they stay in the Access Platform's registry, ready to attach to another cabin. The cabin and its ended or revoked credentials go. The event journal (§5) is never changed.
+- `200` returns `{ "cabinCode": "SYD01-C01", "removed": true, "devicesUnattached": 2 }`. **Repeating is safe**: a cabin that is already gone answers `200` with `"removed": false`, so the PMS can retry after a failure it did not see the answer to.
+- `409 CABIN_IN_USE` while a credential on the cabin is **live** (not revoked, and its end not yet past). Nothing changes. Revoke it (§4.6), then delete.
+- `400 VALIDATION` for a malformed code. Needs `cabins:write`.
+- A credential past its end that is not yet marked revoked does not stop it: the lock enforces the end itself.
 
 ### 4.2 `GET /cabins/{cabinCode}`
 The same fields for one cabin. `404 CABIN_NOT_FOUND` if it doesn't exist.
@@ -265,6 +272,7 @@ New values may be added (§5.2 versioning); the PMS must treat an unknown one as
 | 409 | `CREDENTIAL_CONFLICT` | Same ID, different issue body | no |
 | 409 | `CREDENTIAL_REVOKED` | Change asked on a revoked credential | no |
 | 409 | `NOT_INSTALLED` | Secret asked before install | yes, after `credential.installed` |
+| 409 | `CABIN_IN_USE` | A cabin delete (§4.1b) while a credential on it is live | no, revoke it first |
 | 409 | `CABIN_HAS_ACTIVE_CREDENTIAL` | This cabin already has a non-revoked credential overlapping the window (protects FR-504: one door PIN per stay) | no |
 | 410 | `CREDENTIAL_REVOKED` | Secret asked after revoke | no |
 | 422 | `WINDOW_INVALID` | Seconds, end ≤ start, shorter than 5 min, or end in the past | no |

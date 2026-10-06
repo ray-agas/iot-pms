@@ -1,4 +1,4 @@
-import { syncCabin } from "@/server/application/device-registry";
+import { removeCabin, syncCabin } from "@/server/application/device-registry";
 import { getAccessCabin } from "@/server/access-platform/cabins";
 import { accessError, accessHandle, readJson } from "@/server/access-platform/http";
 
@@ -22,5 +22,16 @@ export async function PUT(request: Request, ctx: RouteContext<"/api/access/v1/ca
     const saved = await syncCabin(cabin, actor, db);
     if (!saved.ok) return accessError(400, "VALIDATION", saved.reason);
     return { status: 200, body: { cabinCode, name: cabin.name.trim(), siteName: cabin.siteName.trim(), timeZone: cabin.timeZone, onSale: cabin.onSale } };
+  });
+}
+
+// §4.1b: Bobobox PMS deletes a cabin it no longer has. Its devices are unattached, not deleted. Repeating is safe.
+export async function DELETE(request: Request, ctx: RouteContext<"/api/access/v1/cabins/[cabinCode]">) {
+  const { cabinCode } = await ctx.params;
+  return accessHandle(request, "cabins:write", async ({ db, actor }) => {
+    const r = await removeCabin(cabinCode, actor, db);
+    if (r.ok) return { status: 200, body: { cabinCode, removed: r.removed, devicesUnattached: r.devicesUnattached } };
+    if (r.reason === "invalid_code") return accessError(400, "VALIDATION", "Cabin code: 2–40 capital letters, digits or hyphens");
+    return accessError(409, "CABIN_IN_USE", "A PIN on this cabin is still live: revoke it first (DELETE /credentials/{id})");
   });
 }

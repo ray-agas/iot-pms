@@ -7,6 +7,7 @@ import { eq } from "drizzle-orm";
 import { DELETE as deleteCabin, GET as getCabin, PUT as putCabin } from "@/app/api/access/v1/cabins/[cabinCode]/route";
 import { adoptDevice, listCabins, removeCabin } from "@/server/application/device-registry";
 import { issueCredential } from "@/server/access-platform/credentials";
+import { appendAccessEvents } from "@/server/access-platform/journal";
 import { setAccessDb } from "@/server/access-platform/http";
 import { createKey } from "@/server/access-platform/keys";
 import type { Db } from "@/server/storage/db";
@@ -28,10 +29,10 @@ afterEach(() => setAccessDb(undefined));
 const CABIN = { name: "Cabin 01", siteName: "Bobobox Sydney", timeZone: "Australia/Sydney", onSale: true };
 const ctx = (cabinCode: string) => ({ params: Promise.resolve({ cabinCode }) }) as never;
 
-async function setup(scopes = ["cabins:read", "cabins:write"]) {
+async function setup() {
   const db = await openTestDb();
   setAccessDb(db);
-  const key = await createKey({ client: "pms", scopes }, "cli", db);
+  const key = await createKey({ client: "pms", scopes: ["cabins:read", "cabins:write"] }, "cli", db);
   if (!key.ok) throw new Error(key.reason);
   const headers = { authorization: `Bearer ${key.key}`, "content-type": "application/json", "x-actor": "staff:owner@bobobox.test" };
   for (const code of ["SYD01-C01", "SYD01-C02"]) await putCabin(new Request(`http://localhost/x/${code}`, { method: "PUT", headers, body: JSON.stringify(CABIN) }), ctx(code));
@@ -43,7 +44,7 @@ async function setup(scopes = ["cabins:read", "cabins:write"]) {
 }
 
 const del = (headers: Record<string, string>, cabinCode: string) => deleteCabin(new Request(`http://localhost/api/access/v1/cabins/${cabinCode}`, { method: "DELETE", headers }), ctx(cabinCode));
-const iso = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
+const iso = (days: number) => new Date(Math.floor((Date.now() + days * 86_400_000) / 60_000) * 60_000).toISOString(); // whole minutes (§3)
 const issue = (db: Db, cabinCode: string, validFrom: string, validUntil: string, now = new Date()) =>
   issueCredential(db, { id: randomUUID(), body: { cabinCode, holderRef: "res_1", label: "K7M3PQ", validFrom, validUntil, accessPoints: ["door"] }, actor: "client:pms/scheduler", client: "pms" }, { now });
 const devicesOf = async (db: Db) => (await db.select({ deviceId: managedDevices.deviceId, cabinId: managedDevices.cabinId }).from(managedDevices)).sort((a, b) => a.deviceId.localeCompare(b.deviceId));
@@ -78,7 +79,7 @@ describe("DELETE /cabins/{cabinCode} (§4.1b)", () => {
     expect((await issue(db, "SYD01-C01", iso(1), iso(3))).status).toBe(202);
     const res = await del(headers, "SYD01-C01");
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: { code: string; retryable: boolean } }).error).toMatchObject({ code: "CABIN_HAS_LIVE_CREDENTIAL", retryable: false });
+    expect(((await res.json()) as { error: { code: string; retryable: boolean } }).error).toMatchObject({ code: "CABIN_IN_USE", retryable: false });
     expect((await listCabins(db)).map((c) => c.cabinCode)).toEqual(["SYD01-C01", "SYD01-C02"]);
     expect((await devicesOf(db)).filter((d) => d.cabinId !== null)).toHaveLength(3);
     expect(await db.select().from(accessCredentials)).toHaveLength(1);
@@ -88,8 +89,9 @@ describe("DELETE /cabins/{cabinCode} (§4.1b)", () => {
     const { db, headers } = await setup();
     await issue(db, "SYD01-C01", iso(-3), iso(-1), new Date(Date.now() - 4 * 86_400_000)); // its stay is over
     await issue(db, "SYD01-C02", iso(1), iso(3));
+    await db.transaction((tx) => appendAccessEvents(tx as unknown as Db, [{ type: "credential.revoked", cabinCode: "SYD01-C01", data: { how: "end_enforced_by_lock" } }], new Date()));
     const eventsBefore = (await db.select().from(accessEvents)).length;
-    expect(eventsBefore).toBeGreaterThan(0);
+    expect(eventsBefore).toBe(1);
     expect((await del(headers, "SYD01-C01")).status).toBe(200);
     const left = await db.select().from(accessCredentials);
     expect(left).toHaveLength(1); // the other cabin's PIN
@@ -109,8 +111,9 @@ describe("DELETE /cabins/{cabinCode} (§4.1b)", () => {
     const { db, headers } = await setup();
     await del(headers, "SYD01-C01");
     expect((await listAudit(20, db)).filter((a) => a.action === "cabin.removed").map((a) => [a.actor, a.target])).toEqual([["client:pms/staff:owner@bobobox.test", "SYD01-C01"]]);
-    const reader = await setup(["cabins:read"]);
-    expect((await del(reader.headers, "SYD01-C01")).status).toBe(403);
     expect((await del(headers, "cabin 1")).status).toBe(400);
+    const reader = await createKey({ client: "reader", scopes: ["cabins:read"] }, "cli", db);
+    if (!reader.ok) throw new Error(reader.reason);
+    expect((await del({ ...headers, authorization: `Bearer ${reader.key}` }, "SYD01-C02")).status).toBe(403);
   });
 });

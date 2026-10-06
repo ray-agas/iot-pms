@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
 import { DEVICE_ROLES, defaultRole, type DeviceRole } from "@/lib/device-roles";
 
@@ -9,7 +9,7 @@ import { toDeviceSnapshot } from "../igloohome/mapping";
 import type { VendorDevice } from "../igloohome/schemas";
 import { redactDeviceId } from "../igloohome/redaction";
 import { getDb, isUniqueViolation, type Db } from "../storage/db";
-import { auditEvents, managedDevices, cabins, accessCredentials } from "../storage/schema";
+import { auditEvents, managedDevices, cabins, accessCredentials, accessPoints, pins } from "../storage/schema";
 import { audit } from "../users";
 
 // Device registry (plan F7): cabins, and the devices Access Platform manages. Enabled devices are the allowlist
@@ -142,6 +142,44 @@ export async function syncCabin(input: CabinFromPms, actor: string, db?: Db): Pr
   const changed = !before || before.name !== values.name || before.siteName !== siteName || before.timeZone !== input.timeZone || before.onSale !== input.onSale;
   if (changed) await audit(actor, "cabin.synced", input.cabinCode, `${values.name}, ${siteName}, ${input.timeZone}${input.onSale ? "" : ", off sale"}`, d);
   return { ok: true };
+}
+
+/**
+ * Bobobox PMS deletes a cabin (contract §4.1b). Its devices are unattached (they stay in the registry); its ended or revoked
+ * PINs go with it (their access points and vault entries); the event journal is never changed. Refused while a PIN on it is
+ * live. Repeating is safe: a cabin that is gone is "not removed". All or nothing.
+ * ponytail: "live" is not revoked and not past its end; a PIN past its end that is not yet marked revoked is left to the lock,
+ * which enforces the end itself. Check access points still waiting on the lock if that ever matters.
+ */
+export async function removeCabin(
+  cabinCode: string,
+  actor: string,
+  db?: Db,
+  now = new Date(),
+): Promise<{ ok: true; removed: boolean; devicesUnattached: number } | { ok: false; reason: "invalid_code" } | { ok: false; reason: "live_credential"; live: number }> {
+  const d = db ?? (await getDb());
+  if (!CABIN_CODE.test(cabinCode)) return { ok: false, reason: "invalid_code" };
+  return d.transaction(async (t) => {
+    const tx = t as unknown as Db;
+    const [cabin] = await tx.select().from(cabins).where(eq(cabins.cabinCode, cabinCode));
+    if (!cabin) return { ok: true as const, removed: false, devicesUnattached: 0 };
+    const [{ live }] = await tx
+      .select({ live: count() })
+      .from(accessCredentials)
+      .where(and(eq(accessCredentials.cabinId, cabin.id), isNull(accessCredentials.revokedAt), gt(accessCredentials.validUntil, now)));
+    if (live > 0) return { ok: false as const, reason: "live_credential" as const, live };
+    const credentialIds = (await tx.select({ id: accessCredentials.id }).from(accessCredentials).where(eq(accessCredentials.cabinId, cabin.id))).map((r) => r.id);
+    if (credentialIds.length > 0) {
+      const pinIds = (await tx.select({ id: accessPoints.pinId }).from(accessPoints).where(inArray(accessPoints.credentialId, credentialIds))).map((r) => r.id);
+      await tx.delete(accessPoints).where(inArray(accessPoints.credentialId, credentialIds));
+      if (pinIds.length > 0) await tx.delete(pins).where(inArray(pins.id, pinIds));
+      await tx.delete(accessCredentials).where(inArray(accessCredentials.id, credentialIds));
+    }
+    const unattached = await tx.update(managedDevices).set({ cabinId: null }).where(eq(managedDevices.cabinId, cabin.id)).returning({ id: managedDevices.id });
+    await tx.delete(cabins).where(eq(cabins.id, cabin.id)); // its link state goes with it (cascade)
+    await audit(actor, "cabin.removed", cabinCode, `${unattached.length} device${unattached.length === 1 ? "" : "s"} unattached, ${credentialIds.length} ended PIN${credentialIds.length === 1 ? "" : "s"} removed`, tx);
+    return { ok: true as const, removed: true, devicesUnattached: unattached.length };
+  });
 }
 
 /** Only an empty cabin can be deleted, so no device silently loses its place. */
