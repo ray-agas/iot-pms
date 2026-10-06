@@ -147,9 +147,8 @@ export async function syncCabin(input: CabinFromPms, actor: string, db?: Db): Pr
 /**
  * Bobobox PMS deletes a cabin (contract §4.1b). Its devices are unattached (they stay in the registry); its ended or revoked
  * PINs go with it (their access points and vault entries); the event journal is never changed. Refused while a PIN on it is
- * live. Repeating is safe: a cabin that is gone is "not removed". All or nothing.
- * ponytail: "live" is not revoked and not past its end; a PIN past its end that is not yet marked revoked is left to the lock,
- * which enforces the end itself. Check access points still waiting on the lock if that ever matters.
+ * live (not revoked, not past its end, and on a lock or going onto one). Repeating is safe: a cabin that is gone is "not removed". All or nothing.
+ * ponytail: a PIN past its end that is not yet marked revoked is left to the lock, which enforces the end itself.
  */
 export async function removeCabin(
   cabinCode: string,
@@ -163,10 +162,18 @@ export async function removeCabin(
     const tx = t as unknown as Db;
     const [cabin] = await tx.select().from(cabins).where(eq(cabins.cabinCode, cabinCode));
     if (!cabin) return { ok: true as const, removed: false, devicesUnattached: 0 };
+    // Live: not revoked, not past its end, and on (or going onto) at least one lock. One that failed everywhere never worked.
     const [{ live }] = await tx
       .select({ live: count() })
       .from(accessCredentials)
-      .where(and(eq(accessCredentials.cabinId, cabin.id), isNull(accessCredentials.revokedAt), gt(accessCredentials.validUntil, now)));
+      .where(
+        and(
+          eq(accessCredentials.cabinId, cabin.id),
+          isNull(accessCredentials.revokedAt),
+          gt(accessCredentials.validUntil, now),
+          sql`exists (select 1 from ${accessPoints} where ${accessPoints.credentialId} = ${accessCredentials.id} and ${accessPoints.status} not in ('revoked', 'failed'))`,
+        ),
+      );
     if (live > 0) return { ok: false as const, reason: "live_credential" as const, live };
     const credentialIds = (await tx.select({ id: accessCredentials.id }).from(accessCredentials).where(eq(accessCredentials.cabinId, cabin.id))).map((r) => r.id);
     if (credentialIds.length > 0) {

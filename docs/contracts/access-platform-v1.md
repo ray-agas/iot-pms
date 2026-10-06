@@ -89,7 +89,7 @@ Bobobox PMS owns sites, room types and cabins. It puts each cabin here when it i
 ### 4.1b `DELETE /cabins/{cabinCode}`: the PMS deletes a cabin (added 2026-10-06, Bobobox admin sites and cabins plan, step 4)
 Bobobox PMS no longer has the cabin. Its devices are **unattached**, not deleted: they stay in the Access Platform's registry, ready to attach to another cabin. The cabin and its ended or revoked credentials go. The event journal (§5) is never changed.
 - `200` returns `{ "cabinCode": "SYD01-C01", "removed": true, "devicesUnattached": 2 }`. **Repeating is safe**: a cabin that is already gone answers `200` with `"removed": false`, so the PMS can retry after a failure it did not see the answer to.
-- `409 CABIN_IN_USE` while a credential on the cabin is **live** (not revoked, and its end not yet past). Nothing changes. Revoke it (§4.6), then delete.
+- `409 CABIN_IN_USE` while a credential on the cabin is **live**: not revoked, its end not yet past, and on at least one lock or going onto one (one that failed on every lock never worked and does not count). Nothing changes. Revoke it (§4.6), then delete.
 - `400 VALIDATION` for a malformed code. Needs `cabins:write`.
 - A credential past its end that is not yet marked revoked does not stop it: the lock enforces the end itself.
 
