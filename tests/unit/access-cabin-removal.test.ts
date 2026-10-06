@@ -107,6 +107,14 @@ describe("DELETE /cabins/{cabinCode} (§4.1b)", () => {
     expect(await removeCabin("SYD01-C01", "client:pms", db)).toEqual({ ok: true, removed: true, devicesUnattached: 2 });
   });
 
+  test("a PIN that never got onto a lock (failed) is not live, so it does not stop the delete (code review of step 4)", async () => {
+    const { db } = await setup();
+    await issue(db, "SYD01-C01", iso(1), iso(3));
+    await db.update(accessPoints).set({ status: "failed" }); // the lock never took it; the PMS does not count it as live either
+    expect(await removeCabin("SYD01-C01", "client:pms", db)).toEqual({ ok: true, removed: true, devicesUnattached: 2 });
+    expect(await db.select().from(accessCredentials)).toHaveLength(0);
+  });
+
   test("is audited with who asked, and needs cabins:write and a well-formed code", async () => {
     const { db, headers } = await setup();
     await del(headers, "SYD01-C01");
