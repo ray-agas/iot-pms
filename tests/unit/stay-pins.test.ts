@@ -73,7 +73,7 @@ describe("PINs by cabin, then booking code", () => {
   test("removal: asked for at the stay's end, or now, with the reason", async () => {
     const db = await world();
     const atEnd = await issue(db, { label: "AAA111" });
-    const now = await issue(db, { label: "BBB222", holderRef: "res_2" }, later(60));
+    const now = await issue(db, { label: "BBB222", holderRef: "res_2", validFrom: "2026-10-05T15:00:00+10:00", validUntil: "2026-10-06T11:15:00+10:00" }, later(60));
     await revokeCredential(db, { id: atEnd, body: { reason: "checkout", when: "at_end" }, actor: "client:pms/scheduler" }, { now: later(120) });
     await revokeCredential(db, { id: now, body: { reason: "cancel", when: "now" }, actor: "client:pms/staff" }, { now: later(120) });
 

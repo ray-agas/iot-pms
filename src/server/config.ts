@@ -215,6 +215,11 @@ export function getMonitorMax(env: Env = process.env): number {
   return n;
 }
 
+/** R5: the PMS admin website (e.g. https://admin.boboboxau.com), so the PINs page links each booking there; unset = no links. */
+export function getPmsAdminUrl(env: Env = process.env): string | undefined {
+  return env.PMS_ADMIN_URL?.trim() || undefined;
+}
+
 /** Plan F4: the PIN vault key; undefined = vault off (startup refuses that while PIN creation is enabled). */
 export function getPinKey(env: Env = process.env): Buffer | undefined {
   return parsePinKey(env.ACCESS_PLATFORM_PIN_KEY);

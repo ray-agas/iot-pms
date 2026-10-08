@@ -351,6 +351,7 @@ export async function freshPin(tx: Db, deviceIds: string[], random = () => Strin
 
 // Contract §4.8: the credential's status is its least advanced access point's.
 const ADVANCE: AccessStatus[] = ["failed", "unknown", "pending", "updating", "installed", "revoking", "revoked"];
+export const credentialStatus = (aps: { status: AccessStatus }[]) => ADVANCE.find((s) => aps.some((a) => a.status === s)) ?? "pending";
 
 async function view(db: Db, id: string) {
   const [c] = await db
@@ -360,7 +361,7 @@ async function view(db: Db, id: string) {
     .where(eq(accessCredentials.id, id));
   if (!c) return null;
   const aps = await db.select().from(accessPoints).where(eq(accessPoints.credentialId, id)).orderBy(asc(accessPoints.id));
-  const status = ADVANCE.find((s) => aps.some((a) => a.status === s)) ?? "pending";
+  const status = credentialStatus(aps);
   return {
     credentialId: c.credential.id,
     cabinCode: c.cabinCode,

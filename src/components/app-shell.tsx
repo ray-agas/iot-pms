@@ -16,6 +16,7 @@ const NAV: { href: string; label: string; icon: LucideIcon; superAdmin?: boolean
   { href: "/", label: "Overview", icon: LayoutDashboard },
   { href: "/devices", label: "Devices", icon: Cpu },
   { href: "/activity", label: "Activity", icon: Activity },
+  { href: "/pins", label: "PINs", icon: LockKeyhole },
   { href: "/access", label: "Access", icon: KeyRound },
   { href: "/developer", label: "Developer", icon: SquareTerminal },
   { href: "/people", label: "People", icon: Users, superAdmin: true },
