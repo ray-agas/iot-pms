@@ -119,6 +119,7 @@ export interface DeviceGroupView {
   id: string;
   name: string;
   cabinId?: number; // registry cabins only
+  siteName?: string; // the Bobobox PMS site the cabin belongs to (contract §4.1a); none for a cabin not from the PMS
   subtitle?: string; // e.g. the linked igloohome property
   timezone?: string;
   devices: DeviceView[];
@@ -270,6 +271,7 @@ export const getTopology = cache(async (watch: string = ""): Promise<{ data?: To
         id: `cabin-${row.id}`,
         cabinId: row.id,
         name: row.name,
+        siteName: row.siteName ?? undefined,
         subtitle: property ? `igloohome property ${property.name ?? "unnamed"}` : undefined,
         timezone: row.timeZone ?? property?.timezone,
         ...inCabin(row.id),

@@ -12,7 +12,7 @@ import { CabinList } from "@/components/cabin-list";
 import { Button } from "@/components/ui/button";
 import { DeviceGlyph, EvidenceBadge, LoadError, RelativeTime } from "@/components/visuals";
 import { KIND_LABEL } from "@/lib/device-kinds";
-import { filterCabins, PAGE_SIZE, parseWatch, summarize } from "@/lib/cabin-summary";
+import { filterCabins, groupBySite, PAGE_SIZE, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
 import { auth } from "@/auth";
 import { callerOf } from "@/server/application/scopes";
 import { getTopology, latestEventByDevice } from "@/server/application/dashboard";
@@ -60,7 +60,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
     .sort()[0]; // only set while disabled, so it is in the future; RefreshAt ignores anything past
 
   const rows = (topology.data?.cabins ?? []).map((room) => summarize(room, latest.events));
-  const filtered = filterCabins(rows, { q: one(params.q), bridge: one(params.bridge), attention: one(params.attention) === "1" });
+  const filtered = filterCabins(rows, { q: one(params.q), site: one(params.site), bridge: one(params.bridge), attention: one(params.attention) === "1" });
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(one(params.page)) || 1));
   const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -169,6 +169,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             <FilterBar
               placeholder="Search cabin or device"
               selects={[
+                { name: "site", label: "Site", options: sitesOf(rows).map((s) => ({ value: s, label: s })) },
                 {
                   name: "bridge",
                   label: "Bridge",
@@ -198,7 +199,13 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
             ) : shown.length === 0 ? (
               <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Nothing matches these filters.</p>
             ) : (
-              <CabinList rows={shown} watched={watched} full={watched.length >= max} watchHref={watchHref} />
+              // R4: under each Bobobox PMS site, in the page's order.
+              groupBySite(shown).map((g) => (
+                <div key={g.site} className="flex flex-col gap-2">
+                  <h3 className="text-sm font-semibold text-muted-foreground">{g.site}</h3>
+                  <CabinList rows={g.rows} watched={watched} full={watched.length >= max} watchHref={watchHref} />
+                </div>
+              ))
             )}
             {pages > 1 && (
               <nav aria-label="Pages" className="flex items-center justify-between gap-2 text-sm">

@@ -12,6 +12,7 @@ export interface CabinSummary {
   id: string;
   cabinId?: number;
   name: string;
+  site: string; // the Bobobox PMS site's name, or NO_SITE (R4)
   subtitle?: string;
   timezone?: string;
   bridges: { id: string; name?: string; online?: boolean; since?: string }[];
@@ -40,6 +41,7 @@ export function summarize(room: DeviceGroupView, events: Record<string, LastEven
     id: room.id,
     cabinId: room.cabinId,
     name: room.name,
+    site: room.siteName ?? NO_SITE,
     subtitle: room.subtitle,
     timezone: room.timezone,
     bridges: room.bridges.map((b) => ({ id: b.id, name: b.name, online: b.status?.online, since: b.status?.since })),
@@ -48,12 +50,13 @@ export function summarize(room: DeviceGroupView, events: Record<string, LastEven
     lowBattery,
     lastEvent,
     attention,
-    search: [room.name, room.subtitle, ...all.map((d) => d.name), ...all.map((d) => d.id)].filter(Boolean).join(" ").toLowerCase(),
+    search: [room.name, room.siteName, room.subtitle, ...all.map((d) => d.name), ...all.map((d) => d.id)].filter(Boolean).join(" ").toLowerCase(),
   };
 }
 
 export interface CabinFilter {
   q?: string;
+  site?: string; // a site's name, or NO_SITE (R4)
   bridge?: string; // online | offline | none (no connection event yet)
   attention?: boolean;
 }
@@ -62,12 +65,27 @@ export function filterCabins(rows: CabinSummary[], f: CabinFilter): CabinSummary
   const q = f.q?.trim().toLowerCase();
   return rows.filter((r) => {
     if (q && !r.search.includes(q)) return false;
+    if (f.site && r.site !== f.site) return false;
     if (f.bridge === "online" && !r.bridges.some((b) => b.online === true)) return false;
     if (f.bridge === "offline" && !r.bridges.some((b) => b.online === false)) return false;
     if (f.bridge === "none" && !(r.bridges.length === 0 || r.bridges.every((b) => b.online === undefined))) return false;
     if (f.attention && r.attention.length === 0) return false;
     return true;
   });
+}
+
+/** R4 (the user, 2026-10-09): cabins by the Bobobox PMS site they belong to; the Access Platform keeps no sites of its own. */
+const NO_SITE = "No site";
+
+/** The sites among these rows, by name, No site last: what the Site filter offers. */
+export function sitesOf(rows: CabinSummary[]): string[] {
+  const named = [...new Set(rows.map((r) => r.site))].filter((s) => s !== NO_SITE).sort((a, b) => a.localeCompare(b));
+  return rows.some((r) => r.site === NO_SITE) ? [...named, NO_SITE] : named;
+}
+
+/** The rows under each site, in sitesOf's order; each group keeps the rows' order. */
+export function groupBySite(rows: CabinSummary[]): { site: string; rows: CabinSummary[] }[] {
+  return sitesOf(rows).map((site) => ({ site, rows: rows.filter((r) => r.site === site) }));
 }
 
 /** Watch list from the URL: known, numeric cabin ids, first `max` only, sorted (a stable cache key). */
