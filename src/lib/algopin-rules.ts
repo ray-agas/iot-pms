@@ -92,6 +92,18 @@ export function inwardHours(fromMs: number, untilMs: number, timeZone: string): 
   return endMs - startMs >= HOUR ? { startMs, endMs } : null;
 }
 
+/**
+ * Showcase only (branch showcase/offline-pin): the whole local hours AROUND [fromMs, untilMs]: the start rounds down, the end rounds up,
+ * so a showcase stay of a few minutes still gets one whole hour. The PIN is valid a little before and after the stay; that is
+ * fine for a demo and why it never runs outside one. At most HOURLY_MAX_H.
+ */
+export function outwardHours(fromMs: number, untilMs: number, timeZone: string): { startMs: number; endMs: number } {
+  const startMs = localHourStart(fromMs, timeZone);
+  const floor = localHourStart(untilMs, timeZone);
+  const endMs = Math.min(floor === untilMs && floor > startMs ? floor : localHourStart(floor + HOUR, timeZone), startMs + HOURLY_MAX_H * HOUR);
+  return { startMs, endMs };
+}
+
 export function addDays(date: string, days: number): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);

@@ -133,8 +133,9 @@ describe("POST /credentials/{id}/showcase-offline-pins", () => {
     expect(errorCode(await ask(db, id, api, later(60), false))).toBe("SHOWCASE_OFF");
     expect(errorCode(await ask(db, "00000000-0000-4000-8000-000000000000", api))).toBe("CREDENTIAL_NOT_FOUND");
     expect(errorCode(await ask(db, pending, api))).toBe("NOT_INSTALLED");
-    await revokeCredential(db, { id, body: { reason: "checkout", when: "now" }, actor: ACTOR }, { now: later(60) });
-    expect(errorCode(await ask(db, id, api, later(120)))).toBe("CREDENTIAL_REVOKED");
+    // A credential that never reached a lock is revoked at once (one on a lock stays "revoking" until the lock confirms: 409).
+    await revokeCredential(db, { id: pending, body: { reason: "checkout", when: "now" }, actor: ACTOR }, { now: later(60) });
+    expect(errorCode(await ask(db, pending, api, later(120)))).toBe("CREDENTIAL_REVOKED");
     expect(algoCalls).toEqual([]);
   });
 });
