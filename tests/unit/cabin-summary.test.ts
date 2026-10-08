@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { filterCabins, parseWatch, summarize } from "@/lib/cabin-summary";
+import { filterCabins, groupBySite, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
 import type { DeviceGroupView } from "@/server/application/dashboard";
 
 // Compact Devices rows (plan F7b): summary, filters and the watch list.
@@ -43,5 +43,38 @@ describe("cabin summary", () => {
     expect(parseWatch("5,2,x,2,9,3", [2, 3, 5, 7], 3)).toEqual([2, 3, 5]);
     expect(parseWatch("7,5,3,2", [2, 3, 5, 7], 2)).toEqual([5, 7]);
     expect(parseWatch(undefined, [1], 3)).toEqual([]);
+  });
+});
+
+// R4 (the user, 2026-10-09): cabins grouped by the Bobobox PMS site they belong to (the site name the PMS sends with each cabin,
+// contract §4.1a); the Access Platform keeps no sites of its own.
+describe("cabins by site", () => {
+  const at = (id: number, name: string, siteName?: string): DeviceGroupView => ({ ...room(id, name, [], []), siteName });
+  const rows = [
+    summarize(at(1, "Cabin 01 · NAG01-C01", "Bobobox Nagambie"), {}),
+    summarize(at(2, "Cabin 01 · MEL01-C01", "Bobobox Melbourne"), {}),
+    summarize(at(3, "Cabin 02 · NAG01-C02", "Bobobox Nagambie"), {}),
+    summarize({ id: "no-cabin", name: "No cabin yet", bridges: [], devices: [] }, {}),
+  ];
+
+  test("each row says its site; a cabin without one, or devices in no cabin, are under No site", () => {
+    expect(rows.map((r) => r.site)).toEqual(["Bobobox Nagambie", "Bobobox Melbourne", "Bobobox Nagambie", "No site"]);
+  });
+
+  test("the sites to filter by, by name, No site last", () => {
+    expect(sitesOf(rows)).toEqual(["Bobobox Melbourne", "Bobobox Nagambie", "No site"]);
+  });
+
+  test("filtering by a site keeps only its cabins; search finds a site by name too", () => {
+    expect(filterCabins(rows, { site: "Bobobox Nagambie" }).map((r) => r.cabinId)).toEqual([1, 3]);
+    expect(filterCabins(rows, { q: "melbourne" }).map((r) => r.cabinId)).toEqual([2]);
+  });
+
+  test("grouped under each site, in the same order as the filter, each group keeping the list's order", () => {
+    expect(groupBySite(rows).map((g) => [g.site, g.rows.map((r) => r.id)])).toEqual([
+      ["Bobobox Melbourne", ["cabin-2"]],
+      ["Bobobox Nagambie", ["cabin-1", "cabin-3"]],
+      ["No site", ["no-cabin"]],
+    ]);
   });
 });
