@@ -17,13 +17,13 @@ import { redactDeviceId } from "@/server/igloohome/redaction";
 import { addAccessPoint, changeWindow, getCredential, issueCredential, revokeCredential } from "@/server/access-platform/credentials";
 import { eventOf } from "@/server/igloohome/webhooks";
 
-const CABIN = "SYD01-C01";
+const CABIN = "NAG01-C01"; // the bench cabin, in Nagambie (the showcase site; the user, 2026-10-08)
 const ACTOR = `bench:${process.env.USER ?? "user"}`;
 const [command, a, b, c] = process.argv.slice(2);
 const db = await getDb();
 const now = () => new Date();
 const minute = (fromNowMin: number) => new Date(Math.ceil((Date.now() + fromNowMin * 60_000) / 60_000) * 60_000);
-const local = (iso: string | Date) => new Date(iso).toLocaleString("en-AU", { timeZone: "Australia/Sydney", hour12: false }) + " Sydney";
+const local = (iso: string | Date) => new Date(iso).toLocaleString("en-AU", { timeZone: "Australia/Melbourne", hour12: false }) + " Nagambie";
 const show = (label: string, reply: { status: number; body: unknown }) => console.log(`${label}: HTTP ${reply.status}\n${JSON.stringify(reply.body, null, 1)}`);
 
 if (command === "issue" && a && b) {
