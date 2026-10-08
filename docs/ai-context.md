@@ -16,6 +16,7 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 
 | Decision | Why | Source |
 |---|---|---|
+| **Showcase branch only (`showcase/offline-pin`, never `main`):** `POST /api/access/v1/credentials/{id}/showcase-offline-pins` computes each installed access point's hourly algoPIN (hours rounded outward, variance 1) and keeps nothing but the `algopin_requests` audit row; development with `IGLOOHOME_ENABLE_ALGOPIN=true` only | The PMS showcase shows the offline PIN next to the custom PIN; algoPINs are deterministic, so nothing needs storing. Removing it = deleting the branch | user, 2026-10-08; [plans/showcase-offline-pin.md](plans/showcase-offline-pin.md) |
 | A separate worker process (`bun run worker`) for the Access Platform lock work; Next.js only answers requests | Next.js cannot run loops; the same pattern as Bobobox PMS (plan decision X2) | `scripts/access-worker.ts`, `src/server/access-platform/worker.ts` |
 | Server actions + server components for staff; one versioned machine API, `/api/access/v1`, for Bobobox PMS only | Staff guards stay on the server; Access Platform is the first outside client (plan decision X7) | `src/app`, `src/server/access-platform` |
 | Catalog-only igloohome client, one method per job family | No free-form proxy that could send any job type | `client.ts`; invariant 2 below (first designed in the superseded integration-architecture §4.2) |
