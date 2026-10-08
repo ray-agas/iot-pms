@@ -205,6 +205,18 @@ PMS reads it again only when the Access Platform emits `credential.value_changed
 
 - **Reporting:** `credential.installed` carries `method: "offline"` and the effective window.
 
+### 4.10 `POST /credentials/{credentialId}/showcase-offline-pins`: the offline PIN next to the PIN (showcase only, added 2026-10-09)
+- **Showcase only:** answered only by a development Access Platform with offline PINs switched on; otherwise `404 SHOWCASE_OFF`.
+  Production never answers it. PMS calls it only in its showcase. It is a deliberate exception to "one valid door PIN" (FR-504),
+  for a demo of the backup PIN.
+- **What it does:** for every access point whose lock has the stay's PIN (`installed` or `updating`), the offline PIN (§4.9) of
+  that lock for the credential's window, **rounded outward** to whole hours, so a stay of minutes gets one whole hour. Each lock has
+  its own value. Nothing is kept and the credential does not change: asking again gives the same value.
+- **Scope:** `credentials:reveal`. **Answer:** `200 { "credentialId": "…", "values": [{ "accessPoint": "door", "pin": "…",
+  "effectiveFrom": "…", "effectiveUntil": "…" }], "missing": [{ "accessPoint": "bed", "reason": "…" }] }`. An access point
+  whose offline PIN can't be had now (its start is more than 1 hour ago, or the lock maker refused) is in `missing`; the call
+  still answers `200`. `404 CREDENTIAL_NOT_FOUND`, `409 NOT_INSTALLED`, `410 CREDENTIAL_REVOKED` as in §4.7.
+
 ## 5. Events (journal feed, D4)
 
 ### 5.1 Reading

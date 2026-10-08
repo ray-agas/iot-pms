@@ -17,7 +17,7 @@ import type { Db } from "../storage/db";
 import { algopinRequests, accessCredentials, accessPoints, cabins } from "../storage/schema";
 import { accessError, type AccessReply } from "./http";
 
-// SHOWCASE ONLY: branch showcase/offline-pin, never main (docs/plans/showcase-offline-pin.md; the user, 2026-10-08).
+// SHOWCASE ONLY (offline PIN): docs/plans/showcase-offline-pin.md (the user, 2026-10-08).
 // Next to the custom PIN, the guest also gets the offline PIN (an hourly algoPIN) of every access point whose lock has the custom
 // PIN, so the demo can show both. Nothing is stored and the credential does not change: an algoPIN is deterministic (the same lock,
 // hours, name and variance give the same value, EXP-20260926-02 A2, EXP-20260928-01 K8), so asking again gives the same answer.

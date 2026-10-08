@@ -10,7 +10,7 @@ import { showcaseEnabled, showcaseOfflinePins } from "@/server/access-platform/s
 
 import { DOOR, KEYPAD, algoPinOf, errorCode, events, fakeIgloohome, installedDoor, issue, later, lockAnswers, tick, accessCabin } from "../helpers/access-platform";
 
-// Showcase only (branch showcase/offline-pin, docs/plans/showcase-offline-pin.md): next to the custom PIN, PMS can ask for the offline
+// SHOWCASE ONLY (offline PIN), docs/plans/showcase-offline-pin.md: next to the custom PIN, PMS can ask for the offline
 // PIN of every access point that has the custom PIN on its lock, so the guest can try both. Nothing is stored: an offline PIN is
 // deterministic (the same lock, hours and variance give the same value, EXP-20260928-01 K8), so asking again gives the same answer.
 // The hours round OUTWARD (the user, 2026-10-08): showcase stays are minutes long, and an offline PIN covers whole hours only.

@@ -93,7 +93,7 @@ export function inwardHours(fromMs: number, untilMs: number, timeZone: string): 
 }
 
 /**
- * Showcase only (branch showcase/offline-pin): the whole local hours AROUND [fromMs, untilMs]: the start rounds down, the end rounds up,
+ * SHOWCASE ONLY (offline PIN): the whole local hours AROUND [fromMs, untilMs]: the start rounds down, the end rounds up,
  * so a showcase stay of a few minutes still gets one whole hour. The PIN is valid a little before and after the stay; that is
  * fine for a demo and why it never runs outside one. At most HOURLY_MAX_H.
  */
