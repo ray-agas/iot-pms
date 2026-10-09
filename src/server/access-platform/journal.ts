@@ -41,11 +41,15 @@ export async function readAccessFeed(db: Db, params: URLSearchParams): Promise<A
   if (!/^\d{1,15}$/.test(after)) return accessError(400, "VALIDATION", "after: a whole number ≥ 0");
   if (!/^\d{1,3}$/.test(limit) || Number(limit) < 1 || Number(limit) > 500) return accessError(400, "VALIDATION", "limit: 1–500");
   const rows = await db.select().from(accessEvents).where(gt(accessEvents.seq, Number(after))).orderBy(asc(accessEvents.seq)).limit(Number(limit));
+  // The journal's name: its first event's id. The journal is never deleted from, so it lasts as long as the journal does, and a
+  // journal that started over (a reset) has another one. null while it has no events (contract §5.1).
+  const [first] = await db.select({ id: accessEvents.id }).from(accessEvents).orderBy(asc(accessEvents.seq)).limit(1);
   return {
     status: 200,
     body: {
       events: rows.map((r) => ({ seq: r.seq, id: r.id, type: r.type, occurredAt: r.occurredAt.toISOString(), credentialId: r.credentialId, cabinCode: r.cabinCode, data: r.data })),
       next: rows.at(-1)?.seq ?? Number(after),
+      epoch: first?.id ?? null,
     },
   };
 }

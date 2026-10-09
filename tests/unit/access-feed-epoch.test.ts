@@ -32,11 +32,14 @@ describe("GET /events epoch", () => {
     expect((await feed(db, "9")).epoch).toBe(first.epoch); // so does one past the end
   });
 
-  test("another journal has another epoch", async () => {
-    const a = await openTestDb();
-    const b = await openTestDb();
-    await add(a, "credential.installed");
-    await add(b, "credential.installed");
-    expect((await feed(a)).epoch).not.toBe((await feed(b)).epoch);
+  test("a journal that started over (a reset) has another epoch, though its numbers restart from 1", async () => {
+    const before = await openTestDb();
+    await add(before, "credential.installed");
+    const old = await feed(before);
+    const after = await openTestDb(); // the test engine is wiped and migrated again: a reset
+    await add(after, "credential.installed");
+    const again = await feed(after);
+    expect(again.events).toHaveLength(1);
+    expect(again.epoch).not.toBe(old.epoch);
   });
 });
