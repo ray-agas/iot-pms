@@ -42,6 +42,31 @@ describe("an unknown outcome is checked, never guessed", () => {
     expect((await events(db)).filter((e) => e.type === "credential.installed")).toHaveLength(1);
   });
 
+  // The showcase, 9 Oct (SGAH2H): the Bridge dropped off Wi-Fi after the first send, so the lock's answer never came. The check re-sent the same
+  // value and igloohome's cloud refused it at the POST with 406 "already taken" (EXP-20260929-01: it cannot prove "installed"). The worker
+  // counted that as a failure and re-sent the same value every time, so the guest never had a PIN.
+  test("the check is refused at the POST as 'already taken': that is not a failure; the access point gets a new PIN at once", async () => {
+    const db = await accessCabin();
+    const { calls, api } = fakeIgloohome(async (n) => {
+      if (n === 2) throw new ProviderError("pin_taken", "PIN (••••) is already taken. Please try a different pin", { status: 406 });
+      return { jobId: `job-${n}` };
+    });
+    const id = await issue(db);
+    await tick(db, api); // job-1: igloohome took it, the lock never answers
+    await tick(db, api, later(130)); // the job window is over: the same value once more, refused
+    expect(calls[1][2].jobData.pin).toBe(calls[0][2].jobData.pin);
+    const [point] = await db.select().from(accessPoints);
+    expect(point).toMatchObject({ failures: 0, nextAction: "create", status: "pending" });
+    await tick(db, api, later(131));
+    expect(calls).toHaveLength(3);
+    expect(calls[2][2].jobData.pin).not.toBe(calls[0][2].jobData.pin); // a new value
+    await lockAnswers(db, "job-3", 0);
+    await tick(db, api, later(160));
+    expect(await status(db, id)).toBe("installed");
+    expect(await failed(db)).toEqual([]);
+    expect((await db.select().from(pins).where(eq(pins.deviceId, DOOR))).filter((p) => p.revokedAt === null)).toHaveLength(1); // the old value is released: only the new one is live
+  });
+
   test("no answer to the POST at all (it may have reached the Bridge): the same, after the job window", async () => {
     const db = await accessCabin();
     let dropped = true;

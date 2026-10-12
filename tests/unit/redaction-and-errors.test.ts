@@ -71,6 +71,7 @@ describe("error mapping (documented bodies)", () => {
     [404, { message: "not found device" }, "not_found"],
     [406, errors.bridgeOffline, "bridge_offline"],
     [406, errors.lockNotLinked, "lock_not_linked"],
+    [406, { error: "PIN (••••) is already taken. Please try a different pin" }, "pin_taken"],
     [406, { error: "something else" }, "not_acceptable"],
     [409, errors.timezoneMissing, "data_integrity"],
     [418, errors.unsupported, "unsupported"],
