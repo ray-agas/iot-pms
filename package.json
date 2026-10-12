@@ -20,7 +20,8 @@
     "experiment": "bun --conditions=react-server scripts/experiment.ts",
     "events": "bun --conditions=react-server scripts/events.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun --conditions=react-server scripts/db-migrate.ts"
+    "db:migrate": "bun --conditions=react-server scripts/db-migrate.ts",
+    "db:studio": "drizzle-kit studio --port 4984"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

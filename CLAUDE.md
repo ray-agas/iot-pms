@@ -15,7 +15,7 @@ Next.js 16 rules for coding agents (read before writing Next.js code): @AGENTS.m
 
 ## Commands
 - `bun install` · `bun run check` (typecheck + lint + unused code with knip + tests) · `bun run dev` (http://localhost:3000) · `bun run worker`
-- `bun run access:key` (a machine key for the PMS) · `bun run access:harness` (the real API for the PMS's contract suite) · `bun run dev:reset help`
+- `bun run access:key` (a machine key for the PMS) · `bun run access:harness` (the real API for the PMS's contract suite) · `bun run db:studio` (Drizzle Studio on this database, port 4984) · `bun run dev:reset help`
 
 ## Rules
 - **Hardware safety:** never run a mutating job on a device you were not told to use; the user runs hardware experiments; confirm the target before any mutating operation; lock/unlock is physical. Bench devices: Doorlock, switch, keypad, `bridge` (not `bridge-lab`/`darderdoor`).
