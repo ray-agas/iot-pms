@@ -43,6 +43,8 @@ import { checkConnectivity, readWebhooks } from "./reader";
 // A window change is delete + write the same value (igloohome can't edit a PIN, HW EXP-20260929-01).
 // Rule 1 (decision X1): a refused job (it did not run) is tried again later as a new job; a job with no answer is
 // never sent again blindly: once its job window is over it is checked by sending the same action again (step 9).
+// One refusal is different: igloohome's 406 "already taken" at the POST (the value is on the lock, or was just sent) cannot be answered
+// by sending it again, so a door still being set up gets a new value at once (`newValue`), counted and, after two, spaced out.
 
 const WORKER_ACTOR = "access:worker";
 const MINUTE = 60_000;
@@ -183,7 +185,7 @@ async function settle({ db, now }: TickDeps): Promise<number> {
         else await deleted(tx, current, r.job.id, now);
       } else if (outcome === "full") {
         await failAccessPoint(tx, current, "LOCK_STORAGE_FULL", now);
-      } else if (outcome === "taken" && current.status === "pending" && current.accessPoint === "door") {
+      } else if (outcome === "taken" && (await mayTakeNewValue(tx, current))) {
         await newValue(tx, current, now);
       } else if (isWrite && outcome === "retry" && current.status === "revoking") {
         // The write did not run, so the PIN is not on the lock: nothing to delete.
@@ -236,10 +238,27 @@ async function again(
 }
 
 /**
- * 9 on a first write, not a check: the value is on that lock already, but not ours (a PIN made outside Access Platform). Pick another
- * value; sibling access points not sent yet take it too, so door and bed keep the same value.
- * ponytail: a sibling already on its lock keeps the old value; PMS reads each access point's value (§4.7).
+ * A new value for a door still being set up, after the lock answered 9 on a first write (not a check: the value is on that lock already,
+ * but not ours, a PIN made outside Access Platform) or igloohome refused the POST as 406 "already taken". Sibling access points not sent
+ * yet take it too, so door and bed keep the same value. Callers use it only when `mayTakeNewValue`: the custom PIN is the same value on the
+ * door and the bed at every moment (the user, 2026-10-12), so a value already on a lock is never changed here.
  */
+/** True for a door still being set up whose siblings (the bed) have not been sent: only then may its value change without splitting door and bed. */
+async function mayTakeNewValue(tx: Db, ap: typeof accessPoints.$inferSelect): Promise<boolean> {
+  if (ap.status !== "pending" || ap.accessPoint !== "door") return false;
+  const siblings = await tx
+    .select()
+    .from(accessPoints)
+    .where(
+      and(
+        eq(accessPoints.credentialId, ap.credentialId),
+        eq(accessPoints.method, "standard"),
+        ne(accessPoints.id, ap.id),
+      ),
+    );
+  return siblings.every((a) => a.status === "pending" && a.nextAction === "create" && a.lastJobId === null);
+}
+
 async function newValue(tx: Db, ap: typeof accessPoints.$inferSelect, now: Date) {
   const key = getPinKey();
   const [credential] = await tx.select().from(accessCredentials).where(eq(accessCredentials.id, ap.credentialId));
@@ -473,13 +492,22 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
       now,
     });
     const attempts = row.ap.attempts + 1;
-    if (kind === "pin_create" && !result.ok && result.code === "pin_taken") {
+    if (kind === "pin_create" && !result.ok && result.code === "pin_taken" && (await mayTakeNewValue(db, row.ap))) {
       // The value is already there or was just sent (a check after an unanswered job, EXP-20260929-01), and sending it again cannot
-      // be accepted: a new value, sent at once. Not a failure; a PIN that did land stays unknown to us and ends with its window.
+      // be accepted: a new value. Each new value is a counted try: the first two go at once (a guest may be waiting), the next wait
+      // 30 s, 60 s …, and after MAX_FAILURES the access point fails instead of a POST every second for ever. A PIN that did land stays
+      // unknown to us and ends with its window. Any other state (a bed, an installed PIN under a window change) keeps its value and
+      // takes the counted retry below.
+      const failures = row.ap.failures + 1;
       await db.transaction(async (t) => {
         const tx = t as unknown as Db;
         await tx.update(accessPoints).set({ lastJobId: result.id, attempts }).where(eq(accessPoints.id, row.ap.id));
+        if (failures >= MAX_FAILURES) return failAccessPoint(tx, row.ap, "PROVIDER_ERROR", now);
         await newValue(tx, row.ap, now);
+        await tx
+          .update(accessPoints)
+          .set({ failures, nextTryAt: failures > 2 ? new Date(now.getTime() + backoffMs(failures - 2)) : null })
+          .where(eq(accessPoints.id, row.ap.id));
       });
       sent++;
       continue;
