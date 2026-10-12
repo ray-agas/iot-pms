@@ -23,7 +23,8 @@ import type { TokenProvider } from "./token";
 // The only place that builds igloohome URLs. Only documented slice-1 operations exist here
 // (integration-architecture.md §4.2). Job POSTs are never retried; GETs retry on transient failures.
 
-export type HealthCheckJobType = (typeof HEALTH_CHECK_JOB_TYPES)[keyof typeof HEALTH_CHECK_JOB_TYPES] | typeof PULL_LOGS_JOB_TYPE;
+export type HealthCheckJobType =
+  (typeof HEALTH_CHECK_JOB_TYPES)[keyof typeof HEALTH_CHECK_JOB_TYPES] | typeof PULL_LOGS_JOB_TYPE;
 const ALLOWED_PROXIED_JOB_TYPES: readonly number[] = [...Object.values(HEALTH_CHECK_JOB_TYPES), PULL_LOGS_JOB_TYPE];
 
 export interface ApiCallRecord {
@@ -86,12 +87,23 @@ export class IgloohomeClient {
 
   // --- Connection ---------------------------------------------------------
   serverHealth() {
-    return this.request({ operation: "serverHealth", method: "GET", pathTemplate: "/server-health", schema: serverHealthSchema });
+    return this.request({
+      operation: "serverHealth",
+      method: "GET",
+      pathTemplate: "/server-health",
+      schema: serverHealthSchema,
+    });
   }
 
   // --- Properties ---------------------------------------------------------
   listProperties(query: PageQuery = {}) {
-    return this.request({ operation: "listProperties", method: "GET", pathTemplate: "/properties", query: { ...query }, schema: propertyPageSchema });
+    return this.request({
+      operation: "listProperties",
+      method: "GET",
+      pathTemplate: "/properties",
+      query: { ...query },
+      schema: propertyPageSchema,
+    });
   }
 
   getProperty(propertyId: string) {
@@ -117,7 +129,13 @@ export class IgloohomeClient {
 
   // --- Devices ------------------------------------------------------------
   listDevices(query: PageQuery & { type?: string } = {}) {
-    return this.request({ operation: "listDevices", method: "GET", pathTemplate: "/devices", query: { ...query }, schema: devicePageSchema });
+    return this.request({
+      operation: "listDevices",
+      method: "GET",
+      pathTemplate: "/devices",
+      query: { ...query },
+      schema: devicePageSchema,
+    });
   }
 
   /** Follows `nextCursor` until it is empty. Capped so an unexpected cursor cannot loop forever. */
@@ -184,8 +202,13 @@ export class IgloohomeClient {
   }
 
   /** M5 (R2): Bridge job 4 (create custom PIN) or 5 (delete PIN). Separate from createProxiedJob so lock/unlock stay unreachable. */
-  async createPinJob(deviceId: string, bridgeId: string, job: { jobType: 4; jobData: object } | { jobType: 5; jobData: { pin: string } }) {
-    if (job.jobType !== 4 && job.jobType !== 5) throw new ProviderError("forbidden_operation", "Only PIN jobs 4 and 5 are allowed here");
+  async createPinJob(
+    deviceId: string,
+    bridgeId: string,
+    job: { jobType: 4; jobData: object } | { jobType: 5; jobData: { pin: string } },
+  ) {
+    if (job.jobType !== 4 && job.jobType !== 5)
+      throw new ProviderError("forbidden_operation", "Only PIN jobs 4 and 5 are allowed here");
     return this.request({
       operation: "createPinJob",
       method: "POST",
@@ -202,7 +225,8 @@ export class IgloohomeClient {
    * guarded emergency flow. `lockTime` is never sent (it would reset the lock's clock).
    */
   createLockJob(deviceId: string, bridgeId: string, jobType: 1 | 2) {
-    if (jobType !== 1 && jobType !== 2) throw new ProviderError("forbidden_operation", "Only lock (1) and unlock (2) are allowed here");
+    if (jobType !== 1 && jobType !== 2)
+      throw new ProviderError("forbidden_operation", "Only lock (1) and unlock (2) are allowed here");
     return this.request({
       operation: "createLockJob",
       method: "POST",
@@ -228,7 +252,11 @@ export class IgloohomeClient {
 
   // --- algoPIN (M5, R2) -----------------------------------------------------
   /** H17–H20. Body already checked by lib/algopin-rules. POST: never retried (a retry could mint another variance). */
-  createAlgoPin(deviceId: string, type: AlgoPinType, body: { accessName: string; variance: number; startDate: string; endDate?: string }) {
+  createAlgoPin(
+    deviceId: string,
+    type: AlgoPinType,
+    body: { accessName: string; variance: number; startDate: string; endDate?: string },
+  ) {
     return this.request({
       operation: "createAlgoPin",
       method: "POST",
@@ -241,7 +269,13 @@ export class IgloohomeClient {
   }
 
   getJob(jobId: string) {
-    return this.request({ operation: "getJob", method: "GET", pathTemplate: "/jobs/{jobId}", pathParams: { jobId }, schema: jobStatusSchema });
+    return this.request({
+      operation: "getJob",
+      method: "GET",
+      pathTemplate: "/jobs/{jobId}",
+      pathParams: { jobId },
+      schema: jobStatusSchema,
+    });
   }
 
   // --- Transport ----------------------------------------------------------

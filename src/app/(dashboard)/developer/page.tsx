@@ -52,7 +52,12 @@ const SUPER_ADMIN_JOB_TYPES = [
 export default async function DeveloperPage({ searchParams }: PageProps<"/developer">) {
   const requested = (await searchParams).tab;
   const tab = typeof requested === "string" && TABS.includes(requested) ? requested : "try";
-  const [session, calls, topology, devMode] = await Promise.all([auth(), recentApiCalls({ limit: 100 }), getTopology(), isDeveloperMode()]);
+  const [session, calls, topology, devMode] = await Promise.all([
+    auth(),
+    recentApiCalls({ limit: 100 }),
+    getTopology(),
+    isDeveloperMode(),
+  ]);
   // Plan G1: super-admins may send every supported proxied job to any managed lock, switch or keypad.
   const superAdmin = atLeast(session?.user?.role, "super_admin");
   const findings = superAdmin ? await experimentFindings() : {};
@@ -73,13 +78,23 @@ export default async function DeveloperPage({ searchParams }: PageProps<"/develo
         ? [...R1_FIELDS.createProxiedJob, "pin", "reason", "password"]
         : (R1_FIELDS[entry.id] ?? []),
     deviceKinds:
-      entry.id === "createBridgeDiagnosticsJob" ? ["bridge"] : entry.id === "createProxiedJob" ? (superAdmin ? ["lock", "switch", "keypad"] : ["lock"]) : undefined,
+      entry.id === "createBridgeDiagnosticsJob"
+        ? ["bridge"]
+        : entry.id === "createProxiedJob"
+          ? superAdmin
+            ? ["lock", "switch", "keypad"]
+            : ["lock"]
+          : undefined,
     locked:
       entry.tryIt === "R1" && !getIgloohomeConfig()?.enableBridgeJobs
         ? "Bridge jobs are off. Set IGLOOHOME_ENABLE_BRIDGE_JOBS=true in .env and restart to enable health checks."
         : undefined,
   }));
-  const devices = [...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => ({ id: d.id, kind: d.kind, label: `${d.name ?? "Unnamed"} · ${d.id}` }));
+  const devices = [...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => ({
+    id: d.id,
+    kind: d.kind,
+    label: `${d.name ?? "Unnamed"} · ${d.id}`,
+  }));
   const properties = (topology.data?.vendorProperties ?? []).map((r) => ({ id: r.id, label: r.name }));
 
   return (
@@ -89,7 +104,8 @@ export default async function DeveloperPage({ searchParams }: PageProps<"/develo
           <p className="text-sm font-medium text-primary">Developer mode</p>
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Developer</h1>
           <p className="mt-1 max-w-xl text-sm text-muted-foreground">
-            Every igloohome call this app can make, what the docs say about it, and what really came back. Values are redacted.
+            Every igloohome call this app can make, what the docs say about it, and what really came back. Values are
+            redacted.
           </p>
         </div>
         <DevModeSwitch on={devMode} action={setDeveloperMode} className="rounded-xl border bg-card" />
@@ -113,12 +129,18 @@ export default async function DeveloperPage({ searchParams }: PageProps<"/develo
             canRun={atLeast(session?.user?.role, "operator")}
             run={runTryIt}
             jobTypes={superAdmin ? SUPER_ADMIN_JOB_TYPES : undefined}
-            findings={Object.entries(findings).map(([ref, items]) => ({ device: devices.find((d) => d.id === ref)?.label ?? ref, items }))}
+            findings={Object.entries(findings).map(([ref, items]) => ({
+              device: devices.find((d) => d.id === ref)?.label ?? ref,
+              items,
+            }))}
           />
         </TabsContent>
 
         <TabsContent value="inspector" className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">Latest 100 calls to igloohome, newest first. Bodies are redacted and device IDs masked before they are stored.</p>
+          <p className="text-sm text-muted-foreground">
+            Latest 100 calls to igloohome, newest first. Bodies are redacted and device IDs masked before they are
+            stored.
+          </p>
           <CallList calls={calls} empty="No calls yet. Open Overview or Devices, or run something in Try it." />
         </TabsContent>
 
@@ -138,7 +160,17 @@ export default async function DeveloperPage({ searchParams }: PageProps<"/develo
   );
 }
 
-function Tab({ value, icon: Icon, label, count }: { value: string; icon: React.ComponentType<{ className?: string }>; label: string; count?: number }) {
+function Tab({
+  value,
+  icon: Icon,
+  label,
+  count,
+}: {
+  value: string;
+  icon: React.ComponentType<{ className?: string }>;
+  label: string;
+  count?: number;
+}) {
   return (
     <TabsTrigger value={value} className="h-8 gap-1.5 px-3">
       <Icon className="size-4" aria-hidden />
@@ -168,10 +200,15 @@ function CatalogCard({ entry }: { entry: CatalogEntry }) {
         <span
           className={cn(
             "rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
-            entry.risk === "R0" ? "bg-success/12 text-success" : entry.risk === "R1" ? "bg-warning/15 text-warning" : "bg-destructive/12 text-destructive",
+            entry.risk === "R0"
+              ? "bg-success/12 text-success"
+              : entry.risk === "R1"
+                ? "bg-warning/15 text-warning"
+                : "bg-destructive/12 text-destructive",
           )}
         >
-          {entry.risk} {entry.risk === "R0" ? "read-only" : entry.risk === "R1" ? "wakes device" : "creates a working PIN"}
+          {entry.risk}{" "}
+          {entry.risk === "R0" ? "read-only" : entry.risk === "R1" ? "wakes device" : "creates a working PIN"}
         </span>
         <span className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
           Try it: {entry.tryIt === "R0" ? "operator" : entry.tryIt === "R1" ? "operator, guarded" : "no"}
@@ -218,14 +255,27 @@ function CatalogCard({ entry }: { entry: CatalogEntry }) {
           </ul>
         </div>
       </details>
-      <a href={entry.docUrl} target="_blank" rel="noreferrer" className="mt-auto inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline">
+      <a
+        href={entry.docUrl}
+        target="_blank"
+        rel="noreferrer"
+        className="mt-auto inline-flex w-fit items-center gap-1 text-sm font-medium text-primary hover:underline"
+      >
         <BookOpen className="size-3.5" aria-hidden /> Official docs <ExternalLink className="size-3" aria-hidden />
       </a>
     </li>
   );
 }
 
-function CodeTable({ title, source, rows }: { title: string; source: string; rows: { code: string | number; meaning: string; evidence: string; extra?: string }[] }) {
+function CodeTable({
+  title,
+  source,
+  rows,
+}: {
+  title: string;
+  source: string;
+  rows: { code: string | number; meaning: string; evidence: string; extra?: string }[];
+}) {
   return (
     <section className="flex flex-col gap-2 rounded-2xl border bg-card p-4">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
@@ -264,13 +314,22 @@ function CodesReference() {
       <div className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
         <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
         <p>
-          <span className="font-medium">D23:</span> the docs disagree on what <span className="font-mono">jobStatus</span> means. The webhook table and the polled
-          table are shown side by side until M4 records real values from both.
+          <span className="font-medium">D23:</span> the docs disagree on what{" "}
+          <span className="font-mono">jobStatus</span> means. The webhook table and the polled table are shown side by
+          side until M4 records real values from both.
         </p>
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <CodeTable title="jobStatus · job-complete webhook" source="webhook-job-specific-data" rows={meaningRows(JOB_STATUS_WEBHOOK)} />
-        <CodeTable title="jobStatus · GET /jobs (polled)" source="Stoplight get-job-status" rows={meaningRows(JOB_STATUS_POLLED)} />
+        <CodeTable
+          title="jobStatus · job-complete webhook"
+          source="webhook-job-specific-data"
+          rows={meaningRows(JOB_STATUS_WEBHOOK)}
+        />
+        <CodeTable
+          title="jobStatus · GET /jobs (polled)"
+          source="Stoplight get-job-status"
+          rows={meaningRows(JOB_STATUS_POLLED)}
+        />
         <CodeTable title="Webhook event types" source="webhooks-bridge-event" rows={meaningRows(WEBHOOK_EVENT_TYPES)} />
         <CodeTable title="Bridge Wi-Fi status" source="webhooks-bridge-event" rows={meaningRows(WIFI_STATUS)} />
       </div>

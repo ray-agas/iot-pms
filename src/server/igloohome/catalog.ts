@@ -124,7 +124,7 @@ export const CATALOG: CatalogEntry[] = [
     scope: "igloohomeapi/get-devices",
     risk: "R0",
     evidence: "API",
-    evidenceNote: "EXP-20260925-01 E3: 6 devices, nextCursor \"\"",
+    evidenceNote: 'EXP-20260925-01 E3: 6 devices, nextCursor ""',
     docUrl: `${DOCS}/api_devices`,
     params: [
       { name: "limit", in: "query", required: false, rule: PAGE.limit },
@@ -212,10 +212,12 @@ export const CATALOG: CatalogEntry[] = [
     inventoryRef: "H28",
     method: "POST",
     pathTemplate: "/devices/{deviceId}/jobs/bridges/{bridgeId}",
-    scope: "igloohomeapi/get-battery-level-bridge-proxied-job (9), igloohomeapi/get-device-status-bridge-proxied-job (10)",
+    scope:
+      "igloohomeapi/get-battery-level-bridge-proxied-job (9), igloohomeapi/get-device-status-bridge-proxied-job (10)",
     risk: "R1",
     evidence: "API",
-    evidenceNote: "EXP-20260926-01 E7/E8: jobs 9 and 10 on Doorlock; result in webhook data and GET /jobs opResult. Wakes the lock",
+    evidenceNote:
+      "EXP-20260926-01 E7/E8: jobs 9 and 10 on Doorlock; result in webhook data and GET /jobs opResult. Wakes the lock",
     docUrl: `${DOCS}/bridge-jobs-proxied`,
     params: [
       { name: "deviceId", in: "path", required: true },
@@ -239,7 +241,8 @@ export const CATALOG: CatalogEntry[] = [
     scope: "igloohomeapi/lock-bridge-proxied-job (1) · igloohomeapi/unlock-bridge-proxied-job (2)",
     risk: "R3",
     evidence: "DOC",
-    evidenceNote: "Documented (bridge-jobs-proxied, re-read 2026-09-27); E22 pending. Super-admin only, reason + password; lockTime never sent",
+    evidenceNote:
+      "Documented (bridge-jobs-proxied, re-read 2026-09-27); E22 pending. Super-admin only, reason + password; lockTime never sent",
     docUrl: `${DOCS}/bridge-jobs-proxied`,
     params: [
       { name: "deviceId", in: "path", required: true },
@@ -262,7 +265,8 @@ export const CATALOG: CatalogEntry[] = [
     scope: "igloohomeapi/get-device-status-bridge-proxied-job",
     risk: "R1",
     evidence: "API",
-    evidenceNote: "EXP-20260926-01 E6: Wi-Fi, RSSI and link capacity returned; 429 window also counted a proxied job 10 (HYP)",
+    evidenceNote:
+      "EXP-20260926-01 E6: Wi-Fi, RSSI and link capacity returned; 429 window also counted a proxied job 10 (HYP)",
     docUrl: `${DOCS}/bridge-jobs-targeted`,
     params: [
       { name: "bridgeId", in: "path", required: true },
@@ -283,14 +287,20 @@ export const CATALOG: CatalogEntry[] = [
     scope: "igloohomeapi/algopin-onetime · -hourly · -daily · -permanent",
     risk: "R2",
     evidence: "DOC",
-    evidenceNote: "M5 (E10/E11): creates a working PIN. Rules: lib/algopin-rules.ts. PIN never stored; fingerprint only",
+    evidenceNote:
+      "M5 (E10/E11): creates a working PIN. Rules: lib/algopin-rules.ts. PIN never stored; fingerprint only",
     docUrl: `${DOCS}/api_algopin`,
     params: [
       { name: "deviceId", in: "path", required: true, rule: "algoPIN-capable (GET /devices/support-pins)" },
       { name: "type", in: "path", required: true, rule: "onetime | hourly | daily | permanent (passage not offered)" },
       { name: "accessName", in: "body", required: true, rule: "≤ 60 characters" },
       { name: "variance", in: "body", required: true, rule: "1–5 one-time/permanent, 1–3 hourly/daily" },
-      { name: "startDate", in: "body", required: true, rule: "YYYY-MM-DDTHH:00:00+hh:mm; not before current hour (1 h back for hourly/daily)" },
+      {
+        name: "startDate",
+        in: "body",
+        required: true,
+        rule: "YYYY-MM-DDTHH:00:00+hh:mm; not before current hour (1 h back for hourly/daily)",
+      },
       { name: "endDate", in: "body", required: false, rule: "hourly: +1…672 h; daily: +29…367 days, same hour" },
     ],
     errors: [
@@ -312,7 +322,8 @@ export const CATALOG: CatalogEntry[] = [
     scope: "igloohomeapi/create-pin-bridge-proxied-job (4) · igloohomeapi/delete-pin-bridge-proxied-job (5)",
     risk: "R2",
     evidence: "API",
-    evidenceNote: "EXP-20260926-03: job 4 → jobStatus 0 + lock log 27; job 5 → 0 + log 31, then 3 when missing; duplicate → 406. PIN never stored",
+    evidenceNote:
+      "EXP-20260926-03: job 4 → jobStatus 0 + lock log 27; job 5 → 0 + log 31, then 3 when missing; duplicate → 406. PIN never stored",
     docUrl: `${DOCS}/bridge-jobs-proxied`,
     params: [
       { name: "jobType", in: "body", required: true, rule: "4 or 5 only (lock/unlock unreachable)" },
@@ -323,7 +334,11 @@ export const CATALOG: CatalogEntry[] = [
       { name: "jobData.endDate", in: "body", required: false, rule: "duration: after startDate" },
     ],
     errors: [
-      { status: 400, meaning: "field required / invalid / digits only / 4–6 digits / format / now or after", evidence: "DOC" },
+      {
+        status: 400,
+        meaning: "field required / invalid / digits only / 4–6 digits / format / now or after",
+        evidence: "DOC",
+      },
       { status: 404, meaning: "The resource was not found", evidence: "DOC" },
       { status: 406, meaning: "Bridge is offline", evidence: "DOC" },
       // EXP-20260926-03 E12: a duplicate PIN is refused at POST time, not with webhook jobStatus 9 as the docs say.
@@ -340,7 +355,8 @@ export const CATALOG: CatalogEntry[] = [
     scope: "igloohomeapi/get-job-status",
     risk: "R0",
     evidence: "API",
-    evidenceNote: "D23 resolved (EXP-20260926-01): jobStatus = job state, 1 pending → 0 completed; result is in opResult / webhook",
+    evidenceNote:
+      "D23 resolved (EXP-20260926-01): jobStatus = job state, 1 pending → 0 completed; result is in opResult / webhook",
     docUrl: `${DOCS}/api_bridge_jobs`,
     params: [{ name: "jobId", in: "path", required: true, rule: "24-hex ObjectId (422 otherwise)" }],
     errors: [

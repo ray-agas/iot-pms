@@ -44,7 +44,13 @@ function harness(apiHandler: Handler) {
     onCall: (record) => records.push(record),
     sleep: async () => {},
   });
-  return { client, calls, records, apiCalls: () => calls.filter((c) => c.url !== TOKEN_URL), tokenCalls: () => tokenCalls };
+  return {
+    client,
+    calls,
+    records,
+    apiCalls: () => calls.filter((c) => c.url !== TOKEN_URL),
+    tokenCalls: () => tokenCalls,
+  };
 }
 
 describe("token", () => {
@@ -79,7 +85,8 @@ describe("token", () => {
     let issued = 0;
     const tokens = new TokenProvider(
       { tokenUrl: TOKEN_URL, clientId: "a", clientSecret: "b", scopes: SCOPES, timeoutMs: 1000 },
-      (async () => json({ access_token: `t${++issued}`, expires_in: 86400, token_type: "Bearer" })) as unknown as typeof fetch,
+      (async () =>
+        json({ access_token: `t${++issued}`, expires_in: 86400, token_type: "Bearer" })) as unknown as typeof fetch,
       () => now,
     );
     expect(await tokens.getToken()).toBe("t1");
@@ -112,7 +119,10 @@ describe("reads", () => {
     const h = harness((request) => {
       const cursor = new URL(request.url).searchParams.get("cursor");
       return cursor
-        ? json({ nextCursor: "", payload: [{ ...doc.deviceList.payload[0], deviceId: "EB1X01aaaaaa", type: "Bridge" }] })
+        ? json({
+            nextCursor: "",
+            payload: [{ ...doc.deviceList.payload[0], deviceId: "EB1X01aaaaaa", type: "Bridge" }],
+          })
         : json(doc.deviceList);
     });
     const devices = await h.client.listAllDevices();
@@ -162,7 +172,12 @@ describe("retries and safety", () => {
   });
 
   test("algoPIN POST: documented path and body, PIN redacted in the call log, never retried (M5)", async () => {
-    const body = { accessName: "Test", variance: 1, startDate: "2026-09-27T10:00:00+07:00", endDate: "2026-09-27T12:00:00+07:00" };
+    const body = {
+      accessName: "Test",
+      variance: 1,
+      startDate: "2026-09-27T10:00:00+07:00",
+      endDate: "2026-09-27T12:00:00+07:00",
+    };
     const ok = harness(() => json({ pin: "7541869", pinId: "EE4421C77G9F512D" }));
     const created = await ok.client.createAlgoPin("IGB4aaaaaaaa", "hourly", body);
     expect(created.pin).toBe("7541869"); // returned to the use case once
@@ -172,7 +187,9 @@ describe("retries and safety", () => {
     expect(JSON.stringify(ok.records)).not.toContain("7541869");
 
     const down = harness(() => json({}, 503));
-    await expect(down.client.createAlgoPin("IGB4aaaaaaaa", "onetime", body)).rejects.toMatchObject({ code: "unavailable" });
+    await expect(down.client.createAlgoPin("IGB4aaaaaaaa", "onetime", body)).rejects.toMatchObject({
+      code: "unavailable",
+    });
     expect(down.apiCalls()).toHaveLength(1);
   });
 
@@ -186,11 +203,14 @@ describe("retries and safety", () => {
 
     const guard = harness(() => json({ jobId: "x" }));
     // @ts-expect-error unlock must not be expressible, and is rejected at runtime too
-    await expect(guard.client.createPinJob("IGB4aaaaaaaa", "EB1Xbbbbbbbb", { jobType: 2, jobData: {} })).rejects.toMatchObject({ code: "forbidden_operation" });
+    const unlock = guard.client.createPinJob("IGB4aaaaaaaa", "EB1Xbbbbbbbb", { jobType: 2, jobData: {} });
+    await expect(unlock).rejects.toMatchObject({ code: "forbidden_operation" });
     expect(guard.apiCalls()).toHaveLength(0);
 
     const down = harness(() => json({}, 503));
-    await expect(down.client.createPinJob("IGB4aaaaaaaa", "EB1Xbbbbbbbb", { jobType: 5, jobData: { pin: "482913" } })).rejects.toMatchObject({ code: "unavailable" });
+    await expect(
+      down.client.createPinJob("IGB4aaaaaaaa", "EB1Xbbbbbbbb", { jobType: 5, jobData: { pin: "482913" } }),
+    ).rejects.toMatchObject({ code: "unavailable" });
     expect(down.apiCalls()).toHaveLength(1);
   });
 
@@ -202,7 +222,9 @@ describe("retries and safety", () => {
 
   test("GET waits Retry-After once on 429", async () => {
     let attempts = 0;
-    const h = harness(() => (++attempts === 1 ? json(doc.errors.tooManyRequests, 429, { "retry-after": "5" }) : json(doc.jobStatus)));
+    const h = harness(() =>
+      ++attempts === 1 ? json(doc.errors.tooManyRequests, 429, { "retry-after": "5" }) : json(doc.jobStatus),
+    );
     await h.client.getJob("6345191a82bcfc12a921bdb6");
     expect(attempts).toBe(2);
   });
@@ -211,9 +233,7 @@ describe("retries and safety", () => {
     const h = harness(() => json({ jobId: "x" }));
     // 1/2 only via createLockJob, 4/5 only via createPinJob; 3/14/16 are documented "Not supported". 15 is allowed (G1).
     for (const forbidden of [1, 2, 3, 4, 5, 14, 16, 18]) {
-      expect(() => h.client.createProxiedJob("IGM4aaaaaaaa", "EB1Xbbbbbbbb", forbidden as 9)).toThrow(
-        "not allowed",
-      );
+      expect(() => h.client.createProxiedJob("IGM4aaaaaaaa", "EB1Xbbbbbbbb", forbidden as 9)).toThrow("not allowed");
     }
     expect(h.calls).toHaveLength(0);
   });
@@ -246,7 +266,12 @@ describe("retries and safety", () => {
     expect(serialized).not.toContain("csecret");
     expect(serialized).not.toContain("49667198");
     expect(serialized).not.toContain("IGM403fe3b9d");
-    expect(h.records[0]).toMatchObject({ operation: "getDevice", deviceRef: "IGM4••••••9d", status: 200, outcome: "ok" });
+    expect(h.records[0]).toMatchObject({
+      operation: "getDevice",
+      deviceRef: "IGM4••••••9d",
+      status: 200,
+      outcome: "ok",
+    });
   });
 });
 
@@ -272,7 +297,10 @@ describe("mapping (anti-corruption layer)", () => {
   test("lockStatus casing normalised; absent battery stays absent", () => {
     const withoutBattery: Record<string, unknown> = { ...doc.deviceDetailStoplight };
     delete withoutBattery.batteryLevel;
-    const snapshot = toDeviceSnapshot({ ...(withoutBattery as typeof doc.deviceDetailStoplight), linkedDevices: [] }, at);
+    const snapshot = toDeviceSnapshot(
+      { ...(withoutBattery as typeof doc.deviceDetailStoplight), linkedDevices: [] },
+      at,
+    );
     expect(snapshot.lockState).toBe("locked");
     expect(snapshot.batteryPercent).toBeUndefined();
     expect(snapshot.kind).toBe("lock"); // unknown prefix falls back to the API type
@@ -297,7 +325,9 @@ describe("mapping (anti-corruption layer)", () => {
     const status = toJobStatus(doc.jobStatus);
     expect(status.statusConfidence).toBe("verified");
     expect(status.interpretations.map((i) => i.meaning?.meaning)).toEqual(["Completed"]);
-    expect(toJobStatus({ jobId: "x", completed: false, jobResponse: { jobStatus: 1 } }).interpretations[0].meaning?.meaning).toBe("Pending");
+    expect(
+      toJobStatus({ jobId: "x", completed: false, jobResponse: { jobStatus: 1 } }).interpretations[0].meaning?.meaning,
+    ).toBe("Pending");
     expect(toJobStatus({ jobId: "x", jobResponse: { jobStatus: 2 } }).statusConfidence).toBe("unverified"); // "expired": not seen yet
   });
 

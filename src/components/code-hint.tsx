@@ -51,7 +51,12 @@ export function Code({
           {children ?? value}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-72 p-3 text-sm" onPointerEnter={hover(true)} onPointerLeave={hover(false)} onOpenAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent
+        className="w-72 p-3 text-sm"
+        onPointerEnter={hover(true)}
+        onPointerLeave={hover(false)}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         <div className="flex flex-col gap-1.5">
           <p className="flex items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
             {d.title}
@@ -61,7 +66,10 @@ export function Code({
           {d.note && <p className="text-xs text-muted-foreground">{d.note}</p>}
           <p className="flex items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
             <span className="truncate">{d.source}</span>
-            <Link href="/developer?tab=codes" className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline">
+            <Link
+              href="/developer?tab=codes"
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:underline"
+            >
               <BookOpen className="size-3" aria-hidden /> All codes
             </Link>
           </p>

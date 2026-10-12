@@ -8,7 +8,15 @@ import type { CallRow } from "@/server/application/dashboard";
 // Keeps "Latest calls" current while a screen polls igloohome (e.g. a job page). Reads the local call log only.
 const POLL_MS = 3000;
 
-export function LiveCallList({ initial, operations, refresh }: { initial: CallRow[]; operations: string[]; refresh: (ops: string[]) => Promise<CallRow[]> }) {
+export function LiveCallList({
+  initial,
+  operations,
+  refresh,
+}: {
+  initial: CallRow[];
+  operations: string[];
+  refresh: (ops: string[]) => Promise<CallRow[]>;
+}) {
   const [calls, setCalls] = useState(initial);
   useEffect(() => {
     const timer = setInterval(async () => {

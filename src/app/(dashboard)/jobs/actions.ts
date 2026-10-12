@@ -29,7 +29,12 @@ export async function refreshJobAction(id: number): Promise<JobView | undefined>
 }
 
 /** Plan F4b: emergency lock/unlock. Super-admin, flag, reason, password and rate are all re-checked in runRemoteLock. */
-export async function remoteLockAction(deviceRef: string, action: string, reason: string, password: string): Promise<StartResult> {
+export async function remoteLockAction(
+  deviceRef: string,
+  action: string,
+  reason: string,
+  password: string,
+): Promise<StartResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, reason: "Not signed in" };
   if (action !== "lock" && action !== "unlock") return { ok: false, reason: "Unknown action" };

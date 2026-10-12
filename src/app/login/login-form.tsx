@@ -21,7 +21,11 @@ export function LoginForm({ googleEnabled, fallbackEnabled }: { googleEnabled: b
       )}
 
       {fallbackEnabled && (
-        <form action={submit} className="flex flex-col gap-4" aria-describedby={state.error ? "login-error" : undefined}>
+        <form
+          action={submit}
+          className="flex flex-col gap-4"
+          aria-describedby={state.error ? "login-error" : undefined}
+        >
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Username
             <input

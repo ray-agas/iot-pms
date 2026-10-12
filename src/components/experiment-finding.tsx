@@ -27,12 +27,19 @@ const LOOK = {
 export function FindingBadge({ finding, withLabel = false }: { finding: ExperimentFinding; withLabel?: boolean }) {
   const look = LOOK[finding.status];
   const Icon = look.icon;
-  const when = new Date(finding.at).toLocaleString("en-GB", { timeZone: "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" });
+  const when = new Date(finding.at).toLocaleString("en-GB", {
+    timeZone: "Asia/Jakarta",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
   return (
     <Link
       href={`/jobs/${finding.jobId}`}
       title={`${finding.label} · tried ${when}\n${finding.detail}`}
-      className={cn("inline-flex cursor-help items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", look.tone)}
+      className={cn(
+        "inline-flex cursor-help items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+        look.tone,
+      )}
     >
       <Icon className={cn("size-3", finding.status === "pending" && "animate-spin")} aria-hidden />
       {withLabel ? `${finding.label}: ${look.text}` : `Tried: ${look.text}`}

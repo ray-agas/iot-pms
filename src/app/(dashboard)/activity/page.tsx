@@ -9,8 +9,17 @@ import { deviceNames, getActivityFeed, getTopology } from "@/server/application/
 export const metadata: Metadata = { title: "Activity · Access Platform" };
 
 export default async function ActivityPage({ searchParams }: PageProps<"/activity">) {
-  const [feed, names, topology, params] = await Promise.all([getActivityFeed({ limit: 300 }), deviceNames(), getTopology(), searchParams]);
-  const bridges = (topology.data?.bridges ?? []).map((b) => ({ id: b.id, name: b.name ?? b.id, online: b.status?.online }));
+  const [feed, names, topology, params] = await Promise.all([
+    getActivityFeed({ limit: 300 }),
+    deviceNames(),
+    getTopology(),
+    searchParams,
+  ]);
+  const bridges = (topology.data?.bridges ?? []).map((b) => ({
+    id: b.id,
+    name: b.name ?? b.id,
+    online: b.status?.online,
+  }));
   const requested = typeof params.bridge === "string" ? params.bridge : "all";
   const requestedDevice = typeof params.device === "string" ? params.device : "all";
 
@@ -24,8 +33,17 @@ export default async function ActivityPage({ searchParams }: PageProps<"/activit
           <EvidenceBadge level="UNVERIFIED" />
         </p>
       </FadeIn>
-      <ActivityFeed initial={feed} names={names} bridges={bridges} initialBridge={requested} initialDevice={requestedDevice} />
-      <DevPanel operations={[]} note="This screen makes no igloohome call. It reads webhook events stored by POST /api/webhooks/igloohome (types 3, 5, 10; see Developer → Codes). GET /devices/{id}/activity is blocked for our account (U18)." />
+      <ActivityFeed
+        initial={feed}
+        names={names}
+        bridges={bridges}
+        initialBridge={requested}
+        initialDevice={requestedDevice}
+      />
+      <DevPanel
+        operations={[]}
+        note="This screen makes no igloohome call. It reads webhook events stored by POST /api/webhooks/igloohome (types 3, 5, 10; see Developer → Codes). GET /devices/{id}/activity is blocked for our account (U18)."
+      />
     </div>
   );
 }

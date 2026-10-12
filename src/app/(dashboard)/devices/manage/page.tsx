@@ -13,7 +13,14 @@ import { atLeast, type DeviceKind } from "@/server/domain/models";
 import { redactDeviceId } from "@/server/igloohome/redaction";
 import { listAudit } from "@/server/users";
 
-import { adoptBridgeAction, adoptDeviceAction, previewBridgeAction, revealDeviceIdAction, removeManagedAction, updateManagedAction } from "./actions";
+import {
+  adoptBridgeAction,
+  adoptDeviceAction,
+  previewBridgeAction,
+  revealDeviceIdAction,
+  removeManagedAction,
+  updateManagedAction,
+} from "./actions";
 
 export const metadata: Metadata = { title: "Manage devices · Access Platform" };
 
@@ -23,7 +30,11 @@ export default async function ManageDevicesPage() {
   const topology = await getTopology(); // first: fills name and kind for rows imported from the env list
   const [cabinRows, managedRows, audit] = await Promise.all([listCabins(), listManaged(), listAudit(200)]);
 
-  const properties = (topology.data?.vendorProperties ?? []).map((r) => ({ id: r.id, name: r.name, timezone: r.timezone }));
+  const properties = (topology.data?.vendorProperties ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    timezone: r.timezone,
+  }));
   const live = new Map([...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => [d.id, d]));
   const managed = managedRows.map((m) => {
     const ref = redactDeviceId(m.deviceId);
@@ -42,7 +53,13 @@ export default async function ManageDevicesPage() {
       addedAt: m.addedAt.toISOString(),
     };
   });
-  const candidates = (topology.data?.unmanaged ?? []).map((d) => ({ ref: d.id, name: d.name, kind: d.kind, model: d.modelName ?? d.modelPrefix, linked: d.linked.length }));
+  const candidates = (topology.data?.unmanaged ?? []).map((d) => ({
+    ref: d.id,
+    name: d.name,
+    kind: d.kind,
+    model: d.modelName ?? d.modelPrefix,
+    linked: d.linked.length,
+  }));
   const cabins = cabinRows.map((s) => ({
     id: s.id,
     name: s.name,
@@ -59,12 +76,16 @@ export default async function ManageDevicesPage() {
   return (
     <div className="flex flex-col gap-6">
       <FadeIn>
-        <Link href="/devices" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+        <Link
+          href="/devices"
+          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+        >
           <ArrowLeft className="size-3.5" aria-hidden /> Devices
         </Link>
         <h1 className="mt-1 text-2xl font-semibold tracking-tight md:text-3xl">Manage devices</h1>
         <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-          Cabins (from Bobobox PMS) and which paired devices Access Platform manages. Only managed, enabled devices can receive health checks, PIN jobs and algoPINs.
+          Cabins (from Bobobox PMS) and which paired devices Access Platform manages. Only managed, enabled devices can
+          receive health checks, PIN jobs and algoPINs.
         </p>
       </FadeIn>
       <DeviceRegistryConsole

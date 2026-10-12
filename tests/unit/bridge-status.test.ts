@@ -21,12 +21,18 @@ describe("newestBridgeSignals", () => {
   });
 
   test("lock logs uploaded after a refusal mean the Bridge is back online", () => {
-    const got = newestBridgeSignals([row("B1", false, "2026-09-29T03:05:22Z", "rejected_offline"), row("B1", true, "2026-09-29T04:00:00Z", "lock_logs")]);
+    const got = newestBridgeSignals([
+      row("B1", false, "2026-09-29T03:05:22Z", "rejected_offline"),
+      row("B1", true, "2026-09-29T04:00:00Z", "lock_logs"),
+    ]);
     expect(got.get("B1")?.online).toBe(true);
   });
 
   test("keeps Bridges apart", () => {
-    const got = newestBridgeSignals([row("B1", false, "2026-09-29T03:00:00Z", "rejected_offline"), row("B2", true, "2026-09-29T01:00:00Z", "connection_event")]);
+    const got = newestBridgeSignals([
+      row("B1", false, "2026-09-29T03:00:00Z", "rejected_offline"),
+      row("B2", true, "2026-09-29T01:00:00Z", "connection_event"),
+    ]);
     expect([got.get("B1")?.online, got.get("B2")?.online]).toEqual([false, true]);
   });
 });

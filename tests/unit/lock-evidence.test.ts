@@ -16,14 +16,21 @@ const logs = (key: string, s: number, types: number[]) => ({
   eventType: 5,
   productId: "SW1",
   verification: "no_key",
-  body: { payload: { event: { data: { activityLogs: types.map((logType, i) => ({ logType, entryDate: 1_000 + s * 10 + i })) } } } },
+  body: {
+    payload: {
+      event: { data: { activityLogs: types.map((logType, i) => ({ logType, entryDate: 1_000 + s * 10 + i })) } },
+    },
+  },
 });
 
 describe("latestLockEvidence", () => {
   test("auto-relock after an unlock in the same upload means locked", async () => {
     const db = await openTestDb();
     await db.insert(webhookEvents).values(logs("a", 1, [11, 13, 48]));
-    expect((await latestLockEvidence(db, ["SW1"], LOCK_STATE_OF_LOG)).get("SW1")).toMatchObject({ locked: true, logType: 48 });
+    expect((await latestLockEvidence(db, ["SW1"], LOCK_STATE_OF_LOG)).get("SW1")).toMatchObject({
+      locked: true,
+      logType: 48,
+    });
   });
 
   test("a later unlock beats an earlier lock; a newer status check (lockOpen) beats both", async () => {
@@ -38,7 +45,10 @@ describe("latestLockEvidence", () => {
       verification: "no_key",
       body: { payload: { event: { data: { jobId: "j", lockOpen: false, jobStatus: 0 } } } },
     });
-    expect((await latestLockEvidence(db, ["SW1"], LOCK_STATE_OF_LOG)).get("SW1")).toMatchObject({ locked: true, logType: undefined });
+    expect((await latestLockEvidence(db, ["SW1"], LOCK_STATE_OF_LOG)).get("SW1")).toMatchObject({
+      locked: true,
+      logType: undefined,
+    });
   });
 
   test("logs that do not move the bolt are ignored; other devices are not returned", async () => {

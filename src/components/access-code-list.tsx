@@ -26,13 +26,26 @@ const STATUS: Record<CodeStatus, { label: string; tone: string }> = {
 
 const TZ = "Asia/Jakarta";
 const PAGE = 15;
-const fmt = (ms: number) => new Date(ms).toLocaleString("en-GB", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const fmt = (ms: number) =>
+  new Date(ms).toLocaleString("en-GB", {
+    timeZone: TZ,
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 /** YYYY-MM-DD of an instant, in the lab's time zone (for the date filter). */
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: TZ });
 const field =
   "h-9 rounded-lg border border-input bg-background px-2.5 text-sm outline-none transition-shadow focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
-export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; names: Record<string, { name?: string }> }) {
+export function AccessCodeList({
+  codes,
+  names,
+}: {
+  codes: AccessCodeView[];
+  names: Record<string, { name?: string }>;
+}) {
   const [q, setQ] = useState("");
   const [device, setDevice] = useState("");
   const [status, setStatus] = useState("");
@@ -52,22 +65,40 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
       (!status || c.status === status) &&
       (!from || day >= from) &&
       (!to || day <= to) &&
-      (!q || [c.accessName, deviceName(c.deviceRef), c.typeLabel, c.actor].some((x) => x.toLowerCase().includes(q.toLowerCase())))
+      (!q ||
+        [c.accessName, deviceName(c.deviceRef), c.typeLabel, c.actor].some((x) =>
+          x.toLowerCase().includes(q.toLowerCase()),
+        ))
     );
   });
 
   return (
-    <section aria-labelledby="codes-title" className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4 md:p-5">
+    <section
+      aria-labelledby="codes-title"
+      className="flex min-w-0 flex-col gap-3 rounded-2xl border bg-card p-4 md:p-5"
+    >
       <h2 id="codes-title" className="font-semibold">
-        Issued <span className="text-sm font-normal text-muted-foreground">({filtering ? `${shown.length} of ${codes.length}` : codes.length})</span>
+        Issued{" "}
+        <span className="text-sm font-normal text-muted-foreground">
+          ({filtering ? `${shown.length} of ${codes.length}` : codes.length})
+        </span>
       </h2>
 
       {codes.length > 0 && (
         <div className="flex flex-col gap-2">
           <label className="relative">
             <span className="sr-only">Search issued codes</span>
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name, device, type, creator" className={cn(field, "w-full pl-8")} />
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <input
+              type="search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Name, device, type, creator"
+              className={cn(field, "w-full pl-8")}
+            />
           </label>
           <div className="grid grid-cols-2 gap-2">
             <select aria-label="Device" value={device} onChange={(e) => setDevice(e.target.value)} className={field}>
@@ -88,11 +119,23 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
             </select>
             <label className="flex flex-col gap-0.5 text-xs text-muted-foreground">
               Created from
-              <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={field} />
+              <input
+                type="date"
+                value={from}
+                max={to || undefined}
+                onChange={(e) => setFrom(e.target.value)}
+                className={field}
+              />
             </label>
             <label className="flex flex-col gap-0.5 text-xs text-muted-foreground">
               to
-              <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={field} />
+              <input
+                type="date"
+                value={to}
+                min={from || undefined}
+                onChange={(e) => setTo(e.target.value)}
+                className={field}
+              />
             </label>
           </div>
           {filtering && (
@@ -119,7 +162,9 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
           No algoPINs yet.
         </div>
       ) : shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing matches these filters.</p>
+        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+          Nothing matches these filters.
+        </p>
       ) : (
         <ul className="flex flex-col divide-y rounded-xl border">
           {shown.slice(0, limit).map((c) => {
@@ -136,7 +181,14 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="truncate text-sm font-medium">{c.accessName}</span>
-                      <span title={c.statusNote} className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", s.tone, c.statusNote && "cursor-help")}>
+                      <span
+                        title={c.statusNote}
+                        className={cn(
+                          "shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium",
+                          s.tone,
+                          c.statusNote && "cursor-help",
+                        )}
+                      >
                         {s.label}
                       </span>
                     </span>
@@ -144,7 +196,13 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
                       {c.typeLabel} · {deviceName(c.deviceRef)} · created {fmt(Date.parse(c.createdAt))}
                     </span>
                   </span>
-                  <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")} aria-hidden />
+                  <ChevronDown
+                    className={cn(
+                      "size-4 shrink-0 text-muted-foreground transition-transform",
+                      expanded && "rotate-180",
+                    )}
+                    aria-hidden
+                  />
                 </button>
                 <AnimatePresence initial={false}>
                   {expanded && (
@@ -161,10 +219,13 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
                           Valid {fmt(c.startMs)}
                           {c.endMs !== undefined ? ` → ${fmt(c.endMs)}` : " onwards"} · variance {c.variance}
                         </p>
-                        {c.status === "needs_activation" && c.activateByMs && <p className="text-warning">Enter before {fmt(c.activateByMs)}</p>}
+                        {c.status === "needs_activation" && c.activateByMs && (
+                          <p className="text-warning">Enter before {fmt(c.activateByMs)}</p>
+                        )}
                         {c.firstUse && (
                           <p className="flex items-center gap-1 text-success">
-                            <CircleCheck className="size-3.5" aria-hidden /> Used on the device <RelativeTime iso={c.firstUse.at} /> ·{" "}
+                            <CircleCheck className="size-3.5" aria-hidden /> Used on the device{" "}
+                            <RelativeTime iso={c.firstUse.at} /> ·{" "}
                             <Code kind="log" value={c.firstUse.logType}>
                               log type {c.firstUse.logType}
                             </Code>
@@ -172,7 +233,12 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
                         )}
                         {c.deletion && (
                           <a href={`/jobs/${c.deletion.jobId}`} className="text-primary hover:underline">
-                            Delete job #{c.deletion.jobId}: {c.deletion.jobStatus === 0 ? "deleted" : c.deletion.jobStatus === 3 ? "PIN not found on the device" : c.deletion.state}
+                            Delete job #{c.deletion.jobId}:{" "}
+                            {c.deletion.jobStatus === 0
+                              ? "deleted"
+                              : c.deletion.jobStatus === 3
+                                ? "PIN not found on the device"
+                                : c.deletion.state}
                           </a>
                         )}
                         {c.error && <p className="text-destructive">{c.error}</p>}
@@ -190,7 +256,11 @@ export function AccessCodeList({ codes, names }: { codes: AccessCodeView[]; name
         </ul>
       )}
       {shown.length > limit && (
-        <button type="button" onClick={() => setLimit(limit + PAGE)} className="w-fit text-sm font-medium text-primary hover:underline">
+        <button
+          type="button"
+          onClick={() => setLimit(limit + PAGE)}
+          className="w-fit text-sm font-medium text-primary hover:underline"
+        >
           Show {Math.min(PAGE, shown.length - limit)} more
         </button>
       )}

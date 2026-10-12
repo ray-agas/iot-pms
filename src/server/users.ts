@@ -65,16 +65,32 @@ function temporaryPassword(): string {
 }
 
 export async function audit(actor: string, action: AuditAction, target?: string, detail?: string, db?: Db) {
-  await (db ?? (await getDb())).insert(auditEvents).values({ actor, action, target: target ?? null, detail: detail ?? null });
+  await (db ?? (await getDb()))
+    .insert(auditEvents)
+    .values({ actor, action, target: target ?? null, detail: detail ?? null });
 }
 
 export async function listAudit(limit = 50, db?: Db) {
-  const rows = await (db ?? (await getDb())).select().from(auditEvents).orderBy(desc(auditEvents.at), desc(auditEvents.id)).limit(limit);
-  return rows.map((r) => ({ id: r.id, at: r.at.toISOString(), actor: r.actor, action: r.action, target: r.target ?? undefined, detail: r.detail ?? undefined }));
+  const rows = await (db ?? (await getDb()))
+    .select()
+    .from(auditEvents)
+    .orderBy(desc(auditEvents.at), desc(auditEvents.id))
+    .limit(limit);
+  return rows.map((r) => ({
+    id: r.id,
+    at: r.at.toISOString(),
+    actor: r.actor,
+    action: r.action,
+    target: r.target ?? undefined,
+    detail: r.detail ?? undefined,
+  }));
 }
 
 export async function listUsers(db?: Db): Promise<User[]> {
-  const rows = await (db ?? (await getDb())).select().from(users).orderBy(desc(users.role), sql`lower(${users.username})`);
+  const rows = await (db ?? (await getDb()))
+    .select()
+    .from(users)
+    .orderBy(desc(users.role), sql`lower(${users.username})`);
   return rows.map(toUser);
 }
 
@@ -83,7 +99,8 @@ export async function findUserById(id: number, db?: Db): Promise<User | undefine
   return row ? toUser(row) : undefined;
 }
 
-const credentialOf = (userId: number) => and(eq(accounts.providerId, "credential"), eq(accounts.accountId, String(userId)));
+const credentialOf = (userId: number) =>
+  and(eq(accounts.providerId, "credential"), eq(accounts.accountId, String(userId)));
 
 /** Username + password check. Always runs bcrypt, so timing does not reveal whether the username exists. */
 export async function verifyPassword(username: string, password: string, db?: Db): Promise<User | undefined> {
@@ -101,7 +118,11 @@ export async function verifyPassword(username: string, password: string, db?: Db
 async function setPassword(d: Db, userId: number, password: string) {
   const hash = await bcrypt.hash(password, 12);
   const [existing] = await d.select({ id: accounts.id }).from(accounts).where(credentialOf(userId));
-  if (existing) await d.update(accounts).set({ password: hash, updatedAt: sql`now()` }).where(eq(accounts.id, existing.id));
+  if (existing)
+    await d
+      .update(accounts)
+      .set({ password: hash, updatedAt: sql`now()` })
+      .where(eq(accounts.id, existing.id));
   else await d.insert(accounts).values({ userId, providerId: "credential", accountId: String(userId), password: hash });
 }
 // Real bcrypt hash of a random value, made once: comparing against it costs the same as a real account.
@@ -109,7 +130,10 @@ let dummy: string | undefined;
 const dummyHash = () => (dummy ??= bcrypt.hashSync(crypto.randomUUID(), 12));
 
 export async function recordLogin(id: number, db?: Db) {
-  await (db ?? (await getDb())).update(users).set({ lastLoginAt: sql`now()` }).where(eq(users.id, id));
+  await (db ?? (await getDb()))
+    .update(users)
+    .set({ lastLoginAt: sql`now()` })
+    .where(eq(users.id, id));
 }
 
 export type AccountResult = { ok: true; user: User; temporaryPassword?: string } | { ok: false; reason: string };
@@ -123,7 +147,9 @@ export async function createUser(
   const username = input.username.trim();
   const email = input.email.trim().toLowerCase();
   const invalid =
-    checkUsername(username) ?? (ROLES.includes(input.role) ? undefined : "Unknown role") ?? (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? undefined : "An e-mail address is required");
+    checkUsername(username) ??
+    (ROLES.includes(input.role) ? undefined : "Unknown role") ??
+    (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? undefined : "An e-mail address is required");
   if (invalid) return { ok: false, reason: invalid };
   const password = temporaryPassword();
   try {
@@ -165,17 +191,31 @@ export async function updateUser(
   const d = db ?? (await getDb());
   const user = await findUserById(id, d);
   if (!user) return { ok: false, reason: "No such user" };
-  if (actor.id === id && (change.role || change.status)) return { ok: false, reason: "You cannot change your own role or status" };
+  if (actor.id === id && (change.role || change.status))
+    return { ok: false, reason: "You cannot change your own role or status" };
   if (change.role && !ROLES.includes(change.role)) return { ok: false, reason: "Unknown role" };
-  const losesSuperAdmin = user.role === "super_admin" && ((change.role && change.role !== "super_admin") || change.status === "disabled");
-  if (losesSuperAdmin && (await activeSuperAdmins(d, id)) === 0) return { ok: false, reason: "At least one active super-admin must remain" };
+  const losesSuperAdmin =
+    user.role === "super_admin" && ((change.role && change.role !== "super_admin") || change.status === "disabled");
+  if (losesSuperAdmin && (await activeSuperAdmins(d, id)) === 0)
+    return { ok: false, reason: "At least one active super-admin must remain" };
 
   const [row] = await d
     .update(users)
-    .set({ role: change.role, status: change.status, displayName: change.displayName?.trim() || undefined, updatedAt: sql`now()` }) // undefined = unchanged
+    .set({
+      role: change.role,
+      status: change.status,
+      displayName: change.displayName?.trim() || undefined,
+      updatedAt: sql`now()`,
+    }) // undefined = unchanged
     .where(eq(users.id, id))
     .returning();
-  const what = [change.role && `role ${user.role} → ${change.role}`, change.status && `status → ${change.status}`, change.displayName && "name"].filter(Boolean).join(", ");
+  const what = [
+    change.role && `role ${user.role} → ${change.role}`,
+    change.status && `status → ${change.status}`,
+    change.displayName && "name",
+  ]
+    .filter(Boolean)
+    .join(", ");
   await audit(actor.name, "user.updated", user.username, what, d);
   return { ok: true, user: toUser(row) };
 }
@@ -183,7 +223,11 @@ export async function updateUser(
 export async function resetPassword(id: number, actor: string, db?: Db): Promise<AccountResult> {
   const d = db ?? (await getDb());
   const password = temporaryPassword();
-  const [row] = await d.update(users).set({ mustChangePassword: true, updatedAt: sql`now()` }).where(eq(users.id, id)).returning();
+  const [row] = await d
+    .update(users)
+    .set({ mustChangePassword: true, updatedAt: sql`now()` })
+    .where(eq(users.id, id))
+    .returning();
   if (!row) return { ok: false, reason: "No such user" };
   await setPassword(d, id, password);
   await audit(actor, "user.password_reset", row.username, undefined, d);
@@ -197,7 +241,11 @@ export async function changeOwnPassword(id: number, current: string, next: strin
   if (!(await verifyPassword(user.username, current, d))) return { ok: false, reason: "Current password is wrong" };
   const weak = checkPassword(next, user.username) ?? (next === current ? "Choose a new password" : undefined);
   if (weak) return { ok: false, reason: weak };
-  const [row] = await d.update(users).set({ mustChangePassword: false, updatedAt: sql`now()` }).where(eq(users.id, id)).returning();
+  const [row] = await d
+    .update(users)
+    .set({ mustChangePassword: false, updatedAt: sql`now()` })
+    .where(eq(users.id, id))
+    .returning();
   await setPassword(d, id, next);
   await audit(user.username, "user.password_changed", user.username, undefined, d);
   return { ok: true, user: toUser(row) };
@@ -211,10 +259,22 @@ export async function ensureBootstrap(config: AuthConfig, db?: Db): Promise<"cre
   if (!config.fallback) return "no_fallback";
   const [row] = await d
     .insert(users)
-    .values({ username: config.fallback.username, displayName: config.fallback.username, email: breakGlassEmail(config.fallback.username), role: "super_admin", createdBy: "bootstrap" })
+    .values({
+      username: config.fallback.username,
+      displayName: config.fallback.username,
+      email: breakGlassEmail(config.fallback.username),
+      role: "super_admin",
+      createdBy: "bootstrap",
+    })
     .onConflictDoNothing()
     .returning();
-  if (row) await d.insert(accounts).values({ userId: row.id, providerId: "credential", accountId: String(row.id), password: config.fallback.passwordHash });
+  if (row)
+    await d.insert(accounts).values({
+      userId: row.id,
+      providerId: "credential",
+      accountId: String(row.id),
+      password: config.fallback.passwordHash,
+    });
   await audit("bootstrap", "user.created", config.fallback.username, "role super_admin (from .env fallback)", d);
   return "created";
 }
@@ -228,11 +288,27 @@ const breakGlassEmail = (username: string) => `${username.toLowerCase()}@break-g
  */
 export async function ensureBreakGlassUser(username: string, db?: Db): Promise<User> {
   const d = db ?? (await getDb());
-  const [existing] = await d.select().from(users).where(sql`lower(${users.username}) = lower(${username})`);
+  const [existing] = await d
+    .select()
+    .from(users)
+    .where(sql`lower(${users.username}) = lower(${username})`);
   if (existing) {
-    const [row] = await d.update(users).set({ role: "super_admin", status: "active", updatedAt: sql`now()` }).where(eq(users.id, existing.id)).returning();
+    const [row] = await d
+      .update(users)
+      .set({ role: "super_admin", status: "active", updatedAt: sql`now()` })
+      .where(eq(users.id, existing.id))
+      .returning();
     return toUser(row);
   }
-  const [row] = await d.insert(users).values({ username, displayName: username, email: breakGlassEmail(username), role: "super_admin", createdBy: "break-glass" }).returning();
+  const [row] = await d
+    .insert(users)
+    .values({
+      username,
+      displayName: username,
+      email: breakGlassEmail(username),
+      role: "super_admin",
+      createdBy: "break-glass",
+    })
+    .returning();
   return toUser(row);
 }

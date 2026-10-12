@@ -1,5 +1,18 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 import type { DeviceRole } from "../../lib/device-roles";
 
@@ -270,7 +283,6 @@ export const userScopes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.scope], name: "user_scopes_pkey" })],
 );
 
-
 /**
  * PIN vault (plan F4): every PIN the Access Platform creates, encrypted (src/server/crypto/pin-cipher.ts). Only a super-admin can
  * reveal one; reveals and revokes are audited. Status is derived from the linked access code or jobs.
@@ -296,7 +308,10 @@ export const pins = pgTable(
     revokedBy: text("revoked_by"),
     revokedAt: ts("revoked_at"),
   },
-  (t) => [index("pins_device_fingerprint").on(t.deviceId, t.fingerprint), check("pins_kind_check", sql`${t.kind} IN ('algopin', 'custom')`)],
+  (t) => [
+    index("pins_device_fingerprint").on(t.deviceId, t.fingerprint),
+    check("pins_kind_check", sql`${t.kind} IN ('algopin', 'custom')`),
+  ],
 );
 
 /**
@@ -387,7 +402,10 @@ export const accessPoints = pgTable(
     check("access_points_name_check", sql`${t.accessPoint} IN ('door', 'bed')`),
     check("access_points_method_check", sql`${t.method} IN ('standard', 'offline')`),
     check("access_points_next_action_check", sql`${t.nextAction} IN ('create', 'delete')`),
-    check("access_points_status_check", sql`${t.status} IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')`),
+    check(
+      "access_points_status_check",
+      sql`${t.status} IN ('pending', 'installed', 'updating', 'revoking', 'revoked', 'failed', 'unknown')`,
+    ),
   ],
 );
 

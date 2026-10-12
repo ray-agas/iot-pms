@@ -26,13 +26,18 @@ export const later = (seconds: number) => new Date(NOW.getTime() + seconds * 100
 
 type Call = [string, string, { jobType: number; jobData: Record<string, unknown> }];
 type AlgoCall = [string, string, { accessName: string; variance: number; startDate: string; endDate?: string }];
-export type FakeApi = { createPinJob: (...args: never[]) => Promise<{ jobId: string }>; createAlgoPin?: (...args: never[]) => Promise<{ pin: string; pinId?: string }> };
+export type FakeApi = {
+  createPinJob: (...args: never[]) => Promise<{ jobId: string }>;
+  createAlgoPin?: (...args: never[]) => Promise<{ pin: string; pinId?: string }>;
+};
 
 /**
  * Records every job and algoPIN igloohome is asked for. Jobs answer job-1, job-2 … unless `answer` says otherwise.
  * algoPINs are deterministic like the real ones (EXP-20260928-01 K8): the same lock, start and variance, the same PIN.
  */
-export function fakeIgloohome(answer: (n: number) => Promise<{ jobId: string }> = async (n) => ({ jobId: `job-${n}` })) {
+export function fakeIgloohome(
+  answer: (n: number) => Promise<{ jobId: string }> = async (n) => ({ jobId: `job-${n}` }),
+) {
   const calls: Call[] = [];
   const algoCalls: AlgoCall[] = [];
   return {
@@ -60,7 +65,11 @@ const s = (name: string) => `igloohomeapi/${name}`;
 
 export async function accessCabin() {
   const db = await openTestDb();
-  await recordSync([s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status"), s("algopin-hourly")], "root", db);
+  await recordSync(
+    [s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status"), s("algopin-hourly")],
+    "root",
+    db,
+  );
   await createCabin({ name: "Cabin-01" }, "root", db);
   await createCabin({ name: "Cabin-02" }, "root", db);
   const [c1, c2] = await listCabins(db);
@@ -86,16 +95,27 @@ const stay = (over: Record<string, unknown> = {}) => ({
 
 export async function issue(db: Db, over: Record<string, unknown> = {}, now = NOW) {
   const id = randomUUID();
-  const reply = await issueCredential(db, { id, body: stay(over), actor: "client:pms/scheduler", client: "pms" }, { now });
+  const reply = await issueCredential(
+    db,
+    { id, body: stay(over), actor: "client:pms/scheduler", client: "pms" },
+    { now },
+  );
   expect(reply.status).toBe(202);
   return id;
 }
 
-export const tick = (db: Db, api: FakeApi | undefined, now = NOW, enabled = true, algoPin = true) => runAccessTick({ db, now, enabled, algoPin, api });
+export const tick = (db: Db, api: FakeApi | undefined, now = NOW, enabled = true, algoPin = true) =>
+  runAccessTick({ db, now, enabled, algoPin, api });
 
 /** The lock's answer, as igloohome's job-complete webhook (type 3) stores it. */
 export const lockAnswers = (db: Db, jobId: string, jobStatus: number, at = NOW) =>
-  db.insert(webhookEvents).values({ receivedAt: at, dedupeKey: `wh-${jobId}`, eventType: 3, verification: "no_key", body: { event: { type: 3, data: { jobId, jobStatus } } } });
+  db.insert(webhookEvents).values({
+    receivedAt: at,
+    dedupeKey: `wh-${jobId}`,
+    eventType: 3,
+    verification: "no_key",
+    body: { event: { type: 3, data: { jobId, jobStatus } } },
+  });
 
 export async function vaultPin(db: Db, deviceId: string) {
   const [row] = await db.select().from(pins).where(eq(pins.deviceId, deviceId));
@@ -103,7 +123,11 @@ export async function vaultPin(db: Db, deviceId: string) {
 }
 
 export async function events(db: Db) {
-  return ((await readAccessFeed(db, new URLSearchParams())).body as { events: { type: string; credentialId: string | null; data: Record<string, unknown> }[] }).events;
+  return (
+    (await readAccessFeed(db, new URLSearchParams())).body as {
+      events: { type: string; credentialId: string | null; data: Record<string, unknown> }[];
+    }
+  ).events;
 }
 
 /** Issue on the door, send it, and let the lock confirm: an installed credential at `later(30)`. */

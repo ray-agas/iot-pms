@@ -86,19 +86,33 @@ const CABIN_CODE = /^[A-Z0-9][A-Z0-9-]{1,39}$/;
  * unchanged, null or "" = cleared. An Access Platform cabin needs its own zone: Access Platform windows are shown in the cabin's time, and the
  * property fallback is not good enough (the database checks this too).
  */
-export async function updateCabin(id: number, change: { cabinCode?: string | null; timeZone?: string | null }, actor: string, db?: Db): Promise<RegistryResult> {
+export async function updateCabin(
+  id: number,
+  change: { cabinCode?: string | null; timeZone?: string | null },
+  actor: string,
+  db?: Db,
+): Promise<RegistryResult> {
   const d = db ?? (await getDb());
   const [cabin] = await d.select().from(cabins).where(eq(cabins.id, id));
   if (!cabin) return { ok: false, reason: "No such cabin" };
   const cabinCode = change.cabinCode === undefined ? cabin.cabinCode : change.cabinCode?.trim().toUpperCase() || null;
   const timeZone = change.timeZone === undefined ? cabin.timeZone : change.timeZone?.trim() || null;
-  if (cabinCode && !CABIN_CODE.test(cabinCode)) return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
+  if (cabinCode && !CABIN_CODE.test(cabinCode))
+    return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
   if (timeZone && !validTimeZone(timeZone)) return { ok: false, reason: "Unknown time zone" };
   if (cabinCode && !timeZone) return { ok: false, reason: "An Access Platform cabin needs its own time zone" };
   if (cabin.cabinCode && cabinCode !== cabin.cabinCode) {
     // Bobobox PMS knows the cabin by this name; renaming it under a live stay would lose that stay's cabin.
-    const [live] = await d.select({ id: accessCredentials.id }).from(accessCredentials).where(and(eq(accessCredentials.cabinId, id), isNull(accessCredentials.revokedAt))).limit(1);
-    if (live) return { ok: false, reason: `${cabin.cabinCode} has live Access Platform credentials; its cabin code can't change` };
+    const [live] = await d
+      .select({ id: accessCredentials.id })
+      .from(accessCredentials)
+      .where(and(eq(accessCredentials.cabinId, id), isNull(accessCredentials.revokedAt)))
+      .limit(1);
+    if (live)
+      return {
+        ok: false,
+        reason: `${cabin.cabinCode} has live Access Platform credentials; its cabin code can't change`,
+      };
   }
   try {
     await d.update(cabins).set({ cabinCode, timeZone }).where(eq(cabins.id, id));
@@ -127,11 +141,16 @@ export interface CabinFromPms {
  * One cabin per cabin code, named "name · code" so two sites' "Cabin 01" never clash. Repeating is safe. A cabin switched
  * off keeps its row and devices (they and any stay refer to it) but is hidden from the PMS.
  */
-export async function syncCabin(input: CabinFromPms, actor: string, db?: Db): Promise<{ ok: true } | { ok: false; reason: string }> {
+export async function syncCabin(
+  input: CabinFromPms,
+  actor: string,
+  db?: Db,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
   const d = db ?? (await getDb());
   const name = input.name.trim();
   const siteName = input.siteName.trim();
-  if (!CABIN_CODE.test(input.cabinCode)) return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
+  if (!CABIN_CODE.test(input.cabinCode))
+    return { ok: false, reason: "Cabin code: 2–40 capital letters, digits or hyphens, e.g. SYD01-C07" };
   if (name.length < 1 || name.length > 60) return { ok: false, reason: "name: 1–60 characters" };
   if (siteName.length < 1 || siteName.length > 80) return { ok: false, reason: "siteName: 1–80 characters" };
   if (!validTimeZone(input.timeZone)) return { ok: false, reason: "Unknown time zone" };
@@ -139,8 +158,20 @@ export async function syncCabin(input: CabinFromPms, actor: string, db?: Db): Pr
   const [before] = await d.select().from(cabins).where(eq(cabins.cabinCode, input.cabinCode));
   if (before) await d.update(cabins).set(values).where(eq(cabins.id, before.id));
   else await d.insert(cabins).values({ ...values, cabinCode: input.cabinCode, createdBy: actor });
-  const changed = !before || before.name !== values.name || before.siteName !== siteName || before.timeZone !== input.timeZone || before.onSale !== input.onSale;
-  if (changed) await audit(actor, "cabin.synced", input.cabinCode, `${values.name}, ${siteName}, ${input.timeZone}${input.onSale ? "" : ", off sale"}`, d);
+  const changed =
+    !before ||
+    before.name !== values.name ||
+    before.siteName !== siteName ||
+    before.timeZone !== input.timeZone ||
+    before.onSale !== input.onSale;
+  if (changed)
+    await audit(
+      actor,
+      "cabin.synced",
+      input.cabinCode,
+      `${values.name}, ${siteName}, ${input.timeZone}${input.onSale ? "" : ", off sale"}`,
+      d,
+    );
   return { ok: true };
 }
 
@@ -155,7 +186,11 @@ export async function removeCabin(
   actor: string,
   db?: Db,
   now = new Date(),
-): Promise<{ ok: true; removed: boolean; devicesUnattached: number } | { ok: false; reason: "invalid_code" } | { ok: false; reason: "live_credential"; live: number }> {
+): Promise<
+  | { ok: true; removed: boolean; devicesUnattached: number }
+  | { ok: false; reason: "invalid_code" }
+  | { ok: false; reason: "live_credential"; live: number }
+> {
   const d = db ?? (await getDb());
   if (!CABIN_CODE.test(cabinCode)) return { ok: false, reason: "invalid_code" };
   return d.transaction(async (t) => {
@@ -175,16 +210,36 @@ export async function removeCabin(
         ),
       );
     if (live > 0) return { ok: false as const, reason: "live_credential" as const, live };
-    const credentialIds = (await tx.select({ id: accessCredentials.id }).from(accessCredentials).where(eq(accessCredentials.cabinId, cabin.id))).map((r) => r.id);
+    const credentialIds = (
+      await tx
+        .select({ id: accessCredentials.id })
+        .from(accessCredentials)
+        .where(eq(accessCredentials.cabinId, cabin.id))
+    ).map((r) => r.id);
     if (credentialIds.length > 0) {
-      const pinIds = (await tx.select({ id: accessPoints.pinId }).from(accessPoints).where(inArray(accessPoints.credentialId, credentialIds))).map((r) => r.id);
+      const pinIds = (
+        await tx
+          .select({ id: accessPoints.pinId })
+          .from(accessPoints)
+          .where(inArray(accessPoints.credentialId, credentialIds))
+      ).map((r) => r.id);
       await tx.delete(accessPoints).where(inArray(accessPoints.credentialId, credentialIds));
       if (pinIds.length > 0) await tx.delete(pins).where(inArray(pins.id, pinIds));
       await tx.delete(accessCredentials).where(inArray(accessCredentials.id, credentialIds));
     }
-    const unattached = await tx.update(managedDevices).set({ cabinId: null }).where(eq(managedDevices.cabinId, cabin.id)).returning({ id: managedDevices.id });
+    const unattached = await tx
+      .update(managedDevices)
+      .set({ cabinId: null })
+      .where(eq(managedDevices.cabinId, cabin.id))
+      .returning({ id: managedDevices.id });
     await tx.delete(cabins).where(eq(cabins.id, cabin.id)); // its link state goes with it (cascade)
-    await audit(actor, "cabin.removed", cabinCode, `${unattached.length} device${unattached.length === 1 ? "" : "s"} unattached, ${credentialIds.length} ended PIN${credentialIds.length === 1 ? "" : "s"} removed`, tx);
+    await audit(
+      actor,
+      "cabin.removed",
+      cabinCode,
+      `${unattached.length} device${unattached.length === 1 ? "" : "s"} unattached, ${credentialIds.length} ended PIN${credentialIds.length === 1 ? "" : "s"} removed`,
+      tx,
+    );
     return { ok: true as const, removed: true, devicesUnattached: unattached.length };
   });
 }
@@ -209,7 +264,8 @@ export async function adoptDevice(
 ): Promise<RegistryResult> {
   const d = db ?? (await getDb());
   if (input.role && !(input.role in DEVICE_ROLES)) return { ok: false, reason: "Unknown device role" };
-  if (input.cabinId !== undefined && !(await cabinExists(d, input.cabinId))) return { ok: false, reason: "No such cabin" };
+  if (input.cabinId !== undefined && !(await cabinExists(d, input.cabinId)))
+    return { ok: false, reason: "No such cabin" };
   try {
     await d.insert(managedDevices).values({
       deviceId: input.deviceId,
@@ -236,7 +292,13 @@ export type BundleResult = { ok: true; added: number; moved: number; warning?: s
  * Devices already managed are moved here; nothing is duplicated. A cabin that already has another Bridge is
  * allowed, with a warning (a cabin may get several Bridges later).
  */
-export async function adoptBundle(bridge: BundleItem, linked: BundleItem[], cabinId: number, actor: string, db?: Db): Promise<BundleResult> {
+export async function adoptBundle(
+  bridge: BundleItem,
+  linked: BundleItem[],
+  cabinId: number,
+  actor: string,
+  db?: Db,
+): Promise<BundleResult> {
   const d = db ?? (await getDb());
   if (bridge.kind !== "bridge") return { ok: false, reason: "Start from a Bridge" };
   if (![bridge, ...linked].every((i) => i.role in DEVICE_ROLES)) return { ok: false, reason: "Unknown device role" };
@@ -251,16 +313,45 @@ export async function adoptBundle(bridge: BundleItem, linked: BundleItem[], cabi
       const [existing] = await tx.select().from(managedDevices).where(eq(managedDevices.deviceId, item.deviceId));
       if (existing) {
         if (existing.cabinId === cabinId) continue;
-        await tx.update(managedDevices).set({ cabinId, updatedAt: sql`now()` }).where(eq(managedDevices.id, existing.id));
-        await audit(actor, "device.updated", redactDeviceId(item.deviceId), `moved to cabin ${cabin.name} (with its Bridge)`, tx as unknown as Db);
+        await tx
+          .update(managedDevices)
+          .set({ cabinId, updatedAt: sql`now()` })
+          .where(eq(managedDevices.id, existing.id));
+        await audit(
+          actor,
+          "device.updated",
+          redactDeviceId(item.deviceId),
+          `moved to cabin ${cabin.name} (with its Bridge)`,
+          tx as unknown as Db,
+        );
         moved++;
       } else {
-        await tx.insert(managedDevices).values({ deviceId: item.deviceId, name: item.name ?? null, kind: item.kind, model: item.model ?? null, cabinId, role: item.role, addedBy: actor });
-        await audit(actor, "device.added", redactDeviceId(item.deviceId), `cabin ${cabin.name} (with its Bridge)`, tx as unknown as Db);
+        await tx.insert(managedDevices).values({
+          deviceId: item.deviceId,
+          name: item.name ?? null,
+          kind: item.kind,
+          model: item.model ?? null,
+          cabinId,
+          role: item.role,
+          addedBy: actor,
+        });
+        await audit(
+          actor,
+          "device.added",
+          redactDeviceId(item.deviceId),
+          `cabin ${cabin.name} (with its Bridge)`,
+          tx as unknown as Db,
+        );
         added++;
       }
     }
-    await audit(actor, "cabin.bridge_adopted", redactDeviceId(bridge.deviceId), `cabin ${cabin.name}: ${added} added, ${moved} moved`, tx as unknown as Db);
+    await audit(
+      actor,
+      "cabin.bridge_adopted",
+      redactDeviceId(bridge.deviceId),
+      `cabin ${cabin.name}: ${added} added, ${moved} moved`,
+      tx as unknown as Db,
+    );
   });
   return { ok: true, added, moved, warning: others ? `${cabin.name} now has ${others + 1} Bridges` : undefined };
 }
@@ -294,7 +385,13 @@ async function otherBridgesIn(d: Db, cabinId: number, exceptDeviceId?: string) {
   const [{ n }] = await d
     .select({ n: count() })
     .from(managedDevices)
-    .where(and(eq(managedDevices.cabinId, cabinId), eq(managedDevices.kind, "bridge"), exceptDeviceId ? sql`${managedDevices.deviceId} <> ${exceptDeviceId}` : undefined));
+    .where(
+      and(
+        eq(managedDevices.cabinId, cabinId),
+        eq(managedDevices.kind, "bridge"),
+        exceptDeviceId ? sql`${managedDevices.deviceId} <> ${exceptDeviceId}` : undefined,
+      ),
+    );
   return n;
 }
 
@@ -309,8 +406,10 @@ export async function updateManaged(
   const [row] = await d.select().from(managedDevices).where(eq(managedDevices.id, id));
   if (!row) return { ok: false, reason: "No such managed device" };
   if (change.role && !(change.role in DEVICE_ROLES)) return { ok: false, reason: "Unknown device role" };
-  if (change.status && change.status !== "enabled" && change.status !== "disabled") return { ok: false, reason: "Unknown status" };
-  if (typeof change.cabinId === "number" && !(await cabinExists(d, change.cabinId))) return { ok: false, reason: "No such cabin" };
+  if (change.status && change.status !== "enabled" && change.status !== "disabled")
+    return { ok: false, reason: "Unknown status" };
+  if (typeof change.cabinId === "number" && !(await cabinExists(d, change.cabinId)))
+    return { ok: false, reason: "No such cabin" };
   await d
     .update(managedDevices)
     .set({ cabinId: change.cabinId, role: change.role, status: change.status, updatedAt: sql`now()` }) // undefined = unchanged
@@ -323,7 +422,11 @@ export async function updateManaged(
     .filter(Boolean)
     .join(", ");
   await audit(actor, "device.updated", redactDeviceId(row.deviceId), what, d);
-  return { ok: true, warning: typeof change.cabinId === "number" ? await bridgeWarning(d, row.kind, change.cabinId, row.deviceId) : undefined };
+  return {
+    ok: true,
+    warning:
+      typeof change.cabinId === "number" ? await bridgeWarning(d, row.kind, change.cabinId, row.deviceId) : undefined,
+  };
 }
 
 /** Stops managing a device. Nothing changes on igloohome; guards refuse it from now on. */
@@ -350,21 +453,35 @@ export async function importAllowlist(ids: string[], db?: Db): Promise<number | 
       .values(unique.map((deviceId) => ({ deviceId, addedBy: "import" })))
       .onConflictDoNothing();
   }
-  await audit("bootstrap", "registry.imported", undefined, `${unique.length} device(s) from IGLOOHOME_ALLOWED_DEVICE_IDS`, d);
+  await audit(
+    "bootstrap",
+    "registry.imported",
+    undefined,
+    `${unique.length} device(s) from IGLOOHOME_ALLOWED_DEVICE_IDS`,
+    d,
+  );
   return unique.length;
 }
 
 /** Fills name, kind, model and role for rows imported without them, from the live device list. */
 export async function backfillFromAccount(devices: VendorDevice[], db?: Db) {
   const d = db ?? (await getDb());
-  const missing = await d.select().from(managedDevices).where(sql`${managedDevices.kind} IS NULL`);
+  const missing = await d
+    .select()
+    .from(managedDevices)
+    .where(sql`${managedDevices.kind} IS NULL`);
   for (const row of missing) {
     const device = devices.find((x) => x.deviceId === row.deviceId);
     if (!device) continue;
     const s = toDeviceSnapshot(device, new Date().toISOString());
     await d
       .update(managedDevices)
-      .set({ name: s.name ?? null, kind: s.kind, model: s.modelName ?? s.modelPrefix, role: row.role ?? defaultRole(s.kind) })
+      .set({
+        name: s.name ?? null,
+        kind: s.kind,
+        model: s.modelName ?? s.modelPrefix,
+        role: row.role ?? defaultRole(s.kind),
+      })
       .where(and(eq(managedDevices.id, row.id), sql`${managedDevices.kind} IS NULL`));
   }
 }

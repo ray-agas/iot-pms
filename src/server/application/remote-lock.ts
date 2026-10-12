@@ -42,11 +42,17 @@ export async function remoteLockOptions(caller: Caller): Promise<Record<string, 
   const config = getIgloohomeConfig();
   if (!config) return {};
   const now = new Date();
-  const [targets, jobs, allowlist] = await Promise.all([loadTargets(), getDb().then((db) => recentJobs(db, now)), managedAllowlist()]);
+  const [targets, jobs, allowlist] = await Promise.all([
+    loadTargets(),
+    getDb().then((db) => recentJobs(db, now)),
+    managedAllowlist(),
+  ]);
   const out: Record<string, Record<LockAction, LockOption>> = {};
   // Locks and the switch (proven, G1). The keypad is left out: it has no motor, lock/unlock does nothing there.
   for (const t of targets.filter(
-    (x) => (x.kind === "lock" || x.kind === "switch" || x.kind === "keypad") && !provenUnsupported(x.kind, ["remote_lock", "remote_unlock"]),
+    (x) =>
+      (x.kind === "lock" || x.kind === "switch" || x.kind === "keypad") &&
+      !provenUnsupported(x.kind, ["remote_lock", "remote_unlock"]),
   )) {
     const decide = (action: LockAction): LockOption => {
       const d = checkHealthCheck({
@@ -71,11 +77,21 @@ export async function remoteLockOptions(caller: Caller): Promise<Record<string, 
   return out;
 }
 
-export function unlockLimit(jobs: { deviceId: string; kind: string; state: string; createdAt: string }[], deviceId: string, now: Date): string | undefined {
+export function unlockLimit(
+  jobs: { deviceId: string; kind: string; state: string; createdAt: string }[],
+  deviceId: string,
+  now: Date,
+): string | undefined {
   const recent = jobs.filter(
-    (j) => j.deviceId === deviceId && j.kind === "remote_unlock" && j.state !== "rejected" && now.getTime() - Date.parse(j.createdAt) < UNLOCK_LIMIT.windowMs,
+    (j) =>
+      j.deviceId === deviceId &&
+      j.kind === "remote_unlock" &&
+      j.state !== "rejected" &&
+      now.getTime() - Date.parse(j.createdAt) < UNLOCK_LIMIT.windowMs,
   );
-  return recent.length >= UNLOCK_LIMIT.count ? `${UNLOCK_LIMIT.count} unlocks on this lock in the last 10 minutes; wait before the next one` : undefined;
+  return recent.length >= UNLOCK_LIMIT.count
+    ? `${UNLOCK_LIMIT.count} unlocks on this lock in the last 10 minutes; wait before the next one`
+    : undefined;
 }
 
 export async function runRemoteLock(input: {
@@ -91,7 +107,11 @@ export async function runRemoteLock(input: {
   if (!config) return { ok: false, reason: "igloohome credentials are not set" };
   if (input.action !== "lock" && input.action !== "unlock") return { ok: false, reason: "Unknown action" };
   const reason = input.reason.trim();
-  const refused = await checkConfirmation({ reason, password: input.password }, { uid: input.uid, actor: input.actor }, { action: AUDITED[input.action], deviceRef: input.deviceRef });
+  const refused = await checkConfirmation(
+    { reason, password: input.password },
+    { uid: input.uid, actor: input.actor },
+    { action: AUDITED[input.action], deviceRef: input.deviceRef },
+  );
   if (refused) return { ok: false, reason: refused };
 
   const db = await getDb();
@@ -126,19 +146,42 @@ export async function runRemoteLock(input: {
   const place = await placeOf(target.device.deviceId);
   const [{ id }] = await db
     .insert(providerJobs)
-    .values({ createdAt: now, actor: input.actor, kind, jobType: decision.jobType, deviceId: target.device.deviceId, bridgeId: decision.bridgeId, state: "requested", experimental })
+    .values({
+      createdAt: now,
+      actor: input.actor,
+      kind,
+      jobType: decision.jobType,
+      deviceId: target.device.deviceId,
+      bridgeId: decision.bridgeId,
+      state: "requested",
+      experimental,
+    })
     .returning({ id: providerJobs.id });
-  await audit(input.actor, AUDITED[input.action], input.deviceRef, `${experimental ? `EXPERIMENT on ${target.kind} · ` : ""}${place} · job #${id} · ${reason}`);
+  await audit(
+    input.actor,
+    AUDITED[input.action],
+    input.deviceRef,
+    `${experimental ? `EXPERIMENT on ${target.kind} · ` : ""}${place} · job #${id} · ${reason}`,
+  );
 
   try {
     const created = await api.createLockJob(target.device.deviceId, decision.bridgeId, decision.jobType as 1 | 2);
-    await db.update(providerJobs).set({ state: "queued", providerJobId: created.jobId, httpStatus: 200 }).where(eq(providerJobs.id, id));
+    await db
+      .update(providerJobs)
+      .set({ state: "queued", providerJobId: created.jobId, httpStatus: 200 })
+      .where(eq(providerJobs.id, id));
     return { ok: true, id };
   } catch (error) {
     const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
     await db
       .update(providerJobs)
-      .set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message, retryAfterS: e.retryAfterSeconds ?? null })
+      .set({
+        state: e.status === undefined ? "unknown" : "rejected",
+        httpStatus: e.status ?? null,
+        errorCode: e.code,
+        errorMessage: e.message,
+        retryAfterS: e.retryAfterSeconds ?? null,
+      })
       .where(eq(providerJobs.id, id));
     return { ok: false, reason: e.message, id };
   }
@@ -178,7 +221,11 @@ export async function recentEmergencyActions(): Promise<EmergencyNotice[]> {
   const db = await getDb();
   const since = new Date(Date.now() - 24 * 3_600_000);
   const [events, managed, states] = await Promise.all([
-    db.select().from(auditEvents).where(and(inArray(auditEvents.action, ["device.unlocked", "device.locked"]), gte(auditEvents.at, since))).orderBy(desc(auditEvents.at)),
+    db
+      .select()
+      .from(auditEvents)
+      .where(and(inArray(auditEvents.action, ["device.unlocked", "device.locked"]), gte(auditEvents.at, since)))
+      .orderBy(desc(auditEvents.at)),
     db.select().from(managedDevices),
     db.select().from(deviceState),
   ]);
@@ -204,7 +251,9 @@ export async function recentEmergencyActions(): Promise<EmergencyNotice[]> {
     const ref = e.target ?? "";
     const later = events.some((x) => x.action === "device.locked" && x.target === e.target && x.at > e.at);
     const state = stateByRef.get(ref);
-    const reportedLocked = (state?.lockState === "locked" && state.fetchedAt > e.at) || (lockedAt.get(ref) ?? []).some((t) => t > e.at.getTime());
+    const reportedLocked =
+      (state?.lockState === "locked" && state.fetchedAt > e.at) ||
+      (lockedAt.get(ref) ?? []).some((t) => t > e.at.getTime());
     return {
       id: e.id,
       at: e.at.toISOString(),

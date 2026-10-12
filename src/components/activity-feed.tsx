@@ -42,26 +42,48 @@ function iconFor(item: FeedItem): LucideIcon {
 
 export function FeedRow({ item, names, fresh }: { item: FeedItem; names: DeviceNames; fresh?: boolean }) {
   const device = names[item.deviceDisplay];
-  const time = new Date(item.occurredAt).toLocaleTimeString("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
+  const time = new Date(item.occurredAt).toLocaleTimeString("en-GB", {
+    timeZone: TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   return (
     <div className={cn("relative flex gap-3 rounded-xl p-2.5 transition-colors", fresh && "bg-primary/5")}>
-      <span aria-hidden className={cn("relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full ring-1", TONE[item.tone])}>
+      <span
+        aria-hidden
+        className={cn(
+          "relative z-10 flex size-9 shrink-0 items-center justify-center rounded-full ring-1",
+          TONE[item.tone],
+        )}
+      >
         {createElement(iconFor(item), { className: "size-4" })}
       </span>
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
           {item.label}
-          {fresh && <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground uppercase">new</span>}
+          {fresh && (
+            <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground uppercase">
+              new
+            </span>
+          )}
         </p>
         <p className="truncate text-sm text-muted-foreground">
           {device?.name ?? item.deviceDisplay}
           {device?.modelName && <span className="hidden sm:inline"> · {device.modelName}</span>}
-          {item.bridgeDisplay && <span className="hidden sm:inline"> · via Bridge {names[item.bridgeDisplay]?.name ?? item.bridgeDisplay}</span>}
+          {item.bridgeDisplay && (
+            <span className="hidden sm:inline">
+              {" "}
+              · via Bridge {names[item.bridgeDisplay]?.name ?? item.bridgeDisplay}
+            </span>
+          )}
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           {item.pinFingerprint && (
-            <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground" title="PIN fingerprint (the PIN itself is never stored)">
+            <span
+              className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground"
+              title="PIN fingerprint (the PIN itself is never stored)"
+            >
               PIN #{item.pinFingerprint.slice(0, 6)}
             </span>
           )}
@@ -120,7 +142,9 @@ function dayLabel(key: string) {
 
 function merge(current: FeedItem[], incoming: FeedItem[]) {
   const seen = new Set(current.map((i) => i.key));
-  return [...incoming.filter((i) => !seen.has(i.key)), ...current].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  return [...incoming.filter((i) => !seen.has(i.key)), ...current].sort((a, b) =>
+    b.occurredAt.localeCompare(a.occurredAt),
+  );
 }
 
 /** Which Bridge an event belongs to: connection events are about the Bridge itself; lock logs and jobs came through one. */
@@ -180,7 +204,9 @@ export function ActivityFeed({
     async (reset = false) => {
       try {
         const after = reset ? 0 : lastRowId.current;
-        const response = await fetch(`/api/activity?after=${after}&system=${showSystem ? 1 : 0}`, { cache: "no-store" });
+        const response = await fetch(`/api/activity?after=${after}&system=${showSystem ? 1 : 0}`, {
+          cache: "no-store",
+        });
         if (!response.ok) throw new Error(String(response.status));
         const feed: Feed = await response.json();
         lastRowId.current = feed.lastRowId;
@@ -194,7 +220,9 @@ export function ActivityFeed({
         if (feed.items.length) {
           setItems((current) => merge(current, feed.items));
           setFresh(new Set(feed.items.map((i) => i.key)));
-          setAnnouncement(`${feed.items.length} new event${feed.items.length === 1 ? "" : "s"}: ${feed.items[0].label}`);
+          setAnnouncement(
+            `${feed.items.length} new event${feed.items.length === 1 ? "" : "s"}: ${feed.items[0].label}`,
+          );
         }
       } catch {
         setState("error");
@@ -232,19 +260,28 @@ export function ActivityFeed({
   }, [inBridgeAll]);
   const deviceActive = device !== "all" && devices.some(([id]) => id === device) ? device : "all";
   const inBridge = deviceActive === "all" ? inBridgeAll : inBridgeAll.filter((i) => i.deviceDisplay === deviceActive);
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.id, inBridge.filter((i) => matches(i, f.id)).length])), [inBridge]);
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map((f) => [f.id, inBridge.filter((i) => matches(i, f.id)).length])),
+    [inBridge],
+  );
   const visible = inBridge.filter((i) => matches(i, filter));
   const perBridge = useMemo(() => {
     const known = new Map(bridges.map((b) => [b.id, 0]));
     for (const i of items) known.set(bridgeOf(i), (known.get(bridgeOf(i)) ?? 0) + 1);
     return known;
   }, [items, bridges]);
-  const bridgeName = (id: string) => (id === NO_BRIDGE ? "No Bridge" : (bridges.find((b) => b.id === id)?.name ?? names[id]?.name ?? id));
+  const bridgeName = (id: string) =>
+    id === NO_BRIDGE ? "No Bridge" : (bridges.find((b) => b.id === id)?.name ?? names[id]?.name ?? id);
   // "All": one section per Bridge (known Bridges first, in topology order), each with its own day groups.
   const sections = useMemo(() => {
-    const order = [...bridges.map((b) => b.id), ...[...perBridge.keys()].filter((id) => !bridges.some((b) => b.id === id))];
+    const order = [
+      ...bridges.map((b) => b.id),
+      ...[...perBridge.keys()].filter((id) => !bridges.some((b) => b.id === id)),
+    ];
     return bridge === "all"
-      ? order.map((id) => ({ id, items: visible.filter((i) => bridgeOf(i) === id) })).filter((sec) => sec.items.length > 0)
+      ? order
+          .map((id) => ({ id, items: visible.filter((i) => bridgeOf(i) === id) }))
+          .filter((sec) => sec.items.length > 0)
       : [{ id: bridge, items: visible }];
   }, [bridge, bridges, perBridge, visible]);
 
@@ -254,8 +291,16 @@ export function ActivityFeed({
         {announcement}
       </p>
 
-      <div role="group" aria-label="Bridge" className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1">
-        {[{ id: "all", name: "All Bridges" } as BridgeChoice, ...bridges, ...(perBridge.get(NO_BRIDGE) ? [{ id: NO_BRIDGE, name: "No Bridge" }] : [])].map((b) => {
+      <div
+        role="group"
+        aria-label="Bridge"
+        className="-mx-4 -my-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1"
+      >
+        {[
+          { id: "all", name: "All Bridges" } as BridgeChoice,
+          ...bridges,
+          ...(perBridge.get(NO_BRIDGE) ? [{ id: NO_BRIDGE, name: "No Bridge" }] : []),
+        ].map((b) => {
           const active = bridge === b.id;
           return (
             <button
@@ -265,7 +310,9 @@ export function ActivityFeed({
               onClick={() => setBridge(b.id)}
               className={cn(
                 "flex h-11 shrink-0 items-center gap-2.5 rounded-xl border px-3.5 text-left text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                active ? "border-primary/50 bg-accent text-foreground" : "bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground",
+                active
+                  ? "border-primary/50 bg-accent text-foreground"
+                  : "bg-card text-muted-foreground hover:border-primary/30 hover:text-foreground",
               )}
             >
               <RadioTower className={cn("size-4", active ? "text-primary" : "")} aria-hidden />
@@ -282,7 +329,11 @@ export function ActivityFeed({
       </div>
 
       {devices.length > 1 && (
-        <div role="group" aria-label="Device" className="-mx-4 -my-1 flex gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1">
+        <div
+          role="group"
+          aria-label="Device"
+          className="-mx-4 -my-1 flex gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1"
+        >
           {[["all", inBridgeAll.length] as [string, number], ...devices].map(([id, n]) => {
             const active = deviceActive === id;
             const d = names[id];
@@ -294,7 +345,9 @@ export function ActivityFeed({
                 onClick={() => setDevice(id)}
                 className={cn(
                   "flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-sm outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                  active ? "border-primary/50 bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:text-foreground",
+                  active
+                    ? "border-primary/50 bg-primary/10 text-primary"
+                    : "bg-card text-muted-foreground hover:text-foreground",
                 )}
               >
                 {id !== "all" && d?.kind && <DeviceGlyph kind={d.kind} className="size-5 rounded [&_svg]:size-3" />}
@@ -307,7 +360,11 @@ export function ActivityFeed({
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="group" aria-label="Filter events" className="-mx-4 -my-1 flex gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1">
+        <div
+          role="group"
+          aria-label="Filter events"
+          className="-mx-4 -my-1 flex gap-1.5 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1"
+        >
           {FILTERS.map((f) => (
             <button
               key={f.id}
@@ -316,11 +373,17 @@ export function ActivityFeed({
               onClick={() => setFilter(f.id)}
               className={cn(
                 "relative flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
-                filter === f.id ? "text-primary-foreground" : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground",
+                filter === f.id
+                  ? "text-primary-foreground"
+                  : "bg-card text-muted-foreground ring-1 ring-border hover:text-foreground",
               )}
             >
               {filter === f.id && (
-                <motion.span layoutId="feed-filter" className="absolute inset-0 rounded-full bg-primary" transition={{ type: "spring", stiffness: 400, damping: 32 }} />
+                <motion.span
+                  layoutId="feed-filter"
+                  className="absolute inset-0 rounded-full bg-primary"
+                  transition={{ type: "spring", stiffness: 400, damping: 32 }}
+                />
               )}
               <span className="relative">{f.label}</span>
               <span className="relative text-xs tabular-nums opacity-70">{counts[f.id]}</span>
@@ -330,13 +393,17 @@ export function ActivityFeed({
         <div className="flex items-center gap-3">
           <LiveDot online={state === "live"} label={state === "live" ? "Live" : "Reconnecting…"} />
           <Button variant="outline" size="sm" aria-pressed={showSystem} onClick={toggleSystem}>
-            <Clock /> {showSystem ? "Hide" : "Show"} clock syncs{!showSystem && hiddenSystem > 0 ? ` (${hiddenSystem})` : ""}
+            <Clock /> {showSystem ? "Hide" : "Show"} clock syncs
+            {!showSystem && hiddenSystem > 0 ? ` (${hiddenSystem})` : ""}
           </Button>
         </div>
       </div>
 
       {visible.length === 0 ? (
-        <EmptyFeed filtered={inBridge.length > 0} bridge={bridge === "all" || inBridge.length > 0 ? undefined : bridgeName(bridge)} />
+        <EmptyFeed
+          filtered={inBridge.length > 0}
+          bridge={bridge === "all" || inBridge.length > 0 ? undefined : bridgeName(bridge)}
+        />
       ) : (
         <div className="flex flex-col gap-8">
           {sections.map((sec) => (
@@ -398,17 +465,22 @@ function DayGroups({ items, names, fresh }: { items: FeedItem[]; names: DeviceNa
 function EmptyFeed({ filtered, bridge }: { filtered: boolean; bridge?: string }) {
   return (
     <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed bg-card/50 px-6 py-14 text-center">
-      <span aria-hidden className="relative flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+      <span
+        aria-hidden
+        className="relative flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary"
+      >
         <span className="absolute inset-0 animate-ping rounded-2xl bg-primary/10 motion-reduce:animate-none" />
         <RadioTower className="size-6" />
       </span>
-      <p className="font-medium">{bridge ? `No events via ${bridge} yet` : filtered ? "Nothing matches this filter" : "Listening for events"}</p>
+      <p className="font-medium">
+        {bridge ? `No events via ${bridge} yet` : filtered ? "Nothing matches this filter" : "Listening for events"}
+      </p>
       <p className="max-w-sm text-sm text-muted-foreground">
         {bridge
           ? "Nothing has arrived through this Bridge since the webhook was set up. An offline Bridge sends no events."
           : filtered
-          ? "Try another filter."
-          : "Use a lock or the igloohome app. Events arrive by webhook, usually within 10 seconds, and appear here on their own."}
+            ? "Try another filter."
+            : "Use a lock or the igloohome app. Events arrive by webhook, usually within 10 seconds, and appear here on their own."}
       </p>
     </div>
   );

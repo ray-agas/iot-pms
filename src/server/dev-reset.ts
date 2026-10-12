@@ -8,14 +8,20 @@ import type { Db } from "./storage/db";
 const DELETING = new Set(["db", "cabins", "volume"]);
 
 /** Why a reset must not run here, or undefined when it may: a local database, not production, and --yes to delete. */
-export function checkReset(env: Record<string, string | undefined>, stage: string, flags: string[]): string | undefined {
-  if (env.ACCESS_PLATFORM_ENV === "production") return "refused: ACCESS_PLATFORM_ENV=production (dev:reset is for development only)";
+export function checkReset(
+  env: Record<string, string | undefined>,
+  stage: string,
+  flags: string[],
+): string | undefined {
+  if (env.ACCESS_PLATFORM_ENV === "production")
+    return "refused: ACCESS_PLATFORM_ENV=production (dev:reset is for development only)";
   let host = "";
   try {
     host = new URL(env.DATABASE_URL ?? "").hostname;
   } catch {}
   if (!["127.0.0.1", "localhost", "::1"].includes(host)) return "refused: DATABASE_URL is not on this machine";
-  if (DELETING.has(stage) && !flags.includes("--yes")) return `refused: "${stage}" deletes data; run it again with --yes`;
+  if (DELETING.has(stage) && !flags.includes("--yes"))
+    return `refused: "${stage}" deletes data; run it again with --yes`;
   return undefined;
 }
 
@@ -24,5 +30,10 @@ export function checkReset(env: Record<string, string | undefined>, stage: strin
  * migration record in drizzle. The database user owns both (it owns the database), so it can drop them.
  */
 export async function wipeDatabase(db: Db): Promise<void> {
-  for (const statement of ["DROP SCHEMA public CASCADE", "CREATE SCHEMA public", "DROP SCHEMA IF EXISTS drizzle CASCADE"]) await db.execute(sql.raw(statement));
+  for (const statement of [
+    "DROP SCHEMA public CASCADE",
+    "CREATE SCHEMA public",
+    "DROP SCHEMA IF EXISTS drizzle CASCADE",
+  ])
+    await db.execute(sql.raw(statement));
 }

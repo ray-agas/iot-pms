@@ -51,9 +51,7 @@
           "deviceName": "darderdoor",
           "batteryLevel": 60,
           "pairedAt": "2026-09-18T06:50:18+00:00",
-          "homeId": [
-            "PROP-1"
-          ],
+          "homeId": ["PROP-1"],
           "linkedDevices": []
         },
         {
@@ -88,9 +86,7 @@
           "deviceName": "Doorlock",
           "batteryLevel": 100,
           "pairedAt": "2026-09-16T12:01:48+00:00",
-          "homeId": [
-            "PROP-2"
-          ],
+          "homeId": ["PROP-2"],
           "linkedDevices": []
         },
         {
@@ -100,9 +96,7 @@
           "deviceName": "Keypad-Bedlock",
           "batteryLevel": 100,
           "pairedAt": "2026-09-16T11:58:51+00:00",
-          "homeId": [
-            "PROP-2"
-          ],
+          "homeId": ["PROP-2"],
           "linkedDevices": [
             {
               "id": "devint-SW1X••••••30",
@@ -118,9 +112,7 @@
           "deviceName": "switch-bedlock",
           "batteryLevel": 100,
           "pairedAt": "2026-09-16T11:43:07+00:00",
-          "homeId": [
-            "PROP-2"
-          ],
+          "homeId": ["PROP-2"],
           "linkedDevices": []
         }
       ]
@@ -141,9 +133,7 @@
           "deviceName": "darderdoor",
           "batteryLevel": 60,
           "pairedAt": "2026-09-18T06:50:18+00:00",
-          "homeId": [
-            "PROP-1"
-          ],
+          "homeId": ["PROP-1"],
           "linkedDevices": []
         },
         {
@@ -153,9 +143,7 @@
           "deviceName": "Doorlock",
           "batteryLevel": 100,
           "pairedAt": "2026-09-16T12:01:48+00:00",
-          "homeId": [
-            "PROP-2"
-          ],
+          "homeId": ["PROP-2"],
           "linkedDevices": []
         },
         {
@@ -165,9 +153,7 @@
           "deviceName": "Keypad-Bedlock",
           "batteryLevel": 100,
           "pairedAt": "2026-09-16T11:58:51+00:00",
-          "homeId": [
-            "PROP-2"
-          ],
+          "homeId": ["PROP-2"],
           "linkedDevices": [
             {
               "id": "devint-SW1X••••••30",
@@ -214,9 +200,7 @@
         "batteryLevel": 60,
         "pairedAt": "2026-09-18T06:50:18+00:00",
         "lockStatus": "LOCKED",
-        "homeId": [
-          "PROP-1"
-        ],
+        "homeId": ["PROP-1"],
         "linkedDevices": [],
         "lastSync": "2026-09-24T10:07:08.000Z"
       }
@@ -265,9 +249,7 @@
         "batteryLevel": 100,
         "pairedAt": "2026-09-16T12:01:48+00:00",
         "lockStatus": "UNLOCKED",
-        "homeId": [
-          "PROP-2"
-        ],
+        "homeId": ["PROP-2"],
         "linkedDevices": [],
         "lastSync": "2026-09-25T05:35:04.000Z"
       }
@@ -284,9 +266,7 @@
         "deviceName": "Keypad-Bedlock",
         "batteryLevel": 100,
         "pairedAt": "2026-09-16T11:58:51+00:00",
-        "homeId": [
-          "PROP-2"
-        ],
+        "homeId": ["PROP-2"],
         "linkedDevices": [
           {
             "id": "devint-SW1X••••••30",
@@ -310,9 +290,7 @@
         "batteryLevel": 100,
         "pairedAt": "2026-09-16T11:43:07+00:00",
         "lockStatus": "UNLOCKED",
-        "homeId": [
-          "PROP-2"
-        ],
+        "homeId": ["PROP-2"],
         "linkedDevices": [],
         "lastSync": "2026-09-25T05:36:36.000Z"
       }
@@ -368,9 +346,7 @@
             "deviceName": "darderdoor",
             "batteryLevel": 60,
             "pairedAt": "2026-09-18T06:50:18+00:00",
-            "homeId": [
-              "PROP-1"
-            ],
+            "homeId": ["PROP-1"],
             "linkedDevices": []
           }
         ]
@@ -391,9 +367,7 @@
             "deviceName": "Doorlock",
             "batteryLevel": 100,
             "pairedAt": "2026-09-16T12:01:48+00:00",
-            "homeId": [
-              "PROP-2"
-            ],
+            "homeId": ["PROP-2"],
             "linkedDevices": []
           },
           {
@@ -403,9 +377,7 @@
             "deviceName": "Keypad-Bedlock",
             "batteryLevel": 100,
             "pairedAt": "2026-09-16T11:58:51+00:00",
-            "homeId": [
-              "PROP-2"
-            ],
+            "homeId": ["PROP-2"],
             "linkedDevices": [
               {
                 "id": "devint-SW1X••••••30",
@@ -421,9 +393,7 @@
             "deviceName": "switch-bedlock",
             "batteryLevel": 100,
             "pairedAt": "2026-09-16T11:43:07+00:00",
-            "homeId": [
-              "PROP-2"
-            ],
+            "homeId": ["PROP-2"],
             "linkedDevices": []
           }
         ]

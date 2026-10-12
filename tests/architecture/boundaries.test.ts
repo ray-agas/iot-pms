@@ -17,8 +17,12 @@ describe("the domain", () => {
 
 describe("pages and components", () => {
   test("never touch the database or the vendor's client; pure vendor helpers are fine (engineer copy)", () => {
-    expect(one("src/app/(dashboard)/devices/page.tsx", "@/server/storage/db")).toEqual(["pages and components never touch the database"]);
-    expect(one("src/components/x.tsx", "@/server/igloohome/client")).toEqual(["pages and components never call the vendor directly"]);
+    expect(one("src/app/(dashboard)/devices/page.tsx", "@/server/storage/db")).toEqual([
+      "pages and components never touch the database",
+    ]);
+    expect(one("src/components/x.tsx", "@/server/igloohome/client")).toEqual([
+      "pages and components never call the vendor directly",
+    ]);
     expect(violations({ "src/components/x.tsx": 'import type { X } from "@/server/storage/schema";' }).length).toBe(1); // type imports count
     expect(one("src/components/x.tsx", "@/server/igloohome/redaction")).toEqual([]);
     expect(one("src/app/(dashboard)/devices/page.tsx", "@/server/application/dashboard")).toEqual([]);
@@ -31,8 +35,12 @@ describe("pages and components", () => {
 
 describe("the contract layer and the scripts", () => {
   test("never use the staff pages' views", () => {
-    expect(one("src/server/access-platform/cabins.ts", "../application/dashboard")).toEqual(["the contract layer and the scripts never use the staff pages' views"]);
-    expect(one("scripts/access-worker.ts", "@/server/application/dashboard")).toEqual(["the contract layer and the scripts never use the staff pages' views"]);
+    expect(one("src/server/access-platform/cabins.ts", "../application/dashboard")).toEqual([
+      "the contract layer and the scripts never use the staff pages' views",
+    ]);
+    expect(one("scripts/access-worker.ts", "@/server/application/dashboard")).toEqual([
+      "the contract layer and the scripts never use the staff pages' views",
+    ]);
     expect(one("src/server/access-platform/worker.ts", "../application/pin-jobs")).toEqual([]); // shared use cases are fine
   });
 });

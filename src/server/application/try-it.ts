@@ -24,7 +24,12 @@ export const TRY_IT_PARAMS = {
   listPinCapableDevices: z.object({ limit }),
   getDevice: z.object({ deviceId: deviceRef }),
   listActivity: z.object({ deviceId: deviceRef, limit }),
-  getJob: z.object({ jobId: z.string().trim().regex(/^[0-9a-f]{24}$/i, "24 hex characters (MongoDB ObjectId)") }),
+  getJob: z.object({
+    jobId: z
+      .string()
+      .trim()
+      .regex(/^[0-9a-f]{24}$/i, "24 hex characters (MongoDB ObjectId)"),
+  }),
 } as const;
 
 export type TryItOperation = keyof typeof TRY_IT_PARAMS;
@@ -50,11 +55,20 @@ export function isTryItOperation(operation: string): operation is TryItOperation
 export type ResolveDevice = (displayId: string) => Promise<string | undefined>;
 
 /** Validates and runs one catalog operation. Returns the parsed body, redacted and with device IDs masked. */
-export async function runTryIt(api: IgloohomeClient, resolveDevice: ResolveDevice, operation: string, raw: Record<string, unknown>) {
-  if (!isTryItOperation(operation)) throw new ProviderError("forbidden_operation", `"${operation}" is not a Try-it operation`);
+export async function runTryIt(
+  api: IgloohomeClient,
+  resolveDevice: ResolveDevice,
+  operation: string,
+  raw: Record<string, unknown>,
+) {
+  if (!isTryItOperation(operation))
+    throw new ProviderError("forbidden_operation", `"${operation}" is not a Try-it operation`);
   const parsed = TRY_IT_PARAMS[operation].safeParse(raw);
   if (!parsed.success) {
-    throw new ProviderError("validation", parsed.error.issues.map((i) => `${i.path.join(".") || "params"}: ${i.message}`).join("; "));
+    throw new ProviderError(
+      "validation",
+      parsed.error.issues.map((i) => `${i.path.join(".") || "params"}: ${i.message}`).join("; "),
+    );
   }
   const p = parsed.data as Record<string, string | number | undefined>;
   const device = async () => {

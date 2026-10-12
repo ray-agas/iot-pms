@@ -18,22 +18,40 @@ const CEILING = [...READ_SCOPES, s("algopin-onetime"), s("algopin-hourly"), s("g
 describe("effective scopes", () => {
   test("super-admin gets the whole ceiling; others get reads plus assigned, never beyond the ceiling", () => {
     expect(effectiveScopes("super_admin", [], CEILING)).toEqual([...CEILING].sort());
-    expect(effectiveScopes("operator", [s("algopin-onetime"), s("unlock-bridge-proxied-job")], CEILING)).toEqual([...READ_SCOPES, s("algopin-onetime")].sort());
+    expect(effectiveScopes("operator", [s("algopin-onetime"), s("unlock-bridge-proxied-job")], CEILING)).toEqual(
+      [...READ_SCOPES, s("algopin-onetime")].sort(),
+    );
     expect(effectiveScopes(undefined, [s("algopin-onetime")], CEILING)).toEqual([]);
   });
 
   test("refusals say whether the user or our client lacks the scope", () => {
-    expect(scopeDenial(s("algopin-hourly"), { scopes: READ_SCOPES, ceiling: CEILING })).toContain("a super-admin can grant it");
-    expect(scopeDenial(s("algopin-daily"), { scopes: READ_SCOPES, ceiling: CEILING })).toContain("does not grant our client");
+    expect(scopeDenial(s("algopin-hourly"), { scopes: READ_SCOPES, ceiling: CEILING })).toContain(
+      "a super-admin can grant it",
+    );
+    expect(scopeDenial(s("algopin-daily"), { scopes: READ_SCOPES, ceiling: CEILING })).toContain(
+      "does not grant our client",
+    );
     expect(scopeDenial(undefined, { scopes: [], ceiling: [] })).toBeUndefined();
   });
 
   test("an operator without algopin-hourly is refused before any call; health checks need their job scope", () => {
     const caller = { scopes: effectiveScopes("operator", [s("algopin-onetime")], CEILING), ceiling: CEILING };
     const algo = (scope: string) =>
-      checkAlgoPinIssue({ role: "operator", enabled: true, allowlist: ["IGB401lock01"], deviceId: "IGB401lock01", algoPinCapable: true, grantedScopes: caller.scopes, ceiling: caller.ceiling, scope });
+      checkAlgoPinIssue({
+        role: "operator",
+        enabled: true,
+        allowlist: ["IGB401lock01"],
+        deviceId: "IGB401lock01",
+        algoPinCapable: true,
+        grantedScopes: caller.scopes,
+        ceiling: caller.ceiling,
+        scope,
+      });
     expect(algo(s("algopin-onetime"))).toEqual({ allowed: true });
-    expect(algo(s("algopin-hourly"))).toMatchObject({ allowed: false, reason: expect.stringContaining("algopin-hourly") });
+    expect(algo(s("algopin-hourly"))).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining("algopin-hourly"),
+    });
 
     const battery = checkHealthCheck({
       role: "operator",
@@ -47,7 +65,10 @@ describe("effective scopes", () => {
       recentJobs: [],
       now: new Date(),
     });
-    expect(battery).toMatchObject({ allowed: false, reason: expect.stringContaining("get-battery-level-bridge-proxied-job") });
+    expect(battery).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining("get-battery-level-bridge-proxied-job"),
+    });
   });
 });
 
@@ -56,22 +77,45 @@ describe("scope storage", () => {
     const db = await openTestDb();
     expect((await getCeiling(db)).source).toBe("env");
     await recordSync(CEILING, "root", db);
-    expect(await recordSync([...CEILING, s("update-device")], "root", db)).toEqual({ added: [s("update-device")], removed: [] });
-    expect(await getCeiling(db)).toMatchObject({ source: "sync", syncedBy: "root", scopes: [...CEILING, s("update-device")].sort() });
-    expect((await listAudit(5, db))[0]).toMatchObject({ action: "scopes.synced", detail: expect.stringContaining("+update-device") });
+    expect(await recordSync([...CEILING, s("update-device")], "root", db)).toEqual({
+      added: [s("update-device")],
+      removed: [],
+    });
+    expect(await getCeiling(db)).toMatchObject({
+      source: "sync",
+      syncedBy: "root",
+      scopes: [...CEILING, s("update-device")].sort(),
+    });
+    expect((await listAudit(5, db))[0]).toMatchObject({
+      action: "scopes.synced",
+      detail: expect.stringContaining("+update-device"),
+    });
   });
 
   test("assigning: read scopes are implicit, unknown ones refused, super-admins not editable, changes audited", async () => {
     const db = await openTestDb();
     const hash = bcrypt.hashSync("x-long-password", 4);
     await ensureBootstrap({ fallback: { username: "root", passwordHash: hash, role: "super_admin" } } as never, db);
-    const op = await createUser({ username: "ops", displayName: "", role: "operator", email: "ops@bobobox.com" }, "root", db);
+    const op = await createUser(
+      { username: "ops", displayName: "", role: "operator", email: "ops@bobobox.com" },
+      "root",
+      db,
+    );
     if (!op.ok) throw new Error(op.reason);
 
-    expect(await setUserScopes(op.user.id, [s("algopin-onetime"), s("get-devices")], "root", db)).toEqual({ ok: true, scopes: [s("algopin-onetime")] });
+    expect(await setUserScopes(op.user.id, [s("algopin-onetime"), s("get-devices")], "root", db)).toEqual({
+      ok: true,
+      scopes: [s("algopin-onetime")],
+    });
     expect(await assignedScopes(op.user.id, db)).toEqual([s("algopin-onetime")]);
-    expect(await setUserScopes(op.user.id, ["igloohomeapi/made-up"], "root", db)).toMatchObject({ ok: false, reason: expect.stringContaining("made-up") });
-    expect(await setUserScopes(1, [s("algopin-onetime")], "root", db)).toMatchObject({ ok: false, reason: expect.stringContaining("super-admin") });
+    expect(await setUserScopes(op.user.id, ["igloohomeapi/made-up"], "root", db)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("made-up"),
+    });
+    expect(await setUserScopes(1, [s("algopin-onetime")], "root", db)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("super-admin"),
+    });
 
     await setUserScopes(op.user.id, [s("algopin-hourly")], "root", db);
     const event = (await listAudit(10, db)).find((e) => e.action === "user.scopes_changed");
@@ -85,7 +129,9 @@ describe("tokens", () => {
     const bodies: string[] = [];
     const fetchImpl = (async (_url: string, init: RequestInit) => {
       bodies.push(String(init.body));
-      return new Response(JSON.stringify({ access_token: "t", expires_in: 86400, token_type: "Bearer" }), { status: 200 });
+      return new Response(JSON.stringify({ access_token: "t", expires_in: 86400, token_type: "Bearer" }), {
+        status: 200,
+      });
     }) as unknown as typeof fetch;
     return { bodies, fetchImpl };
   };

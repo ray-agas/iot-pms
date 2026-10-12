@@ -17,7 +17,8 @@ export interface BridgeSignalRow {
 export const SIGNAL_NOTE: Record<BridgeSignal, string> = {
   connection_event: "From igloohome's last Bridge connection event (webhook type 10).",
   lock_logs: "The Bridge uploaded lock logs (webhook type 5), which it can only do while online.",
-  rejected_offline: 'igloohome refused a job for this Bridge with 406 "Unable to contact bridge as it appears to be offline".',
+  rejected_offline:
+    'igloohome refused a job for this Bridge with 406 "Unable to contact bridge as it appears to be offline".',
 };
 
 /** Newest signal per Bridge. */

@@ -70,7 +70,10 @@ export const activityPageSchema = pageSchema(activitySchema);
 export const jobCreatedSchema = z.looseObject({ jobId: z.string().min(1) });
 
 // H17–H20 success: {"pin":"7541869","pinId":"EE4421C77G9F512D"} (DOC). The PIN never leaves the use case unredacted.
-export const algoPinCreatedSchema = z.looseObject({ pin: z.string().regex(/^\d{4,12}$/), pinId: z.string().optional() });
+export const algoPinCreatedSchema = z.looseObject({
+  pin: z.string().regex(/^\d{4,12}$/),
+  pinId: z.string().optional(),
+});
 
 export const jobStatusSchema = z.looseObject({
   jobId: z.string(),

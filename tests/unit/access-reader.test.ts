@@ -9,7 +9,19 @@ import type { Db } from "@/server/storage/db";
 import { pins, providerJobs, webhookEvents } from "@/server/storage/schema";
 import { addAccessPoint, getCredential } from "@/server/access-platform/credentials";
 
-import { BRIDGE, DOOR, KEYPAD, NOW, events, fakeIgloohome, installedDoor, later, lockAnswers, tick, accessCabin } from "../helpers/access-platform";
+import {
+  BRIDGE,
+  DOOR,
+  KEYPAD,
+  NOW,
+  events,
+  fakeIgloohome,
+  installedDoor,
+  later,
+  lockAnswers,
+  tick,
+  accessCabin,
+} from "../helpers/access-platform";
 
 // Plan step 7 (docs/contracts/access-platform-v1.md §5.2, §6): the worker reads stored webhooks (intake only stores, rule 12) and
 // reports credential.used from lock logs, and cabin.connectivity_changed from the Bridge's signals.
@@ -19,11 +31,17 @@ beforeAll(() => {
   process.env.ACCESS_PLATFORM_PIN_KEY = randomBytes(32).toString("base64");
 });
 
-const fingerprintOf = async (db: Db, deviceId: string) => (await db.select().from(pins).where(eq(pins.deviceId, deviceId)))[0].fingerprint;
+const fingerprintOf = async (db: Db, deviceId: string) =>
+  (await db.select().from(pins).where(eq(pins.deviceId, deviceId)))[0].fingerprint;
 const at = (seconds: number) => Math.floor(later(seconds).getTime() / 1000);
 
 /** A lock-log upload (webhook type 5) as the intake stores it: PINs already replaced by fingerprints. */
-function lockLogs(db: Db, deviceId: string, logs: Record<string, unknown>[], opts: { verification?: string; receivedAt?: Date } = {}) {
+function lockLogs(
+  db: Db,
+  deviceId: string,
+  logs: Record<string, unknown>[],
+  opts: { verification?: string; receivedAt?: Date } = {},
+) {
   return db.insert(webhookEvents).values({
     receivedAt: opts.receivedAt ?? later(200),
     dedupeKey: randomUUID(),
@@ -32,7 +50,12 @@ function lockLogs(db: Db, deviceId: string, logs: Record<string, unknown>[], opt
     productType: 1,
     bridgeId: BRIDGE,
     verification: opts.verification ?? "no_key",
-    body: { payload: { event: { id: randomUUID(), type: 5, data: { activityLogs: logs }, proxyId: BRIDGE }, product: { id: deviceId, type: 1 } } },
+    body: {
+      payload: {
+        event: { id: randomUUID(), type: 5, data: { activityLogs: logs }, proxyId: BRIDGE },
+        product: { id: deviceId, type: 1 },
+      },
+    },
   });
 }
 /** A Bridge connection event (webhook type 10). */
@@ -56,10 +79,15 @@ describe("credential.used (§5.2)", () => {
     const { api } = fakeIgloohome();
     const id = await installedDoor(db, api);
     const fp = await fingerprintOf(db, DOOR);
-    await lockLogs(db, DOOR, [{ keyId: 1, logType: 13, entryDate: at(100) }, { keyId: 0, logType: 19, entryDate: at(100), pinFingerprint: fp }]);
+    await lockLogs(db, DOOR, [
+      { keyId: 1, logType: 13, entryDate: at(100) },
+      { keyId: 0, logType: 19, entryDate: at(100), pinFingerprint: fp },
+    ]);
     await tick(db, api, later(210));
     await tick(db, api, later(220)); // read once
-    await lockLogs(db, DOOR, [{ keyId: 0, logType: 19, entryDate: at(300), pinFingerprint: fp }], { verification: "valid" });
+    await lockLogs(db, DOOR, [{ keyId: 0, logType: 19, entryDate: at(300), pinFingerprint: fp }], {
+      verification: "valid",
+    });
     await tick(db, api, later(310));
 
     expect((await used(db)).map((e) => [e.credentialId, e.data])).toEqual([
@@ -94,7 +122,9 @@ describe("credential.used (§5.2)", () => {
     await tick(db, api, later(60));
     await lockLogs(db, KEYPAD, [{ logType: 19, entryDate: at(120), pinFingerprint: await fingerprintOf(db, KEYPAD) }]);
     await tick(db, api, later(210));
-    expect((await used(db)).map((e) => e.data)).toEqual([{ accessPoint: "bed", usedAt: later(120).toISOString(), firstUse: true, verified: false }]);
+    expect((await used(db)).map((e) => e.data)).toEqual([
+      { accessPoint: "bed", usedAt: later(120).toISOString(), firstUse: true, verified: false },
+    ]);
   });
 });
 
@@ -106,7 +136,16 @@ describe("cabin.connectivity_changed (§6)", () => {
     await lockLogs(db, DOOR, [{ logType: 13, entryDate: at(5) }], { receivedAt: later(10) }); // lock logs = online
     await tick(db, api, later(20));
     await tick(db, api, later(30)); // unchanged: nothing more
-    await db.insert(providerJobs).values({ createdAt: later(40), actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId: BRIDGE, state: "rejected", errorCode: "bridge_offline" });
+    await db.insert(providerJobs).values({
+      createdAt: later(40),
+      actor: "root",
+      kind: "lock_status",
+      jobType: 10,
+      deviceId: DOOR,
+      bridgeId: BRIDGE,
+      state: "rejected",
+      errorCode: "bridge_offline",
+    });
     await tick(db, api, later(50)); // offline for 10 s: held
     await tick(db, api, later(100)); // offline for 60 s: reported
 
@@ -124,11 +163,22 @@ describe("cabin.connectivity_changed (§6)", () => {
     const lab = (await listCabins(db)).find((s) => s.name === "Lab")!;
     await adoptDevice({ deviceId: "EB1X01labbrg", kind: "bridge", cabinId: lab.id, role: "bridge" }, "root", db);
     for (const bridgeId of [BRIDGE, "EB1X01labbrg"])
-      await db.insert(providerJobs).values({ createdAt: NOW, actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId, state: "rejected", errorCode: "bridge_offline" });
+      await db.insert(providerJobs).values({
+        createdAt: NOW,
+        actor: "root",
+        kind: "lock_status",
+        jobType: 10,
+        deviceId: DOOR,
+        bridgeId,
+        state: "rejected",
+        errorCode: "bridge_offline",
+      });
     const { api } = fakeIgloohome();
     await tick(db, api, later(60));
     const reported = await links(db);
-    expect(reported.map((e) => [(e as unknown as { cabinCode: string }).cabinCode, e.data])).toEqual([["SYD01-C01", { state: "offline", since: NOW.toISOString(), signal: "command_refused" }]]);
+    expect(reported.map((e) => [(e as unknown as { cabinCode: string }).cabinCode, e.data])).toEqual([
+      ["SYD01-C01", { state: "offline", since: NOW.toISOString(), signal: "command_refused" }],
+    ]);
   });
 
   test("a blip is not reported: offline is held for 60 s and dropped if online comes back first (bench B1)", async () => {

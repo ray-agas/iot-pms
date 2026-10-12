@@ -40,12 +40,20 @@ export function showcaseEnabled(s: { environment: AppEnvironment; algoPin: boole
 
 /** The route's wiring: the settings and the vendor client as the machine caller. */
 export async function showcaseOfflinePinsNow(db: Db, id: string, actor: string, now: Date): Promise<AccessReply> {
-  const enabled = showcaseEnabled({ environment: getAppEnvironment(), algoPin: Boolean(getIgloohomeConfig()?.enableAlgoPin) });
-  return showcaseOfflinePins(db, id, actor, { now, enabled, api: enabled ? igloohomeAs((await machineCaller(db)).scopes) : undefined });
+  const enabled = showcaseEnabled({
+    environment: getAppEnvironment(),
+    algoPin: Boolean(getIgloohomeConfig()?.enableAlgoPin),
+  });
+  return showcaseOfflinePins(db, id, actor, {
+    now,
+    enabled,
+    api: enabled ? igloohomeAs((await machineCaller(db)).scopes) : undefined,
+  });
 }
 
 export async function showcaseOfflinePins(db: Db, id: string, actor: string, deps: ShowcaseDeps): Promise<AccessReply> {
-  if (!deps.enabled) return accessError(404, "SHOWCASE_OFF", "Offline PINs next to the custom PIN are a showcase in development only");
+  if (!deps.enabled)
+    return accessError(404, "SHOWCASE_OFF", "Offline PINs next to the custom PIN are a showcase in development only");
   const [c] = /^[0-9a-f-]{36}$/i.test(id)
     ? await db
         .select({ credential: accessCredentials, timeZone: cabins.timeZone })
@@ -60,7 +68,8 @@ export async function showcaseOfflinePins(db: Db, id: string, actor: string, dep
     .from(accessPoints)
     .where(and(eq(accessPoints.credentialId, c.credential.id), inArray(accessPoints.status, ["installed", "updating"])))
     .orderBy(asc(accessPoints.id));
-  if (aps.length === 0) return accessError(409, "NOT_INSTALLED", "No access point has the custom PIN on its lock yet", true);
+  if (aps.length === 0)
+    return accessError(409, "NOT_INSTALLED", "No access point has the custom PIN on its lock yet", true);
 
   const tz = c.timeZone!; // required with a ref (cabins_ref_needs_time_zone)
   const window = outwardHours(c.credential.validFrom.getTime(), c.credential.validUntil.getTime(), tz);
@@ -69,13 +78,26 @@ export async function showcaseOfflinePins(db: Db, id: string, actor: string, dep
   for (const ap of aps) {
     const got = await offlinePin(db, deps, actor, ap.deviceId, c.credential.label, window, tz);
     if ("pin" in got)
-      values.push({ accessPoint: ap.accessPoint, pin: got.pin, effectiveFrom: new Date(window.startMs).toISOString(), effectiveUntil: new Date(window.endMs).toISOString() });
+      values.push({
+        accessPoint: ap.accessPoint,
+        pin: got.pin,
+        effectiveFrom: new Date(window.startMs).toISOString(),
+        effectiveUntil: new Date(window.endMs).toISOString(),
+      });
     else missing.push({ accessPoint: ap.accessPoint, reason: got.reason });
   }
   return { status: 200, body: { credentialId: c.credential.id, values, missing } };
 }
 
-async function offlinePin(db: Db, deps: ShowcaseDeps, actor: string, deviceId: string, accessName: string, window: { startMs: number; endMs: number }, tz: string): Promise<{ pin: string } | { reason: string }> {
+async function offlinePin(
+  db: Db,
+  deps: ShowcaseDeps,
+  actor: string,
+  deviceId: string,
+  accessName: string,
+  window: { startMs: number; endMs: number },
+  tz: string,
+): Promise<{ pin: string } | { reason: string }> {
   const { now } = deps;
   const caller = await machineCaller(db);
   const decision = checkAlgoPinIssue({
@@ -94,7 +116,15 @@ async function offlinePin(db: Db, deps: ShowcaseDeps, actor: string, deviceId: s
   const end = nowIn(tz, window.endMs);
   for (let variance = 1; variance <= VARIANCES; variance++) {
     const check = checkAlgoPin(
-      { type: "hourly", accessName, variance, startDate: start.date, startHour: start.hour, endDate: end.date, endHour: end.hour },
+      {
+        type: "hourly",
+        accessName,
+        variance,
+        startDate: start.date,
+        startHour: start.hour,
+        endDate: end.date,
+        endHour: end.hour,
+      },
       { now: now.getTime(), timeZone: tz },
     );
     if (!check.body) return { reason: Object.values(check.errors).join("; ") };
@@ -120,11 +150,22 @@ async function offlinePin(db: Db, deps: ShowcaseDeps, actor: string, deviceId: s
       created = await deps.api.createAlgoPin(deviceId, "hourly", check.body);
     } catch (error) {
       const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
-      await db.update(algopinRequests).set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message }).where(eq(algopinRequests.id, code.id));
+      await db
+        .update(algopinRequests)
+        .set({
+          state: e.status === undefined ? "unknown" : "rejected",
+          httpStatus: e.status ?? null,
+          errorCode: e.code,
+          errorMessage: e.message,
+        })
+        .where(eq(algopinRequests.id, code.id));
       return { reason: "refused" };
     }
     const fingerprint = vaultFingerprint(created.pin);
-    await db.update(algopinRequests).set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 }).where(eq(algopinRequests.id, code.id));
+    await db
+      .update(algopinRequests)
+      .set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 })
+      .where(eq(algopinRequests.id, code.id));
     if (await deletedBeforeOf(fingerprint, deviceId, now, db)) continue; // dead on this lock: the next variance
     return { pin: created.pin };
   }

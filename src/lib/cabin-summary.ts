@@ -50,7 +50,10 @@ export function summarize(room: DeviceGroupView, events: Record<string, LastEven
     lowBattery,
     lastEvent,
     attention,
-    search: [room.name, room.siteName, room.subtitle, ...all.map((d) => d.name), ...all.map((d) => d.id)].filter(Boolean).join(" ").toLowerCase(),
+    search: [room.name, room.siteName, room.subtitle, ...all.map((d) => d.name), ...all.map((d) => d.id)]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase(),
   };
 }
 
@@ -68,7 +71,8 @@ export function filterCabins(rows: CabinSummary[], f: CabinFilter): CabinSummary
     if (f.site && r.site !== f.site) return false;
     if (f.bridge === "online" && !r.bridges.some((b) => b.online === true)) return false;
     if (f.bridge === "offline" && !r.bridges.some((b) => b.online === false)) return false;
-    if (f.bridge === "none" && !(r.bridges.length === 0 || r.bridges.every((b) => b.online === undefined))) return false;
+    if (f.bridge === "none" && !(r.bridges.length === 0 || r.bridges.every((b) => b.online === undefined)))
+      return false;
     if (f.attention && r.attention.length === 0) return false;
     return true;
   });
@@ -90,6 +94,9 @@ export function groupBySite(rows: CabinSummary[]): { site: string; rows: CabinSu
 
 /** Watch list from the URL: known, numeric cabin ids, first `max` only, sorted (a stable cache key). */
 export function parseWatch(value: string | undefined, known: number[], max: number): number[] {
-  const ids = (value ?? "").split(",").map(Number).filter((id) => Number.isInteger(id) && known.includes(id));
+  const ids = (value ?? "")
+    .split(",")
+    .map(Number)
+    .filter((id) => Number.isInteger(id) && known.includes(id));
   return [...new Set(ids)].slice(0, max).sort((a, b) => a - b);
 }

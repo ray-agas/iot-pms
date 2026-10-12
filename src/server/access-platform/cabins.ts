@@ -20,11 +20,20 @@ export interface AccessCabin {
 }
 
 /** Vendor-neutral names for how Access Platform learned the link state (contract §6, which lists these values). */
-export const CONNECTIVITY_SIGNALS = { connection_event: "link_report", lock_logs: "lock_activity", rejected_offline: "command_refused" } as const;
+export const CONNECTIVITY_SIGNALS = {
+  connection_event: "link_report",
+  lock_logs: "lock_activity",
+  rejected_offline: "command_refused",
+} as const;
 const SIGNAL = CONNECTIVITY_SIGNALS;
 
 export async function listAccessCabins(db: Db, onlyCode?: string): Promise<AccessCabin[]> {
-  return (await loadCabins(db, onlyCode)).map(({ cabinCode, timeZone, accessPoints, connectivity }) => ({ cabinCode, timeZone, accessPoints, connectivity }));
+  return (await loadCabins(db, onlyCode)).map(({ cabinCode, timeZone, accessPoints, connectivity }) => ({
+    cabinCode,
+    timeZone,
+    accessPoints,
+    connectivity,
+  }));
 }
 
 /** Every Access Platform cabin's link state and the signal it came from; the worker compares it with the last one it reported. */
@@ -36,13 +45,26 @@ async function loadCabins(db: Db, onlyCode?: string) {
   const rows = await db
     .select({ id: cabins.id, cabinCode: cabins.cabinCode, timeZone: cabins.timeZone })
     .from(cabins)
-    .where(and(eq(cabins.onSale, true), onlyCode === undefined ? isNotNull(cabins.cabinCode) : eq(cabins.cabinCode, onlyCode.toUpperCase())))
+    .where(
+      and(
+        eq(cabins.onSale, true),
+        onlyCode === undefined ? isNotNull(cabins.cabinCode) : eq(cabins.cabinCode, onlyCode.toUpperCase()),
+      ),
+    )
     .orderBy(asc(cabins.cabinCode));
   if (rows.length === 0) return [];
   const devices = await db
     .select({ cabinId: managedDevices.cabinId, deviceId: managedDevices.deviceId, role: managedDevices.role })
     .from(managedDevices)
-    .where(and(inArray(managedDevices.cabinId, rows.map((r) => r.id)), eq(managedDevices.status, "enabled")));
+    .where(
+      and(
+        inArray(
+          managedDevices.cabinId,
+          rows.map((r) => r.id),
+        ),
+        eq(managedDevices.status, "enabled"),
+      ),
+    );
   const bridges = await latestBridgeStatus(db);
 
   return rows.map((cabin) => {
@@ -62,7 +84,11 @@ async function loadCabins(db: Db, onlyCode?: string) {
       timeZone: cabin.timeZone!, // required with a cabin code (cabins_cabin_code_needs_time_zone)
       accessPoints,
       connectivity: newest
-        ? { state: newest.online ? ("online" as const) : ("offline" as const), since: newest.since, signal: SIGNAL[newest.signal] as string | null }
+        ? {
+            state: newest.online ? ("online" as const) : ("offline" as const),
+            since: newest.since,
+            signal: SIGNAL[newest.signal] as string | null,
+          }
         : { state: "unknown" as const, since: null, signal: null },
     };
   });

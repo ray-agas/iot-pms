@@ -24,7 +24,10 @@ afterAll(async () => {
 });
 
 const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const seqs = async () => ((await readAccessFeed(db, new URLSearchParams())).body as { events: { seq: number; type: string }[] }).events.map((e) => [e.seq, e.type]);
+const seqs = async () =>
+  ((await readAccessFeed(db, new URLSearchParams())).body as { events: { seq: number; type: string }[] }).events.map(
+    (e) => [e.seq, e.type],
+  );
 
 it.skipIf(!enabled)("a reader never sees a later event while an earlier one is uncommitted (no gaps)", async () => {
   const now = new Date();

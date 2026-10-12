@@ -1,6 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { adoptDevice, createCabin, listManaged, listCabins, updateManaged, updateCabin } from "@/server/application/device-registry";
+import {
+  adoptDevice,
+  createCabin,
+  listManaged,
+  listCabins,
+  updateManaged,
+  updateCabin,
+} from "@/server/application/device-registry";
 import type { Db } from "@/server/storage/db";
 import { providerJobs, webhookEvents, accessKeys } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
@@ -14,8 +21,12 @@ import { openTestDb } from "../helpers/db";
 
 const ALL = ["cabins:read", "credentials:write", "credentials:read", "credentials:reveal", "events:read"];
 
-const call = (db: Db, headers: Record<string, string>, scope: AccessScope, fn = async () => ({ status: 200, body: { ok: true } })) =>
-  accessHandle(new Request("http://localhost/api/access/v1/cabins", { headers }), scope, fn, { db });
+const call = (
+  db: Db,
+  headers: Record<string, string>,
+  scope: AccessScope,
+  fn = async () => ({ status: 200, body: { ok: true } }),
+) => accessHandle(new Request("http://localhost/api/access/v1/cabins", { headers }), scope, fn, { db });
 const bearer = (key: string) => ({ authorization: `Bearer ${key}` });
 
 describe("Access Platform machine keys", () => {
@@ -33,12 +44,24 @@ describe("Access Platform machine keys", () => {
 
   test("scopes and client names are checked; at most two active keys per client (rotation)", async () => {
     const db = await openTestDb();
-    expect(await createKey({ client: "pms", scopes: ["cabins:read", "doors:open"] }, "cli", db)).toEqual({ ok: false, reason: "Unknown scope: doors:open" });
-    expect(await createKey({ client: "pms", scopes: [] }, "cli", db)).toEqual({ ok: false, reason: "At least one scope" });
-    expect(await createKey({ client: "PMS app", scopes: ALL }, "cli", db)).toMatchObject({ ok: false, reason: expect.stringContaining("Client name") });
+    expect(await createKey({ client: "pms", scopes: ["cabins:read", "doors:open"] }, "cli", db)).toEqual({
+      ok: false,
+      reason: "Unknown scope: doors:open",
+    });
+    expect(await createKey({ client: "pms", scopes: [] }, "cli", db)).toEqual({
+      ok: false,
+      reason: "At least one scope",
+    });
+    expect(await createKey({ client: "PMS app", scopes: ALL }, "cli", db)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("Client name"),
+    });
     const first = await createKey({ client: "pms", scopes: ALL }, "cli", db);
     expect(await createKey({ client: "pms", scopes: ALL }, "cli", db)).toMatchObject({ ok: true });
-    expect(await createKey({ client: "pms", scopes: ALL }, "cli", db)).toEqual({ ok: false, reason: "pms already has 2 active keys; revoke one first" });
+    expect(await createKey({ client: "pms", scopes: ALL }, "cli", db)).toEqual({
+      ok: false,
+      reason: "pms already has 2 active keys; revoke one first",
+    });
     if (!first.ok) throw new Error(first.reason);
     expect(await revokeKey(first.id, "cli", db)).toEqual({ ok: true });
     expect(await revokeKey(first.id, "cli", db)).toEqual({ ok: false, reason: "No such active key" });
@@ -70,7 +93,9 @@ describe("Access Platform request handling (§2, §7.1)", () => {
     const none = await call(db, { "x-request-id": "req-1" }, "cabins:read");
     expect(none.status).toBe(401);
     expect(none.headers.get("x-request-id")).toBe("req-1");
-    expect(await none.json()).toEqual({ error: { code: "UNAUTHENTICATED", message: expect.any(String), retryable: false, requestId: "req-1" } });
+    expect(await none.json()).toEqual({
+      error: { code: "UNAUTHENTICATED", message: expect.any(String), retryable: false, requestId: "req-1" },
+    });
 
     expect((await call(db, bearer("access_wrong"), "cabins:read")).status).toBe(401);
 
@@ -85,7 +110,9 @@ describe("Access Platform request handling (§2, §7.1)", () => {
     if (!created.ok) throw new Error(created.reason);
     let seen: unknown;
     const res = await accessHandle(
-      new Request("http://localhost/api/access/v1/cabins", { headers: { ...bearer(created.key), "x-actor": "scheduler" } }),
+      new Request("http://localhost/api/access/v1/cabins", {
+        headers: { ...bearer(created.key), "x-actor": "scheduler" },
+      }),
       "cabins:read",
       async (ctx) => {
         seen = { client: ctx.client, actor: ctx.actor };
@@ -142,16 +169,49 @@ describe("GET /cabins (§4.1, §4.2)", () => {
   test("lists Access Platform cabins only: door = its door lock, bed = a keypad with a switch; unknown connectivity without signals", async () => {
     const db = await registry();
     expect(await listAccessCabins(db)).toEqual([
-      { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"], connectivity: { state: "unknown", since: null, signal: null } },
-      { cabinCode: "SYD01-C02", timeZone: "Australia/Sydney", accessPoints: ["door"], connectivity: { state: "unknown", since: null, signal: null } },
+      {
+        cabinCode: "SYD01-C01",
+        timeZone: "Australia/Sydney",
+        accessPoints: ["door", "bed"],
+        connectivity: { state: "unknown", since: null, signal: null },
+      },
+      {
+        cabinCode: "SYD01-C02",
+        timeZone: "Australia/Sydney",
+        accessPoints: ["door"],
+        connectivity: { state: "unknown", since: null, signal: null },
+      },
     ]);
   });
 
   test("connectivity is the newest Bridge signal, named as in contract §6: lock logs = online, a 406 refusal = offline", async () => {
     const db = await registry();
-    await db.insert(webhookEvents).values({ receivedAt: new Date("2026-09-30T08:00:00Z"), dedupeKey: "e1", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} });
-    await db.insert(webhookEvents).values({ receivedAt: new Date("2026-09-30T07:00:00Z"), dedupeKey: "e2", eventType: 5, bridgeId: BRIDGE2, verification: "no_key", body: {} });
-    await db.insert(providerJobs).values({ createdAt: new Date("2026-09-30T09:00:00Z"), actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR2, bridgeId: BRIDGE2, state: "rejected", errorCode: "bridge_offline" });
+    await db.insert(webhookEvents).values({
+      receivedAt: new Date("2026-09-30T08:00:00Z"),
+      dedupeKey: "e1",
+      eventType: 5,
+      bridgeId: BRIDGE,
+      verification: "no_key",
+      body: {},
+    });
+    await db.insert(webhookEvents).values({
+      receivedAt: new Date("2026-09-30T07:00:00Z"),
+      dedupeKey: "e2",
+      eventType: 5,
+      bridgeId: BRIDGE2,
+      verification: "no_key",
+      body: {},
+    });
+    await db.insert(providerJobs).values({
+      createdAt: new Date("2026-09-30T09:00:00Z"),
+      actor: "root",
+      kind: "lock_status",
+      jobType: 10,
+      deviceId: DOOR2,
+      bridgeId: BRIDGE2,
+      state: "rejected",
+      errorCode: "bridge_offline",
+    });
     const [c1, c2] = await listAccessCabins(db);
     expect(c1.connectivity).toEqual({ state: "online", since: "2026-09-30T08:00:00.000Z", signal: "lock_activity" });
     expect(c2.connectivity).toEqual({ state: "offline", since: "2026-09-30T09:00:00.000Z", signal: "command_refused" });

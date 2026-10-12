@@ -14,13 +14,26 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => (s
 getAppEnvironment(); // refuse to start without ACCESS_PLATFORM_ENV, like the web app
 const db = await getDb();
 const enabled = Boolean(getIgloohomeConfig()?.enablePinJobs);
-console.info(`[access-worker] started; PIN jobs ${enabled ? "ON: pending Access Platform credentials will be written to their locks" : "off (IGLOOHOME_ENABLE_PIN_JOBS is not true)"}`);
+console.info(
+  `[access-worker] started; PIN jobs ${enabled ? "ON: pending Access Platform credentials will be written to their locks" : "off (IGLOOHOME_ENABLE_PIN_JOBS is not true)"}`,
+);
 
 while (!stopping) {
   try {
     const caller = await machineCaller(db);
-    const result = await runAccessTick({ db, now: new Date(), enabled, algoPin: Boolean(getIgloohomeConfig()?.enableAlgoPin), api: igloohomeAs(caller.scopes) });
-    if (Object.values(result).some(Boolean)) console.info(`[access-worker] ${Object.entries(result).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+    const result = await runAccessTick({
+      db,
+      now: new Date(),
+      enabled,
+      algoPin: Boolean(getIgloohomeConfig()?.enableAlgoPin),
+      api: igloohomeAs(caller.scopes),
+    });
+    if (Object.values(result).some(Boolean))
+      console.info(
+        `[access-worker] ${Object.entries(result)
+          .map(([k, n]) => `${k} ${n}`)
+          .join(", ")}`,
+      );
   } catch (error) {
     console.error("[access-worker] tick failed:", (error as Error)?.name ?? "error"); // never the message: it may quote vendor text
   }

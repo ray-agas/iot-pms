@@ -31,7 +31,16 @@ const BRIDGE = "EB1X01bridge";
 const NOW = new Date("2026-09-27T10:00:00Z");
 
 const guard = (allowlist: string[]) =>
-  checkHealthCheck({ role: "super_admin", enabled: true, allowlist, kind: "lock_battery", device: { id: LOCK, kind: "lock" }, bridgeId: BRIDGE, recentJobs: [], now: NOW });
+  checkHealthCheck({
+    role: "super_admin",
+    enabled: true,
+    allowlist,
+    kind: "lock_battery",
+    device: { id: LOCK, kind: "lock" },
+    bridgeId: BRIDGE,
+    recentJobs: [],
+    now: NOW,
+  });
 
 describe("device registry", () => {
   test("the env allowlist is imported once, then never again (even after removing everything)", async () => {
@@ -45,10 +54,16 @@ describe("device registry", () => {
 
   test("guards refuse unmanaged and disabled devices; enabled ones pass", async () => {
     const db = await openTestDb();
-    expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: false, reason: expect.stringContaining("not managed by the Access Platform") });
+    expect(guard(await managedAllowlist(db))).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining("not managed by the Access Platform"),
+    });
 
     await adoptDevice({ deviceId: LOCK, kind: "lock" }, "root", db);
-    expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: false, reason: expect.stringContaining("Bridge is not managed") });
+    expect(guard(await managedAllowlist(db))).toMatchObject({
+      allowed: false,
+      reason: expect.stringContaining("Bridge is not managed"),
+    });
     await adoptDevice({ deviceId: BRIDGE, kind: "bridge" }, "root", db);
     expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: true });
 
@@ -56,7 +71,14 @@ describe("device registry", () => {
     await updateManaged(lock.id, { status: "disabled" }, "root", db);
     expect(guard(await managedAllowlist(db))).toMatchObject({ allowed: false });
     expect(
-      checkAlgoPinIssue({ role: "super_admin", enabled: true, allowlist: await managedAllowlist(db), deviceId: LOCK, algoPinCapable: true, grantedScopes: [] }),
+      checkAlgoPinIssue({
+        role: "super_admin",
+        enabled: true,
+        allowlist: await managedAllowlist(db),
+        deviceId: LOCK,
+        algoPinCapable: true,
+        grantedScopes: [],
+      }),
     ).toMatchObject({ allowed: false });
   });
 
@@ -65,7 +87,10 @@ describe("device registry", () => {
     expect(await createCabin({ name: "Cabin A-01" }, "root", db)).toEqual({ ok: true });
     const [cabin] = await listCabins(db);
     expect(await adoptDevice({ deviceId: LOCK, kind: "lock", cabinId: cabin.id }, "root", db)).toEqual({ ok: true });
-    expect(await adoptDevice({ deviceId: LOCK, kind: "lock" }, "root", db)).toEqual({ ok: false, reason: "This device is already managed" });
+    expect(await adoptDevice({ deviceId: LOCK, kind: "lock" }, "root", db)).toEqual({
+      ok: false,
+      reason: "This device is already managed",
+    });
     const [row] = await listManaged(db);
     expect(row).toMatchObject({ role: "door_lock", status: "enabled", cabinId: cabin.id, addedBy: "root" });
 
@@ -76,7 +101,13 @@ describe("device registry", () => {
     await removeManaged(row.id, "root", db);
 
     const events = await listAudit(20, db);
-    expect(events.map((e) => e.action)).toEqual(["device.removed", "device.updated", "device.updated", "device.added", "cabin.created"]);
+    expect(events.map((e) => e.action)).toEqual([
+      "device.removed",
+      "device.updated",
+      "device.updated",
+      "device.added",
+      "cabin.created",
+    ]);
     expect(events.find((e) => e.action === "device.added")?.detail).toBe("cabin Cabin A-01");
     expect(JSON.stringify(events)).not.toContain(LOCK); // full device IDs never reach the audit panel
   });
@@ -85,11 +116,17 @@ describe("device registry", () => {
     const db = await openTestDb();
     expect(await createCabin({ name: "Room 101" }, "root", db)).toEqual({ ok: true });
     expect(await createCabin({ name: "room 101" }, "root", db)).toMatchObject({ ok: false });
-    expect(await createCabin({ name: "Pod", timeZone: "Mars/Olympus" }, "root", db)).toMatchObject({ ok: false, reason: "Unknown time zone" });
+    expect(await createCabin({ name: "Pod", timeZone: "Mars/Olympus" }, "root", db)).toMatchObject({
+      ok: false,
+      reason: "Unknown time zone",
+    });
 
     const [room] = await listCabins(db);
     await adoptDevice({ deviceId: LOCK, kind: "lock", cabinId: room.id }, "root", db);
-    expect(await deleteCabin(room.id, "root", db)).toMatchObject({ ok: false, reason: "Move or remove its 1 device first" });
+    expect(await deleteCabin(room.id, "root", db)).toMatchObject({
+      ok: false,
+      reason: "Move or remove its 1 device first",
+    });
     await removeManaged((await listManaged(db))[0].id, "root", db);
     expect(await deleteCabin(room.id, "root", db)).toEqual({ ok: true });
   });
@@ -102,14 +139,28 @@ describe("device registry", () => {
     const NEEDS_ZONE = { ok: false, reason: "An Access Platform cabin needs its own time zone" };
 
     expect(await updateCabin(c1.id, { cabinCode: "SYD01-C01" }, "root", db)).toEqual(NEEDS_ZONE); // the property's zone is not enough
-    expect(await updateCabin(c1.id, { cabinCode: " syd01-c01 ", timeZone: "Australia/Sydney" }, "root", db)).toEqual({ ok: true });
+    expect(await updateCabin(c1.id, { cabinCode: " syd01-c01 ", timeZone: "Australia/Sydney" }, "root", db)).toEqual({
+      ok: true,
+    });
     expect((await listCabins(db))[0]).toMatchObject({ cabinCode: "SYD01-C01", timeZone: "Australia/Sydney" });
 
-    expect(await updateCabin(c2.id, { cabinCode: "SYD01-C01" }, "root", db)).toEqual({ ok: false, reason: 'Cabin code "SYD01-C01" is already used' });
-    expect(await updateCabin(c2.id, { cabinCode: "SYD 01" }, "root", db)).toMatchObject({ ok: false, reason: expect.stringContaining("capital letters, digits or hyphens") });
+    expect(await updateCabin(c2.id, { cabinCode: "SYD01-C01" }, "root", db)).toEqual({
+      ok: false,
+      reason: 'Cabin code "SYD01-C01" is already used',
+    });
+    expect(await updateCabin(c2.id, { cabinCode: "SYD 01" }, "root", db)).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("capital letters, digits or hyphens"),
+    });
     expect(await updateCabin(c1.id, { timeZone: null }, "root", db)).toEqual(NEEDS_ZONE);
-    expect(await updateCabin(c1.id, { timeZone: "Mars/Olympus" }, "root", db)).toEqual({ ok: false, reason: "Unknown time zone" });
-    expect(await updateCabin(999, { cabinCode: "SYD01-C09" }, "root", db)).toEqual({ ok: false, reason: "No such cabin" });
+    expect(await updateCabin(c1.id, { timeZone: "Mars/Olympus" }, "root", db)).toEqual({
+      ok: false,
+      reason: "Unknown time zone",
+    });
+    expect(await updateCabin(999, { cabinCode: "SYD01-C09" }, "root", db)).toEqual({
+      ok: false,
+      reason: "No such cabin",
+    });
 
     expect(await updateCabin(c1.id, { cabinCode: null }, "root", db)).toEqual({ ok: true });
     expect(await updateCabin(c2.id, { cabinCode: "SYD01-C01" }, "root", db)).toEqual({ ok: true }); // free again
@@ -133,8 +184,16 @@ describe("device registry", () => {
   test("imported rows get name, kind, model and role from the live device list", async () => {
     const db = await openTestDb();
     await importAllowlist([BRIDGE], db);
-    await backfillFromAccount([{ deviceId: BRIDGE, deviceName: "bridge-lab", type: "Bridge", linkedDevices: [] } as unknown as VendorDevice], db);
-    expect((await listManaged(db))[0]).toMatchObject({ name: "bridge-lab", kind: "bridge", role: "bridge", addedBy: "import" });
+    await backfillFromAccount(
+      [{ deviceId: BRIDGE, deviceName: "bridge-lab", type: "Bridge", linkedDevices: [] } as unknown as VendorDevice],
+      db,
+    );
+    expect((await listManaged(db))[0]).toMatchObject({
+      name: "bridge-lab",
+      kind: "bridge",
+      role: "bridge",
+      addedBy: "import",
+    });
   });
 
   test("a Bridge brings its linked devices and what a linked keypad reports, one level deep", () => {
@@ -147,7 +206,11 @@ describe("device registry", () => {
       d("IGB401lock02", "Lock"),
       d("IGB401other", "Lock"),
     ];
-    expect(bundleOf(BRIDGE, devices).map((x) => x.deviceId).sort()).toEqual(["EK2X01keypad", LOCK, "IGB401lock02"].sort());
+    expect(
+      bundleOf(BRIDGE, devices)
+        .map((x) => x.deviceId)
+        .sort(),
+    ).toEqual(["EK2X01keypad", LOCK, "IGB401lock02"].sort());
     expect(bundleOf("missing", devices)).toEqual([]);
   });
 
@@ -163,7 +226,12 @@ describe("device registry", () => {
       { deviceId: LOCK, kind: "lock" as const, role: "door_lock" as const },
       { deviceId: "EK2X01keypad", kind: "keypad" as const, role: "keypad" as const },
     ];
-    expect(await adoptBundle(bridge, linked, a.id, "root", db)).toEqual({ ok: true, added: 2, moved: 1, warning: undefined });
+    expect(await adoptBundle(bridge, linked, a.id, "root", db)).toEqual({
+      ok: true,
+      added: 2,
+      moved: 1,
+      warning: undefined,
+    });
     const rows = await listManaged(db);
     expect(rows.every((r) => r.cabinId === a.id)).toBe(true);
     expect(rows).toHaveLength(3);
@@ -171,8 +239,14 @@ describe("device registry", () => {
 
     const second = await adoptBundle({ ...bridge, deviceId: "EB1X02bridge" }, [], a.id, "root", db);
     expect(second).toMatchObject({ ok: true, added: 1, warning: "Cabin A now has 2 Bridges" });
-    expect(await adoptDevice({ deviceId: "EB1X03bridge", kind: "bridge", cabinId: a.id }, "root", db)).toMatchObject({ ok: true, warning: expect.stringContaining("3 Bridges") });
-    expect(await adoptBundle({ ...linked[0] }, [], a.id, "root", db)).toEqual({ ok: false, reason: "Start from a Bridge" });
+    expect(await adoptDevice({ deviceId: "EB1X03bridge", kind: "bridge", cabinId: a.id }, "root", db)).toMatchObject({
+      ok: true,
+      warning: expect.stringContaining("3 Bridges"),
+    });
+    expect(await adoptBundle({ ...linked[0] }, [], a.id, "root", db)).toEqual({
+      ok: false,
+      reason: "Start from a Bridge",
+    });
 
     const actions = (await listAudit(50, db)).map((e) => e.action);
     expect(actions.filter((x) => x === "cabin.bridge_adopted")).toHaveLength(3);

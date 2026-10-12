@@ -33,7 +33,8 @@ export function assertTestDatabase(url: string | undefined): void {
   } catch {
     // not a URL
   }
-  if (!/^\w+_test$/.test(name)) throw new Error("The Access Platform harness runs only on a database whose name ends in _test");
+  if (!/^\w+_test$/.test(name))
+    throw new Error("The Access Platform harness runs only on a database whose name ends in _test");
 }
 
 type Handler = (request: Request, ctx: { params: Promise<Record<string, string>> }) => Promise<Response>;
@@ -44,7 +45,12 @@ const ROUTES: [string, RegExp, Handler, string[]][] = [
   ["DELETE", /^\/cabins\/([^/]+)$/, cabinRoute.DELETE as unknown as Handler, ["cabinCode"]],
   ["PUT", /^\/credentials\/([^/]+)$/, credentialRoute.PUT as unknown as Handler, ["credentialId"]],
   ["GET", /^\/credentials\/([^/]+)$/, credentialRoute.GET as unknown as Handler, ["credentialId"]],
-  ["PUT", /^\/credentials\/([^/]+)\/access-points\/([^/]+)$/, accessPointRoute.PUT as unknown as Handler, ["credentialId", "accessPoint"]],
+  [
+    "PUT",
+    /^\/credentials\/([^/]+)\/access-points\/([^/]+)$/,
+    accessPointRoute.PUT as unknown as Handler,
+    ["credentialId", "accessPoint"],
+  ],
   ["PUT", /^\/credentials\/([^/]+)\/window$/, windowRoute.PUT as unknown as Handler, ["credentialId"]],
   ["POST", /^\/credentials\/([^/]+)\/revoke$/, revokeRoute.POST as unknown as Handler, ["credentialId"]],
   ["GET", /^\/credentials\/([^/]+)\/secret$/, secretRoute.GET as unknown as Handler, ["credentialId"]],
@@ -52,7 +58,9 @@ const ROUTES: [string, RegExp, Handler, string[]][] = [
 ];
 
 type CabinSeed = { cabinCode: string; timeZone: string; accessPoints: ("door" | "bed")[] };
-const DEFAULT_CABINS: CabinSeed[] = [{ cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"] }];
+const DEFAULT_CABINS: CabinSeed[] = [
+  { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney", accessPoints: ["door", "bed"] },
+];
 const STEP_MS = 61_000; // past the Bridge's 2 jobs a minute (safety.ts) between worker ticks
 
 const reply = (body: unknown, status = 200) => Response.json(body, { status });
@@ -66,16 +74,26 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
   // The scripted igloohome: every job is taken; the lock answers only when a control says so.
   const api = {
     createPinJob: async () => ({ jobId: `harness-job-${++jobs}` }),
-    createAlgoPin: async (deviceId: string, _type: string, body: { startDate: string; variance: number }) => ({ pin: algoPin(`${deviceId}|${body.startDate}|${body.variance}`) }),
+    createAlgoPin: async (deviceId: string, _type: string, body: { startDate: string; variance: number }) => ({
+      pin: algoPin(`${deviceId}|${body.startDate}|${body.variance}`),
+    }),
   };
   const tick = async (at = 0) => {
     clock = Math.max(clock + 1, at, Date.now());
     await runAccessTick({ db: db!, now: new Date(clock), enabled: true, algoPin: true, api });
   };
   const accessPoint = async (credentialId: string, name = "door") =>
-    (await db!.select().from(accessPoints).where(and(eq(accessPoints.credentialId, credentialId), eq(accessPoints.accessPoint, name as "door" | "bed"))))[0];
+    (
+      await db!
+        .select()
+        .from(accessPoints)
+        .where(and(eq(accessPoints.credentialId, credentialId), eq(accessPoints.accessPoint, name as "door" | "bed")))
+    )[0];
 
-  const controls: Record<string, (body: Record<string, string | undefined> & { cabins?: CabinSeed[] }) => Promise<Response>> = {
+  const controls: Record<
+    string,
+    (body: Record<string, string | undefined> & { cabins?: CabinSeed[] }) => Promise<Response>
+  > = {
     async reset(body) {
       db = await options.openDb();
       setAccessDb(db);
@@ -84,10 +102,22 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
       await recordSync(MACHINE_SCOPES, "harness", db);
       for (const [i, seed] of (body.cabins ?? DEFAULT_CABINS).entries()) {
         // As Bobobox PMS puts its cabins (catalog plan step 6): the only way a cabin comes to exist.
-        await syncCabin({ cabinCode: seed.cabinCode, name: "Harness", siteName: "Harness", timeZone: seed.timeZone, onSale: true }, "harness", db);
+        await syncCabin(
+          { cabinCode: seed.cabinCode, name: "Harness", siteName: "Harness", timeZone: seed.timeZone, onSale: true },
+          "harness",
+          db,
+        );
         const cabin = (await listCabins(db)).find((s) => s.cabinCode === seed.cabinCode)!;
-        const add = (role: "door_lock" | "keypad" | "switch" | "bridge", kind: "lock" | "keypad" | "switch" | "bridge", id: string) =>
-          adoptDevice({ deviceId: `${id}${String(i).padStart(2, "0")}harness`, kind, cabinId: cabin.id, role }, "harness", db);
+        const add = (
+          role: "door_lock" | "keypad" | "switch" | "bridge",
+          kind: "lock" | "keypad" | "switch" | "bridge",
+          id: string,
+        ) =>
+          adoptDevice(
+            { deviceId: `${id}${String(i).padStart(2, "0")}harness`, kind, cabinId: cabin.id, role },
+            "harness",
+            db,
+          );
         await add("door_lock", "lock", "IGB4");
         await add("bridge", "bridge", "EB1X");
         if (seed.accessPoints.includes("bed")) {
@@ -104,11 +134,19 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
         await tick(clock + STEP_MS);
         const ap = await accessPoint(body.credentialId!, body.accessPoint);
         if (!ap || ap.status === "installed") return reply({ status: ap?.status ?? "missing" });
-        const [job] = ap.lastJobId ? await db!.select().from(providerJobs).where(eq(providerJobs.id, ap.lastJobId)) : [];
+        const [job] = ap.lastJobId
+          ? await db!.select().from(providerJobs).where(eq(providerJobs.id, ap.lastJobId))
+          : [];
         if (job?.providerJobId && !ap.nextAction)
           await db!
             .insert(webhookEvents)
-            .values({ receivedAt: new Date(clock), dedupeKey: `harness-${job.providerJobId}`, eventType: 3, verification: "no_key", body: { event: { type: 3, data: { jobId: job.providerJobId, jobStatus: 0 } } } })
+            .values({
+              receivedAt: new Date(clock),
+              dedupeKey: `harness-${job.providerJobId}`,
+              eventType: 3,
+              verification: "no_key",
+              body: { event: { type: 3, data: { jobId: job.providerJobId, jobStatus: 0 } } },
+            })
             .onConflictDoNothing();
       }
       return reply({ status: (await accessPoint(body.credentialId!, body.accessPoint))?.status ?? "missing" });
@@ -132,7 +170,17 @@ export function createHarness(options: { openDb: () => Promise<Db> }) {
         productType: 1,
         bridgeId: "harness",
         verification: "no_key",
-        body: { payload: { event: { type: 5, data: { activityLogs: [{ logType: 19, entryDate: Math.floor(clock / 1000), pinFingerprint: vault.fingerprint }] } }, product: { id: ap.deviceId } } },
+        body: {
+          payload: {
+            event: {
+              type: 5,
+              data: {
+                activityLogs: [{ logType: 19, entryDate: Math.floor(clock / 1000), pinFingerprint: vault.fingerprint }],
+              },
+            },
+            product: { id: ap.deviceId },
+          },
+        },
       });
       await tick(clock + 3000); // the reader stays 2 s behind (reader.ts)
       return reply({ ok: true });

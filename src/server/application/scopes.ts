@@ -32,7 +32,11 @@ export async function getCeiling(db?: Db): Promise<Ceiling> {
 }
 
 /** Stores a ceiling read from igloohome and records what changed. */
-export async function recordSync(scopes: string[], actor: string, db?: Db): Promise<{ added: string[]; removed: string[] }> {
+export async function recordSync(
+  scopes: string[],
+  actor: string,
+  db?: Db,
+): Promise<{ added: string[]; removed: string[] }> {
   const d = db ?? (await getDb());
   const before = (await getCeiling(d)).scopes;
   const next = [...new Set(scopes)].sort();
@@ -44,7 +48,10 @@ export async function recordSync(scopes: string[], actor: string, db?: Db): Prom
 }
 
 export async function assignedScopes(userId: number, db?: Db): Promise<string[]> {
-  const rows = await (db ?? (await getDb())).select({ scope: userScopes.scope }).from(userScopes).where(eq(userScopes.userId, userId));
+  const rows = await (db ?? (await getDb()))
+    .select({ scope: userScopes.scope })
+    .from(userScopes)
+    .where(eq(userScopes.userId, userId));
   return rows.map((r) => r.scope).sort();
 }
 
@@ -62,7 +69,8 @@ export async function setUserScopes(userId: number, scopes: string[], actor: str
   const d = db ?? (await getDb());
   const [user] = await d.select().from(users).where(eq(users.id, userId));
   if (!user) return { ok: false, reason: "No such user" };
-  if (user.role === "super_admin") return { ok: false, reason: "A super-admin always has every scope igloohome grants us" };
+  if (user.role === "super_admin")
+    return { ok: false, reason: "A super-admin always has every scope igloohome grants us" };
   const unknown = scopes.filter((x) => !SCOPE_BY_NAME.has(x));
   if (unknown.length) return { ok: false, reason: `Unknown scope: ${unknown.map(shortScope).join(", ")}` };
 
@@ -75,7 +83,13 @@ export async function setUserScopes(userId: number, scopes: string[], actor: str
   await d.transaction(async (tx) => {
     await tx.delete(userScopes).where(eq(userScopes.userId, userId));
     if (next.length) await tx.insert(userScopes).values(next.map((scope) => ({ userId, scope, grantedBy: actor })));
-    await audit(actor, "user.scopes_changed", user.username, diffText(added, removed).replace(/^ · /, ""), tx as unknown as Db);
+    await audit(
+      actor,
+      "user.scopes_changed",
+      user.username,
+      diffText(added, removed).replace(/^ · /, ""),
+      tx as unknown as Db,
+    );
   });
   return { ok: true, scopes: next };
 }
@@ -98,7 +112,12 @@ export const callerOf = cache(async (role: Role | undefined, uid: number | undef
 });
 
 /** What the Access Platform worker's token may carry: writing and deleting PINs, polling their jobs, and the offline PIN (step 8). */
-export const MACHINE_SCOPES = ["igloohomeapi/create-pin-bridge-proxied-job", "igloohomeapi/delete-pin-bridge-proxied-job", "igloohomeapi/get-job-status", "igloohomeapi/algopin-hourly"];
+export const MACHINE_SCOPES = [
+  "igloohomeapi/create-pin-bridge-proxied-job",
+  "igloohomeapi/delete-pin-bridge-proxied-job",
+  "igloohomeapi/get-job-status",
+  "igloohomeapi/algopin-hourly",
+];
 
 /**
  * The Access Platform worker's caller: no person, so no session. Operator role (never super-admin: no lock/unlock, no job 15, no
@@ -110,6 +129,9 @@ export async function machineCaller(db?: Db): Promise<Caller> {
 }
 
 function diffText(added: string[], removed: string[]) {
-  const parts = [added.length && `+${added.map(shortScope).join(", +")}`, removed.length && `-${removed.map(shortScope).join(", -")}`].filter(Boolean);
+  const parts = [
+    added.length && `+${added.map(shortScope).join(", +")}`,
+    removed.length && `-${removed.map(shortScope).join(", -")}`,
+  ].filter(Boolean);
   return parts.length ? ` · ${parts.join(" ")}` : "";
 }

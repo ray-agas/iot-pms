@@ -7,9 +7,29 @@ import { eq } from "drizzle-orm";
 import type { Db } from "@/server/storage/db";
 import { listAudit } from "@/server/users";
 import { pins, providerJobs } from "@/server/storage/schema";
-import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCredential } from "@/server/access-platform/credentials";
+import {
+  addAccessPoint,
+  changeWindow,
+  getCredential,
+  revealCredential,
+  revokeCredential,
+} from "@/server/access-platform/credentials";
 
-import { DOOR, KEYPAD, NOW, errorCode, events, fakeIgloohome, installedDoor, issue, later, lockAnswers, tick, vaultPin, accessCabin } from "../helpers/access-platform";
+import {
+  DOOR,
+  KEYPAD,
+  NOW,
+  errorCode,
+  events,
+  fakeIgloohome,
+  installedDoor,
+  issue,
+  later,
+  lockAnswers,
+  tick,
+  vaultPin,
+  accessCabin,
+} from "../helpers/access-platform";
 
 // Plan step 6 (docs/contracts/access-platform-v1.md §4.4–§4.6): add the bed, change the window, revoke now or at the end. The API
 // only writes intent (each access point's next action); the worker does the lock work, one job per Bridge.
@@ -20,11 +40,18 @@ beforeAll(() => {
 });
 
 const ACTOR = "client:pms/scheduler";
-const bed = (db: Db, id: string, now = later(60), accessPoint = "bed") => addAccessPoint(db, { id, accessPoint, actor: ACTOR }, { now });
-const extend = (db: Db, id: string, validUntil: unknown, now = later(60)) => changeWindow(db, { id, body: { validUntil }, actor: ACTOR }, { now });
-const revoke = (db: Db, id: string, body: unknown, now = later(60)) => revokeCredential(db, { id, body, actor: ACTOR }, { now });
+const bed = (db: Db, id: string, now = later(60), accessPoint = "bed") =>
+  addAccessPoint(db, { id, accessPoint, actor: ACTOR }, { now });
+const extend = (db: Db, id: string, validUntil: unknown, now = later(60)) =>
+  changeWindow(db, { id, body: { validUntil }, actor: ACTOR }, { now });
+const revoke = (db: Db, id: string, body: unknown, now = later(60)) =>
+  revokeCredential(db, { id, body, actor: ACTOR }, { now });
 const view = async (db: Db, id: string) =>
-  (await getCredential(db, id)).body as { status: string; revokeAt: string | null; accessPoints: { accessPoint: string; status: string; effectiveUntil?: string }[] };
+  (await getCredential(db, id)).body as {
+    status: string;
+    revokeAt: string | null;
+    accessPoints: { accessPoint: string; status: string; effectiveUntil?: string }[];
+  };
 const types = async (db: Db) => (await events(db)).map((e) => [e.type, e.data.accessPoint ?? null]);
 
 describe("PUT /credentials/{id}/access-points/bed (§4.4)", () => {
@@ -34,7 +61,12 @@ describe("PUT /credentials/{id}/access-points/bed (§4.4)", () => {
     const id = await installedDoor(db, api);
     const reply = await bed(db, id);
     expect(reply.status).toBe(202);
-    expect((reply.body as { accessPoints: { accessPoint: string; status: string }[] }).accessPoints.map((a) => [a.accessPoint, a.status])).toEqual([
+    expect(
+      (reply.body as { accessPoints: { accessPoint: string; status: string }[] }).accessPoints.map((a) => [
+        a.accessPoint,
+        a.status,
+      ]),
+    ).toEqual([
       ["door", "installed"],
       ["bed", "pending"],
     ]);
@@ -44,7 +76,14 @@ describe("PUT /credentials/{id}/access-points/bed (§4.4)", () => {
     expect(calls[1]).toEqual([
       KEYPAD,
       expect.any(String),
-      { jobType: 4, jobData: expect.objectContaining({ pin: await vaultPin(db, DOOR), startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:15:00+11:00" }) },
+      {
+        jobType: 4,
+        jobData: expect.objectContaining({
+          pin: await vaultPin(db, DOOR),
+          startDate: "2026-10-02T15:00:00+10:00",
+          endDate: "2026-10-04T12:15:00+11:00",
+        }),
+      },
     ]);
     await lockAnswers(db, "job-2", 0);
     await tick(db, api, later(90));
@@ -89,7 +128,18 @@ describe("PUT /credentials/{id}/window (§4.5)", () => {
     expect(calls[1]).toEqual([DOOR, expect.any(String), { jobType: 5, jobData: { pin } }]);
     await lockAnswers(db, "job-2", 0);
     await tick(db, api, later(75));
-    expect(calls[2]).toEqual([DOOR, expect.any(String), { jobType: 4, jobData: expect.objectContaining({ pin, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-05T11:15:00+11:00" }) }]);
+    expect(calls[2]).toEqual([
+      DOOR,
+      expect.any(String),
+      {
+        jobType: 4,
+        jobData: expect.objectContaining({
+          pin,
+          startDate: "2026-10-02T15:00:00+10:00",
+          endDate: "2026-10-05T11:15:00+11:00",
+        }),
+      },
+    ]);
     await lockAnswers(db, "job-3", 0);
     await tick(db, api, later(90));
 
@@ -100,7 +150,10 @@ describe("PUT /credentials/{id}/window (§4.5)", () => {
       ["credential.installed", "door"],
       ["credential.window_changed", null],
     ]);
-    expect((await events(db))[1].data).toEqual({ validFrom: "2026-10-02T05:00:00.000Z", validUntil: "2026-10-05T00:15:00.000Z" });
+    expect((await events(db))[1].data).toEqual({
+      validFrom: "2026-10-02T05:00:00.000Z",
+      validUntil: "2026-10-05T00:15:00.000Z",
+    });
     await tick(db, api, later(120));
     expect(calls).toHaveLength(3);
   });
@@ -253,13 +306,17 @@ describe("POST /credentials/{id}/revoke (§4.6)", () => {
     await tick(db, api, later(60));
     expect(calls.map((c) => c[2].jobType)).toEqual([4, 5]);
     expect(await db.select().from(providerJobs).where(eq(providerJobs.kind, "pin_delete"))).toHaveLength(1);
-    for (const body of [null, { reason: "bored", when: "now" }, { reason: "cancel", when: "later" }]) expect(errorCode(await revoke(db, id, body))).toBe("VALIDATION");
+    for (const body of [null, { reason: "bored", when: "now" }, { reason: "cancel", when: "later" }])
+      expect(errorCode(await revoke(db, id, body))).toBe("VALIDATION");
     expect(errorCode(await revoke(db, randomUUID(), { reason: "cancel", when: "now" }))).toBe("CREDENTIAL_NOT_FOUND");
 
     // openTestDb wipes the one in-process database, so the second cabin comes last.
     const db2 = await accessCabin();
     const second = fakeIgloohome();
-    const soon = await installedDoor(db2, second.api, { validFrom: "2026-10-02T14:00:00+10:00", validUntil: "2026-10-02T14:10:00+10:00" });
+    const soon = await installedDoor(db2, second.api, {
+      validFrom: "2026-10-02T14:00:00+10:00",
+      validUntil: "2026-10-02T14:10:00+10:00",
+    });
     const late = await revoke(db2, soon, { reason: "checkout", when: "now" }, new Date("2026-10-02T04:09:30Z"));
     expect((late.body as { revokeAt: string }).revokeAt).toBe("2026-10-02T04:10:00.000Z");
     await tick(db2, second.api, new Date("2026-10-02T04:09:40Z"));

@@ -40,7 +40,12 @@ export function JsonView({ text, className }: { text: string; className?: string
   }
   nodes.push(source.slice(last));
   return (
-    <pre className={cn("max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all ring-1 ring-border", className)}>
+    <pre
+      className={cn(
+        "max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all ring-1 ring-border",
+        className,
+      )}
+    >
       {nodes}
     </pre>
   );

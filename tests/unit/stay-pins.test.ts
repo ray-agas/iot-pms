@@ -28,13 +28,34 @@ async function world() {
 }
 
 const used = (db: Db, credentialId: string, accessPoint: "door" | "bed", seconds: number) =>
-  appendAccessEvents(db, [{ type: "credential.used", credentialId, cabinCode: "SYD01-C01", data: { accessPoint, usedAt: later(seconds).toISOString() } }], later(seconds));
+  appendAccessEvents(
+    db,
+    [
+      {
+        type: "credential.used",
+        credentialId,
+        cabinCode: "SYD01-C01",
+        data: { accessPoint, usedAt: later(seconds).toISOString() },
+      },
+    ],
+    later(seconds),
+  );
 
 describe("PINs by cabin, then booking code", () => {
   test("each cabin with its site, its bookings newest first, each PIN with its access points", async () => {
     const db = await world();
     await issue(db, { label: "AAA111", holderRef: "res_1" });
-    await issue(db, { label: "BBB222", holderRef: "res_2", accessPoints: ["door", "bed"], validFrom: "2026-10-05T15:00:00+10:00", validUntil: "2026-10-06T11:15:00+10:00" }, later(60));
+    await issue(
+      db,
+      {
+        label: "BBB222",
+        holderRef: "res_2",
+        accessPoints: ["door", "bed"],
+        validFrom: "2026-10-05T15:00:00+10:00",
+        validUntil: "2026-10-06T11:15:00+10:00",
+      },
+      later(60),
+    );
     await issue(db, { label: "CCC333", holderRef: "res_3", cabinCode: "SYD01-C02" });
 
     const shown = await pinsByCabin(db);
@@ -62,31 +83,67 @@ describe("PINs by cabin, then booking code", () => {
     const db = await world();
     const { api } = fakeIgloohome();
     const id = await installedDoor(db, api, { label: "AAA111" });
-    await db.update(accessPoints).set({ failures: 1, firstUsedAt: later(100), lastUsedAt: later(200) }).where(eq(accessPoints.credentialId, id));
+    await db
+      .update(accessPoints)
+      .set({ failures: 1, firstUsedAt: later(100), lastUsedAt: later(200) })
+      .where(eq(accessPoints.credentialId, id));
     await used(db, id, "door", 100);
     await used(db, id, "door", 200);
 
     const [door] = (await pinsByCabin(db))[0].bookings[0].pins[0].accessPoints;
-    expect(door).toMatchObject({ status: "installed", attempts: 1, failures: 1, uses: 2, firstUsedAt: later(100).toISOString(), lastUsedAt: later(200).toISOString() });
+    expect(door).toMatchObject({
+      status: "installed",
+      attempts: 1,
+      failures: 1,
+      uses: 2,
+      firstUsedAt: later(100).toISOString(),
+      lastUsedAt: later(200).toISOString(),
+    });
   });
 
   test("removal: asked for at the stay's end, or now, with the reason", async () => {
     const db = await world();
     const atEnd = await issue(db, { label: "AAA111" });
-    const now = await issue(db, { label: "BBB222", holderRef: "res_2", validFrom: "2026-10-05T15:00:00+10:00", validUntil: "2026-10-06T11:15:00+10:00" }, later(60));
-    await revokeCredential(db, { id: atEnd, body: { reason: "checkout", when: "at_end" }, actor: "client:pms/scheduler" }, { now: later(120) });
-    await revokeCredential(db, { id: now, body: { reason: "cancel", when: "now" }, actor: "client:pms/staff" }, { now: later(120) });
+    const now = await issue(
+      db,
+      {
+        label: "BBB222",
+        holderRef: "res_2",
+        validFrom: "2026-10-05T15:00:00+10:00",
+        validUntil: "2026-10-06T11:15:00+10:00",
+      },
+      later(60),
+    );
+    await revokeCredential(
+      db,
+      { id: atEnd, body: { reason: "checkout", when: "at_end" }, actor: "client:pms/scheduler" },
+      { now: later(120) },
+    );
+    await revokeCredential(
+      db,
+      { id: now, body: { reason: "cancel", when: "now" }, actor: "client:pms/staff" },
+      { now: later(120) },
+    );
 
     const bookings = (await pinsByCabin(db))[0].bookings;
-    expect(bookings.find((b) => b.bookingCode === "AAA111")!.pins[0]).toMatchObject({ revokeAt: "2026-10-04T01:15:00.000Z", revokedAt: null, revokeReason: "checkout" });
-    expect(bookings.find((b) => b.bookingCode === "BBB222")!.pins[0]).toMatchObject({ status: "revoked", revokedAt: later(120).toISOString(), revokeReason: "cancel" });
+    expect(bookings.find((b) => b.bookingCode === "AAA111")!.pins[0]).toMatchObject({
+      revokeAt: "2026-10-04T01:15:00.000Z",
+      revokedAt: null,
+      revokeReason: "checkout",
+    });
+    expect(bookings.find((b) => b.bookingCode === "BBB222")!.pins[0]).toMatchObject({
+      status: "revoked",
+      revokedAt: later(120).toISOString(),
+      revokeReason: "cancel",
+    });
   });
 
   test("found by booking code in any letters' case, or by cabin code; nothing found is an empty list", async () => {
     const db = await world();
     await issue(db, { label: "AAA111" });
     await issue(db, { label: "BBB222", holderRef: "res_2", cabinCode: "SYD01-C02" });
-    const codes = async (q: string) => (await pinsByCabin(db, { q })).flatMap((c) => c.bookings.map((b) => b.bookingCode));
+    const codes = async (q: string) =>
+      (await pinsByCabin(db, { q })).flatMap((c) => c.bookings.map((b) => b.bookingCode));
     expect(await codes("bbb222")).toEqual(["BBB222"]);
     expect(await codes(" syd01-c01 ")).toEqual(["AAA111"]);
     expect(await codes("ZZZ999")).toEqual([]);
@@ -95,7 +152,9 @@ describe("PINs by cabin, then booking code", () => {
   test("each booking links to its reservations on the PMS admin website, when that address is set", async () => {
     const db = await world();
     await issue(db, { label: "AAA111" });
-    expect((await pinsByCabin(db, { pmsAdminUrl: "https://admin.pms.test/" }))[0].bookings[0].pmsUrl).toBe("https://admin.pms.test/sites/SYD01/reservations?q=AAA111");
+    expect((await pinsByCabin(db, { pmsAdminUrl: "https://admin.pms.test/" }))[0].bookings[0].pmsUrl).toBe(
+      "https://admin.pms.test/sites/SYD01/reservations?q=AAA111",
+    );
     expect((await pinsByCabin(db))[0].bookings[0].pmsUrl).toBeUndefined();
   });
 });

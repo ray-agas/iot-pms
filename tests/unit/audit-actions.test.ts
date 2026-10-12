@@ -28,8 +28,12 @@ describe("audit action names", () => {
   test("the contract's event types (§5.2) are exactly the ones the code writes", () => {
     const contract = readFileSync("docs/contracts/access-platform-v1.md", "utf8");
     const documented = [...contract.matchAll(/^\| `((?:credential|cabin)\.[a-z_]+)` \|/gm)].map((m) => m[1]!).sort();
-    const sources = ["journal", "worker", "lifecycle", "offline", "reader"].map((f) => readFileSync(`src/server/access-platform/${f}.ts`, "utf8")).join("\n");
-    const written = [...new Set([...sources.matchAll(/type: "((?:credential|cabin)\.[a-z_]+)"/g)].map((m) => m[1]!))].sort();
+    const sources = ["journal", "worker", "lifecycle", "offline", "reader"]
+      .map((f) => readFileSync(`src/server/access-platform/${f}.ts`, "utf8"))
+      .join("\n");
+    const written = [
+      ...new Set([...sources.matchAll(/type: "((?:credential|cabin)\.[a-z_]+)"/g)].map((m) => m[1]!)),
+    ].sort();
     expect(written).toEqual(documented);
   });
 });

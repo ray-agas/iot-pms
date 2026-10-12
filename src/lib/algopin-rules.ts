@@ -5,11 +5,38 @@
 
 export type AlgoPinType = "onetime" | "permanent" | "hourly" | "daily";
 
-export const ALGOPIN_TYPES: Record<AlgoPinType, { label: string; variances: number; needsEnd: boolean; scope: string; hint: string }> = {
-  onetime: { label: "One-time", variances: 5, needsEnd: false, scope: "igloohomeapi/algopin-onetime", hint: "Works once, from the start hour" },
-  hourly: { label: "Hourly", variances: 3, needsEnd: true, scope: "igloohomeapi/algopin-hourly", hint: "1 to 672 hours" },
-  daily: { label: "Daily", variances: 3, needsEnd: true, scope: "igloohomeapi/algopin-daily", hint: "29 to 367 whole days, same hour" },
-  permanent: { label: "Permanent", variances: 5, needsEnd: false, scope: "igloohomeapi/algopin-permanent", hint: "No end date" },
+export const ALGOPIN_TYPES: Record<
+  AlgoPinType,
+  { label: string; variances: number; needsEnd: boolean; scope: string; hint: string }
+> = {
+  onetime: {
+    label: "One-time",
+    variances: 5,
+    needsEnd: false,
+    scope: "igloohomeapi/algopin-onetime",
+    hint: "Works once, from the start hour",
+  },
+  hourly: {
+    label: "Hourly",
+    variances: 3,
+    needsEnd: true,
+    scope: "igloohomeapi/algopin-hourly",
+    hint: "1 to 672 hours",
+  },
+  daily: {
+    label: "Daily",
+    variances: 3,
+    needsEnd: true,
+    scope: "igloohomeapi/algopin-daily",
+    hint: "29 to 367 whole days, same hour",
+  },
+  permanent: {
+    label: "Permanent",
+    variances: 5,
+    needsEnd: false,
+    scope: "igloohomeapi/algopin-permanent",
+    hint: "No end date",
+  },
 };
 
 const HOURLY_MIN_H = 1;
@@ -85,7 +112,11 @@ export function localHourStart(ms: number, timeZone: string): number {
  * down, so the PIN is never valid outside the window asked for. At most HOURLY_MAX_H (a longer stay is covered in
  * parts); null when no whole hour fits.
  */
-export function inwardHours(fromMs: number, untilMs: number, timeZone: string): { startMs: number; endMs: number } | null {
+export function inwardHours(
+  fromMs: number,
+  untilMs: number,
+  timeZone: string,
+): { startMs: number; endMs: number } | null {
   const floor = localHourStart(fromMs, timeZone);
   const startMs = floor === fromMs ? floor : localHourStart(floor + HOUR, timeZone);
   const endMs = Math.min(localHourStart(untilMs, timeZone), startMs + HOURLY_MAX_H * HOUR);
@@ -100,7 +131,10 @@ export function inwardHours(fromMs: number, untilMs: number, timeZone: string): 
 export function outwardHours(fromMs: number, untilMs: number, timeZone: string): { startMs: number; endMs: number } {
   const startMs = localHourStart(fromMs, timeZone);
   const floor = localHourStart(untilMs, timeZone);
-  const endMs = Math.min(floor === untilMs && floor > startMs ? floor : localHourStart(floor + HOUR, timeZone), startMs + HOURLY_MAX_H * HOUR);
+  const endMs = Math.min(
+    floor === untilMs && floor > startMs ? floor : localHourStart(floor + HOUR, timeZone),
+    startMs + HOURLY_MAX_H * HOUR,
+  );
   return { startMs, endMs };
 }
 
@@ -126,7 +160,12 @@ export function checkAlgoPin(draft: AlgoPinDraft, opts: { now: number; timeZone:
     errors.variance = `Variance must be 1 to ${rules.variances}`;
   }
 
-  if (!DATE.test(draft.startDate) || !Number.isInteger(draft.startHour) || draft.startHour < 0 || draft.startHour > 23) {
+  if (
+    !DATE.test(draft.startDate) ||
+    !Number.isInteger(draft.startHour) ||
+    draft.startHour < 0 ||
+    draft.startHour > 23
+  ) {
     errors.start = "Pick a start date and hour";
     return { errors, warnings };
   }
@@ -143,12 +182,20 @@ export function checkAlgoPin(draft: AlgoPinDraft, opts: { now: number; timeZone:
   let endDate: string | undefined;
   if (draft.type === "hourly") {
     const hour = draft.endHour;
-    if (!draft.endDate || !DATE.test(draft.endDate) || hour === undefined || !Number.isInteger(hour) || hour < 0 || hour > 23) {
+    if (
+      !draft.endDate ||
+      !DATE.test(draft.endDate) ||
+      hour === undefined ||
+      !Number.isInteger(hour) ||
+      hour < 0 ||
+      hour > 23
+    ) {
       errors.end = "Pick an end date and hour";
     } else {
       endMs = epochOf(draft.endDate, hour, timeZone);
       const hours = (endMs - startMs) / HOUR;
-      if (hours < HOURLY_MIN_H || hours > HOURLY_MAX_H) errors.end = `Hourly PINs last ${HOURLY_MIN_H} to ${HOURLY_MAX_H} hours (now ${Math.round(hours)})`;
+      if (hours < HOURLY_MIN_H || hours > HOURLY_MAX_H)
+        errors.end = `Hourly PINs last ${HOURLY_MIN_H} to ${HOURLY_MAX_H} hours (now ${Math.round(hours)})`;
       endDate = vendorDate(draft.endDate, hour, timeZone);
     }
   } else if (draft.type === "daily") {
@@ -156,16 +203,25 @@ export function checkAlgoPin(draft: AlgoPinDraft, opts: { now: number; timeZone:
     else {
       endMs = epochOf(draft.endDate, draft.startHour, timeZone); // igloohome: end hour must equal start hour
       const days = Math.round((endMs - startMs) / (24 * HOUR));
-      if (days < DAILY_MIN_D || days > DAILY_MAX_D) errors.end = `Daily PINs last ${DAILY_MIN_D} to ${DAILY_MAX_D} days (now ${days})`;
+      if (days < DAILY_MIN_D || days > DAILY_MAX_D)
+        errors.end = `Daily PINs last ${DAILY_MIN_D} to ${DAILY_MAX_D} days (now ${days})`;
       endDate = vendorDate(draft.endDate, draft.startHour, timeZone);
     }
   }
 
-  const longLived = draft.type === "permanent" || draft.type === "daily" || (endMs !== undefined && endMs - startMs > ACTIVATION_WINDOW_H * HOUR);
+  const longLived =
+    draft.type === "permanent" ||
+    draft.type === "daily" ||
+    (endMs !== undefined && endMs - startMs > ACTIVATION_WINDOW_H * HOUR);
   const activateBy = longLived ? startMs + ACTIVATION_WINDOW_H * HOUR : undefined;
-  if (longLived) warnings.push("Valid for more than 24 hours: it must be entered on the lock within 24 hours of the start, or it will never work.");
-  if (startMs - now > NO_DELETE_AFTER_H * HOUR) warnings.push("Starts more than 256 hours from now: igloohome can never delete this PIN.");
-  if (draft.type === "permanent") warnings.push("Permanent: stays valid until deleted through a Bridge job, which this app does not do yet.");
+  if (longLived)
+    warnings.push(
+      "Valid for more than 24 hours: it must be entered on the lock within 24 hours of the start, or it will never work.",
+    );
+  if (startMs - now > NO_DELETE_AFTER_H * HOUR)
+    warnings.push("Starts more than 256 hours from now: igloohome can never delete this PIN.");
+  if (draft.type === "permanent")
+    warnings.push("Permanent: stays valid until deleted through a Bridge job, which this app does not do yet.");
 
   const ok = Object.keys(errors).length === 0;
   return {
@@ -174,6 +230,13 @@ export function checkAlgoPin(draft: AlgoPinDraft, opts: { now: number; timeZone:
     startMs,
     endMs,
     activateBy,
-    body: ok ? { accessName, variance: draft.variance, startDate: vendorDate(draft.startDate, draft.startHour, timeZone), endDate } : undefined,
+    body: ok
+      ? {
+          accessName,
+          variance: draft.variance,
+          startDate: vendorDate(draft.startDate, draft.startHour, timeZone),
+          endDate,
+        }
+      : undefined,
   };
 }

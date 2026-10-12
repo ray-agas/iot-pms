@@ -17,16 +17,29 @@ async function superAdmin() {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const DENIED = { ok: false, reason: "Super-admin role required" } as const;
 
-export async function createUserAction(input: { username: string; displayName: string; role: Role; email: string }): Promise<AccountResult> {
+export async function createUserAction(input: {
+  username: string;
+  displayName: string;
+  role: Role;
+  email: string;
+}): Promise<AccountResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   return createUser(
-    { username: str(input?.username), displayName: str(input?.displayName), role: str(input?.role) as Role, email: str(input?.email) },
+    {
+      username: str(input?.username),
+      displayName: str(input?.displayName),
+      role: str(input?.role) as Role,
+      email: str(input?.email),
+    },
     actorOf(session),
   );
 }
 
-export async function updateUserAction(id: number, change: { role?: Role; status?: "active" | "disabled" }): Promise<AccountResult> {
+export async function updateUserAction(
+  id: number,
+  change: { role?: Role; status?: "active" | "disabled" },
+): Promise<AccountResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const safe = {
@@ -45,7 +58,8 @@ export async function resetPasswordAction(id: number): Promise<AccountResult> {
 
 // --- igloohome scopes (plan F3) ------------------------------------------------------------------
 
-export type SyncResult = { ok: true; count: number; added: string[]; removed: string[] } | { ok: false; reason: string };
+export type SyncResult =
+  { ok: true; count: number; added: string[]; removed: string[] } | { ok: false; reason: string };
 
 /** Reads the ceiling from igloohome (one token without `scope`, used only for server-health) and stores it. */
 export async function syncScopesAction(): Promise<SyncResult> {

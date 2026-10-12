@@ -60,7 +60,11 @@ export class TokenProvider {
           "Content-Type": "application/x-www-form-urlencoded",
           Accept: "application/json",
         },
-        body: new URLSearchParams(this.allScopes ? { grant_type: "client_credentials" } : { grant_type: "client_credentials", scope: scopes.join(" ") }),
+        body: new URLSearchParams(
+          this.allScopes
+            ? { grant_type: "client_credentials" }
+            : { grant_type: "client_credentials", scope: scopes.join(" ") },
+        ),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (cause) {

@@ -18,7 +18,14 @@ import { PinVaultList } from "@/components/pin-vault-list";
 import { deviceNames } from "@/server/application/dashboard";
 import { getIgloohomeConfig } from "@/server/config";
 
-import { createAlgoPinAction, createCustomPinAction, deletePinAction, revealPinAction, revokePinAction, vaultStatusesAction } from "./actions";
+import {
+  createAlgoPinAction,
+  createCustomPinAction,
+  deletePinAction,
+  revealPinAction,
+  revokePinAction,
+  vaultStatusesAction,
+} from "./actions";
 
 export const metadata: Metadata = { title: "Access · Access Platform" };
 
@@ -46,16 +53,20 @@ export default async function AccessPage() {
         </p>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">Access codes</h1>
         <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          algoPINs are computed by igloohome and checked by the lock offline: no Bridge needed. Rules from the docs <EvidenceBadge level="DOC" />
+          algoPINs are computed by igloohome and checked by the lock offline: no Bridge needed. Rules from the docs{" "}
+          <EvidenceBadge level="DOC" />
         </p>
       </FadeIn>
 
       {!enabled && (
-        <div role="status" className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm">
+        <div
+          role="status"
+          className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4 text-sm"
+        >
           <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
           <p>
-            Creating algoPINs is off. Set <span className="font-mono">IGLOOHOME_ENABLE_ALGOPIN=true</span> and restart; each person also needs the{" "}
-            <span className="font-mono">algopin-*</span> scopes (People → Scopes).
+            Creating algoPINs is off. Set <span className="font-mono">IGLOOHOME_ENABLE_ALGOPIN=true</span> and restart;
+            each person also needs the <span className="font-mono">algopin-*</span> scopes (People → Scopes).
           </p>
         </div>
       )}
@@ -64,9 +75,15 @@ export default async function AccessPage() {
         <Tabs defaultValue="algopin" className="min-w-0 gap-4">
           <div className="-mx-4 overflow-x-auto px-4 py-1 [scrollbar-width:none] md:mx-0 md:px-1">
             <TabsList className="h-10! w-max">
-              <TabsTrigger value="algopin" className="h-8 px-3">algoPIN · no Bridge</TabsTrigger>
-              <TabsTrigger value="custom" className="h-8 px-3">Custom PIN · Bridge</TabsTrigger>
-              <TabsTrigger value="delete" className="h-8 px-3">Delete PIN · Bridge</TabsTrigger>
+              <TabsTrigger value="algopin" className="h-8 px-3">
+                algoPIN · no Bridge
+              </TabsTrigger>
+              <TabsTrigger value="custom" className="h-8 px-3">
+                Custom PIN · Bridge
+              </TabsTrigger>
+              <TabsTrigger value="delete" className="h-8 px-3">
+                Delete PIN · Bridge
+              </TabsTrigger>
               <TabsTrigger value="vault" className="h-8 px-3">
                 PIN vault · {vault.length}
               </TabsTrigger>
@@ -76,10 +93,22 @@ export default async function AccessPage() {
             <AlgoPinForm targets={targets} issue={createAlgoPinAction} />
           </TabsContent>
           <TabsContent value="custom">
-            <PinJobForm mode="create" targets={pinTargets} create={createCustomPinAction} remove={deletePinAction} hiddenNote={switchNote} />
+            <PinJobForm
+              mode="create"
+              targets={pinTargets}
+              create={createCustomPinAction}
+              remove={deletePinAction}
+              hiddenNote={switchNote}
+            />
           </TabsContent>
           <TabsContent value="delete">
-            <PinJobForm mode="delete" targets={pinTargets} create={createCustomPinAction} remove={deletePinAction} hiddenNote={switchNote} />
+            <PinJobForm
+              mode="delete"
+              targets={pinTargets}
+              create={createCustomPinAction}
+              remove={deletePinAction}
+              hiddenNote={switchNote}
+            />
           </TabsContent>
           {/* Kept mounted while hidden: its polling must see a revoke finish and refresh the other tabs. */}
           <TabsContent value="vault" forceMount className="data-[state=inactive]:hidden">

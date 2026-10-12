@@ -145,7 +145,11 @@ export const LOG_TYPES: Record<number, LogTypeInfo> = {
 /** Activity logs that tell the lock state: locked (by any means, or auto-relocked) or unlocked (by any means). */
 export const LOCK_STATE_OF_LOG: Record<number, "locked" | "unlocked"> = Object.fromEntries(
   Object.entries(LOG_TYPES).flatMap(([type, { label }]): [string, "locked" | "unlocked"][] =>
-    /^(Locked|Auto-relocked)/.test(label) ? [[type, "locked"]] : /^Unlocked|PIN used/.test(label) ? [[type, "unlocked"]] : [],
+    /^(Locked|Auto-relocked)/.test(label)
+      ? [[type, "locked"]]
+      : /^Unlocked|PIN used/.test(label)
+        ? [[type, "unlocked"]]
+        : [],
   ),
 );
 
@@ -166,12 +170,22 @@ export const PROXIED_JOB_TYPES: Record<number, JobTypeInfo> = {
   1: { name: "Lock", supported: true, risk: "R3", sideEffect: "Physically locks; sets lock clock if lockTime sent" },
   2: { name: "Unlock", supported: true, risk: "R3", sideEffect: "Physically unlocks; sets clock" },
   3: { name: "Edit custom PIN", supported: false, risk: "—" },
-  4: { name: "Create custom PIN", supported: true, risk: "R2", sideEffect: "Writes PIN to lock storage (199-slot limit)" },
+  4: {
+    name: "Create custom PIN",
+    supported: true,
+    risk: "R2",
+    sideEffect: "Writes PIN to lock storage (199-slot limit)",
+  },
   5: { name: "Delete PIN", supported: true, risk: "R2", sideEffect: "Removes PIN" },
   9: { name: "Get battery level", supported: true, risk: "R1", sideEffect: "Wakes lock" },
   10: { name: "Get device status", supported: true, risk: "R1", sideEffect: "Wakes lock; returns lockOpen, doorOpen" },
   14: { name: "Set max incorrect PIN attempts", supported: false, risk: "—" },
-  15: { name: "Get activity logs", supported: true, risk: "R2", sideEffect: "Logs are deleted from the lock after retrieval; sets clock" },
+  15: {
+    name: "Get activity logs",
+    supported: true,
+    risk: "R2",
+    sideEffect: "Logs are deleted from the lock after retrieval; sets clock",
+  },
   16: { name: "Set master PIN", supported: false, risk: "—" },
   18: { name: "Revoke Bluetooth guest key", supported: false, risk: "—" },
   19: { name: "Re-enable revoked guest key", supported: false, risk: "—" },
@@ -183,5 +197,9 @@ export const PROXIED_JOB_TYPES: Record<number, JobTypeInfo> = {
 export const WEBHOOK_EVENT_TYPES: Record<number, CodeMeaning> = {
   3: { meaning: "Job complete", source: "docs.igloohome.co/home/webhook-job-specific-data", evidence: "API" },
   5: { meaning: "Activity log received", source: "docs.igloohome.co/home/webhooks-bridge-event", evidence: "API" },
-  10: { meaning: "Bridge connection (isOnline)", source: "docs.igloohome.co/home/webhooks-bridge-event", evidence: "DOC" },
+  10: {
+    meaning: "Bridge connection (isOnline)",
+    source: "docs.igloohome.co/home/webhooks-bridge-event",
+    evidence: "DOC",
+  },
 };

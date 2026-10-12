@@ -21,7 +21,14 @@ export interface SignatureInput {
   publicKeyBase64?: string;
 }
 
-export function signedString(method: string, host: string, path: string, contentType: string, date: string, body: string) {
+export function signedString(
+  method: string,
+  host: string,
+  path: string,
+  contentType: string,
+  date: string,
+  body: string,
+) {
   return [method.toUpperCase(), host, path, contentType, date, body].join("|");
 }
 

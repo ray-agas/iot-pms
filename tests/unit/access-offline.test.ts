@@ -9,9 +9,27 @@ import { ProviderError } from "@/server/igloohome/errors";
 import type { Db } from "@/server/storage/db";
 import { algopinRequests, pins, providerJobs, webhookEvents } from "@/server/storage/schema";
 import { vaultFingerprint } from "@/server/application/pin-vault";
-import { addAccessPoint, changeWindow, getCredential, revealCredential, revokeCredential } from "@/server/access-platform/credentials";
+import {
+  addAccessPoint,
+  changeWindow,
+  getCredential,
+  revealCredential,
+  revokeCredential,
+} from "@/server/access-platform/credentials";
 
-import { BRIDGE, DOOR, KEYPAD, NOW, algoPinOf, events, fakeIgloohome, issue, later, tick, accessCabin } from "../helpers/access-platform";
+import {
+  BRIDGE,
+  DOOR,
+  KEYPAD,
+  NOW,
+  algoPinOf,
+  events,
+  fakeIgloohome,
+  issue,
+  later,
+  tick,
+  accessCabin,
+} from "../helpers/access-platform";
 
 // Plan step 8a (docs/contracts/access-platform-v1.md §4.9): when the cabin is offline 30 minutes before the stay (or already inside
 // it), the worker stops retrying the standard PIN and issues an offline PIN (an hourly algoPIN): whole hours inward,
@@ -27,26 +45,36 @@ const iso = (s: string) => Date.parse(s);
 
 describe("inwardHours", () => {
   test("the start rounds up and the end rounds down, in the cabin's time (contract example)", () => {
-    expect(inwardHours(iso("2026-10-02T15:20:00+10:00"), iso("2026-10-03T11:40:00+10:00"), "Australia/Sydney")).toEqual({
-      startMs: iso("2026-10-02T16:00:00+10:00"),
-      endMs: iso("2026-10-03T11:00:00+10:00"),
-    });
-    expect(inwardHours(iso("2026-10-02T15:00:00+10:00"), iso("2026-10-02T17:00:00+10:00"), "Australia/Sydney")).toEqual({
-      startMs: iso("2026-10-02T15:00:00+10:00"),
-      endMs: iso("2026-10-02T17:00:00+10:00"),
-    });
+    expect(inwardHours(iso("2026-10-02T15:20:00+10:00"), iso("2026-10-03T11:40:00+10:00"), "Australia/Sydney")).toEqual(
+      {
+        startMs: iso("2026-10-02T16:00:00+10:00"),
+        endMs: iso("2026-10-03T11:00:00+10:00"),
+      },
+    );
+    expect(inwardHours(iso("2026-10-02T15:00:00+10:00"), iso("2026-10-02T17:00:00+10:00"), "Australia/Sydney")).toEqual(
+      {
+        startMs: iso("2026-10-02T15:00:00+10:00"),
+        endMs: iso("2026-10-02T17:00:00+10:00"),
+      },
+    );
   });
 
   test("whole hours are local: a half-hour zone (Adelaide, +09:30) rounds to its own hours", () => {
-    expect(inwardHours(iso("2026-10-01T15:20:00+09:30"), iso("2026-10-01T18:10:00+09:30"), "Australia/Adelaide")).toEqual({
+    expect(
+      inwardHours(iso("2026-10-01T15:20:00+09:30"), iso("2026-10-01T18:10:00+09:30"), "Australia/Adelaide"),
+    ).toEqual({
       startMs: iso("2026-10-01T16:00:00+09:30"),
       endMs: iso("2026-10-01T18:00:00+09:30"),
     });
   });
 
   test("no whole hour inside is null; more than 672 hours is capped at 672 (the first part)", () => {
-    expect(inwardHours(iso("2026-10-02T15:10:00+10:00"), iso("2026-10-02T15:50:00+10:00"), "Australia/Sydney")).toBeNull();
-    expect(inwardHours(iso("2026-10-02T15:10:00+10:00"), iso("2026-10-02T16:50:00+10:00"), "Australia/Sydney")).toBeNull(); // 16:00–16:00
+    expect(
+      inwardHours(iso("2026-10-02T15:10:00+10:00"), iso("2026-10-02T15:50:00+10:00"), "Australia/Sydney"),
+    ).toBeNull();
+    expect(
+      inwardHours(iso("2026-10-02T15:10:00+10:00"), iso("2026-10-02T16:50:00+10:00"), "Australia/Sydney"),
+    ).toBeNull(); // 16:00–16:00
     const long = inwardHours(iso("2026-10-02T15:00:00+10:00"), iso("2026-11-15T11:00:00+11:00"), "Australia/Sydney")!;
     expect((long.endMs - long.startMs) / HOUR).toBe(672);
   });
@@ -56,7 +84,8 @@ describe("inwardHours", () => {
 const offline = () => async () => {
   throw new ProviderError("bridge_offline", "Unable to contact bridge as it appears to be offline", { status: 406 });
 };
-const doorView = async (db: Db, id: string) => (await getCredential(db, id)).body as { status: string; accessPoints: Record<string, unknown>[] };
+const doorView = async (db: Db, id: string) =>
+  (await getCredential(db, id)).body as { status: string; accessPoints: Record<string, unknown>[] };
 const T_MINUS_31 = later(1770 - 60); // 14:29:30
 const T_MINUS_30 = later(1770); // 14:30:00, 30 minutes before the 15:00 start
 
@@ -70,14 +99,42 @@ describe("the offline fallback (§4.9)", () => {
     expect(algoCalls).toEqual([]); // not yet: keep trying the standard PIN
     await tick(db, api, T_MINUS_30);
 
-    expect(algoCalls).toEqual([[DOOR, "hourly", { accessName: "K7M3PQ", variance: 1, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:00:00+11:00" }]]);
+    expect(algoCalls).toEqual([
+      [
+        DOOR,
+        "hourly",
+        {
+          accessName: "K7M3PQ",
+          variance: 1,
+          startDate: "2026-10-02T15:00:00+10:00",
+          endDate: "2026-10-04T12:00:00+11:00",
+        },
+      ],
+    ]);
     const pin = algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1);
     expect((await doorView(db, id)).accessPoints).toEqual([
-      { accessPoint: "door", status: "installed", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:00:00.000Z", since: T_MINUS_30.toISOString() },
+      {
+        accessPoint: "door",
+        status: "installed",
+        method: "offline",
+        effectiveFrom: "2026-10-02T05:00:00.000Z",
+        effectiveUntil: "2026-10-04T01:00:00.000Z",
+        since: T_MINUS_30.toISOString(),
+      },
     ]);
     const installed = (await events(db)).filter((e) => e.type === "credential.installed");
-    expect(installed.map((e) => e.data)).toEqual([{ accessPoint: "door", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:00:00.000Z" }]);
-    expect(await revealCredential(db, id, "client:pms")).toMatchObject({ status: 200, body: { values: [{ accessPoint: "door", pin, method: "offline" }] } });
+    expect(installed.map((e) => e.data)).toEqual([
+      {
+        accessPoint: "door",
+        method: "offline",
+        effectiveFrom: "2026-10-02T05:00:00.000Z",
+        effectiveUntil: "2026-10-04T01:00:00.000Z",
+      },
+    ]);
+    expect(await revealCredential(db, id, "client:pms")).toMatchObject({
+      status: 200,
+      body: { values: [{ accessPoint: "door", pin, method: "offline" }] },
+    });
 
     // The standard value never reached the lock: released. The algoPIN shows on the staff Access page too.
     const vault = await db.select().from(pins).orderBy(pins.id);
@@ -86,7 +143,13 @@ describe("the offline fallback (§4.9)", () => {
       ["algopin", true],
     ]);
     const [code] = await db.select().from(algopinRequests);
-    expect(code).toMatchObject({ deviceId: DOOR, pinType: "hourly", state: "issued", actor: "access:worker", pinFingerprint: vaultFingerprint(pin) });
+    expect(code).toMatchObject({
+      deviceId: DOOR,
+      pinType: "hourly",
+      state: "issued",
+      actor: "access:worker",
+      pinFingerprint: vaultFingerprint(pin),
+    });
 
     const sent = calls.length;
     await tick(db, api, later(1800));
@@ -98,7 +161,16 @@ describe("the offline fallback (§4.9)", () => {
     const { algoCalls, api } = fakeIgloohome();
     await issue(db);
     await tick(db, api); // the job goes out and waits for the lock's answer
-    await db.insert(providerJobs).values({ createdAt: later(10), actor: "root", kind: "lock_status", jobType: 10, deviceId: DOOR, bridgeId: BRIDGE, state: "rejected", errorCode: "bridge_offline" });
+    await db.insert(providerJobs).values({
+      createdAt: later(10),
+      actor: "root",
+      kind: "lock_status",
+      jobType: 10,
+      deviceId: DOOR,
+      bridgeId: BRIDGE,
+      state: "rejected",
+      errorCode: "bridge_offline",
+    });
     await tick(db, api, T_MINUS_30); // offline now, but a write is in flight: it may have reached the lock
     expect(algoCalls).toEqual([]);
 
@@ -107,7 +179,9 @@ describe("the offline fallback (§4.9)", () => {
       throw new ProviderError("rate_limited", "busy", { status: 429 });
     });
     await issue(db2);
-    await db2.insert(webhookEvents).values({ receivedAt: NOW, dedupeKey: "logs", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} }); // online
+    await db2
+      .insert(webhookEvents)
+      .values({ receivedAt: NOW, dedupeKey: "logs", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} }); // online
     await tick(db2, online.api);
     await tick(db2, online.api, T_MINUS_30);
     expect(online.algoCalls).toEqual([]);
@@ -134,13 +208,19 @@ describe("the offline fallback (§4.9)", () => {
     const id = await issue(db);
     const create = api.createAlgoPin;
     api.createAlgoPin = async (...args: Parameters<typeof create>) => {
-      await revokeCredential(db, { id, body: { reason: "cancel", when: "now" }, actor: "client:pms/staff:x" }, { now: T_MINUS_30 });
+      await revokeCredential(
+        db,
+        { id, body: { reason: "cancel", when: "now" }, actor: "client:pms/staff:x" },
+        { now: T_MINUS_30 },
+      );
       return create(...args);
     };
     await tick(db, api);
     await tick(db, api, T_MINUS_30);
     expect((await doorView(db, id)).status).toBe("revoked");
-    expect((await events(db)).map((e) => e.type).filter((t) => t.startsWith("credential."))).toEqual(["credential.revoked"]); // no credential.installed after it
+    expect((await events(db)).map((e) => e.type).filter((t) => t.startsWith("credential."))).toEqual([
+      "credential.revoked",
+    ]); // no credential.installed after it
   });
 
   test("no whole hour in the window: keep trying until it begins, then credential.failed (OFFLINE_WINDOW_TOO_SHORT)", async () => {
@@ -163,14 +243,32 @@ describe("the offline fallback (§4.9)", () => {
     const dead = algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1);
     const [del] = await db
       .insert(providerJobs)
-      .values({ createdAt: new Date("2026-09-20T00:00:00Z"), actor: "root", kind: "pin_delete", jobType: 5, deviceId: DOOR, bridgeId: BRIDGE, state: "completed", providerJobId: "old-delete", pinFingerprint: vaultFingerprint(dead) })
+      .values({
+        createdAt: new Date("2026-09-20T00:00:00Z"),
+        actor: "root",
+        kind: "pin_delete",
+        jobType: 5,
+        deviceId: DOOR,
+        bridgeId: BRIDGE,
+        state: "completed",
+        providerJobId: "old-delete",
+        pinFingerprint: vaultFingerprint(dead),
+      })
       .returning();
-    await db.insert(webhookEvents).values({ receivedAt: del.createdAt, dedupeKey: "old-delete", eventType: 3, verification: "no_key", body: { event: { data: { jobId: "old-delete", jobStatus: 0 } } } });
+    await db.insert(webhookEvents).values({
+      receivedAt: del.createdAt,
+      dedupeKey: "old-delete",
+      eventType: 3,
+      verification: "no_key",
+      body: { event: { data: { jobId: "old-delete", jobStatus: 0 } } },
+    });
     const id = await issue(db);
     await tick(db, api);
     await tick(db, api, T_MINUS_30);
     expect(algoCalls.map((c) => c[2].variance)).toEqual([1, 2]);
-    expect(await revealCredential(db, id, "client:pms")).toMatchObject({ body: { values: [{ pin: algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 2) }] } });
+    expect(await revealCredential(db, id, "client:pms")).toMatchObject({
+      body: { values: [{ pin: algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 2) }] },
+    });
   });
 
   test("the bed of an offline door gets its own offline PIN, from now, even if the cabin is back online", async () => {
@@ -179,12 +277,32 @@ describe("the offline fallback (§4.9)", () => {
     const id = await issue(db);
     await tick(db, api);
     await tick(db, api, T_MINUS_30); // the door: offline PIN
-    await db.insert(webhookEvents).values({ receivedAt: later(4000), dedupeKey: "back", eventType: 5, bridgeId: BRIDGE, verification: "no_key", body: {} }); // online again
+    await db.insert(webhookEvents).values({
+      receivedAt: later(4000),
+      dedupeKey: "back",
+      eventType: 5,
+      bridgeId: BRIDGE,
+      verification: "no_key",
+      body: {},
+    }); // online again
     const at = new Date("2026-10-02T06:10:00Z"); // 16:10, inside the stay
     await addAccessPoint(db, { id, accessPoint: "bed", actor: "client:pms" }, { now: at });
     await tick(db, api, at);
-    expect(algoCalls[1]).toEqual([KEYPAD, "hourly", { accessName: "K7M3PQ", variance: 1, startDate: "2026-10-02T16:00:00+10:00", endDate: "2026-10-04T12:00:00+11:00" }]);
-    const values = ((await revealCredential(db, id, "client:pms")).body as { values: { accessPoint: string; pin: string; method: string }[] }).values;
+    expect(algoCalls[1]).toEqual([
+      KEYPAD,
+      "hourly",
+      {
+        accessName: "K7M3PQ",
+        variance: 1,
+        startDate: "2026-10-02T16:00:00+10:00",
+        endDate: "2026-10-04T12:00:00+11:00",
+      },
+    ]);
+    const values = (
+      (await revealCredential(db, id, "client:pms")).body as {
+        values: { accessPoint: string; pin: string; method: string }[];
+      }
+    ).values;
     expect(values.map((v) => [v.accessPoint, v.method])).toEqual([
       ["door", "offline"],
       ["bed", "offline"],
@@ -215,7 +333,8 @@ describe("the offline PIN's next part", () => {
     await tick(db, fake.api, T_MINUS_30);
     return { db, id, ...fake };
   }
-  const extendTo = (db: Db, id: string, validUntil: string, now = new Date("2026-10-02T06:00:00Z")) => changeWindow(db, { id, body: { validUntil }, actor: "client:pms" }, { now });
+  const extendTo = (db: Db, id: string, validUntil: string, now = new Date("2026-10-02T06:00:00Z")) =>
+    changeWindow(db, { id, body: { validUntil }, actor: "client:pms" }, { now });
 
   test("an extend: the current PIN keeps working; 30 minutes before it ends, a new one from its end (value_changed, then window_changed)", async () => {
     const { db, id, algoCalls, api } = await offlineDoor();
@@ -223,15 +342,41 @@ describe("the offline PIN's next part", () => {
     await tick(db, api, new Date("2026-10-04T00:29:00Z")); // 11:29, 31 minutes before the 12:00 end
     expect(algoCalls).toHaveLength(1);
     await tick(db, api, new Date("2026-10-04T00:30:00Z"));
-    expect(algoCalls[1]).toEqual([DOOR, "hourly", { accessName: "K7M3PQ", variance: 1, startDate: "2026-10-04T12:00:00+11:00", endDate: "2026-10-05T12:00:00+11:00" }]);
+    expect(algoCalls[1]).toEqual([
+      DOOR,
+      "hourly",
+      {
+        accessName: "K7M3PQ",
+        variance: 1,
+        startDate: "2026-10-04T12:00:00+11:00",
+        endDate: "2026-10-05T12:00:00+11:00",
+      },
+    ]);
 
-    const after = (await events(db)).filter((e) => e.type !== "cabin.connectivity_changed").map((e) => [e.type, e.data]);
+    const after = (await events(db))
+      .filter((e) => e.type !== "cabin.connectivity_changed")
+      .map((e) => [e.type, e.data]);
     expect(after.slice(1)).toEqual([
-      ["credential.value_changed", { accessPoint: "door", method: "offline", effectiveFrom: "2026-10-04T01:00:00.000Z", effectiveUntil: "2026-10-05T01:00:00.000Z" }], // the new value works from the old end
+      [
+        "credential.value_changed",
+        {
+          accessPoint: "door",
+          method: "offline",
+          effectiveFrom: "2026-10-04T01:00:00.000Z",
+          effectiveUntil: "2026-10-05T01:00:00.000Z",
+        },
+      ], // the new value works from the old end
       ["credential.window_changed", { validFrom: "2026-10-02T05:00:00.000Z", validUntil: "2026-10-05T01:15:00.000Z" }],
     ]);
-    expect((await doorView(db, id)).accessPoints[0]).toMatchObject({ status: "installed", method: "offline", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-05T01:00:00.000Z" });
-    expect(await revealCredential(db, id, "client:pms")).toMatchObject({ body: { values: [{ pin: algoPinOf(DOOR, "2026-10-04T12:00:00+11:00", 1) }] } });
+    expect((await doorView(db, id)).accessPoints[0]).toMatchObject({
+      status: "installed",
+      method: "offline",
+      effectiveFrom: "2026-10-02T05:00:00.000Z",
+      effectiveUntil: "2026-10-05T01:00:00.000Z",
+    });
+    expect(await revealCredential(db, id, "client:pms")).toMatchObject({
+      body: { values: [{ pin: algoPinOf(DOOR, "2026-10-04T12:00:00+11:00", 1) }] },
+    });
     await tick(db, api, new Date("2026-10-04T01:00:00Z"));
     expect(algoCalls).toHaveLength(2);
   });
@@ -244,9 +389,15 @@ describe("the offline PIN's next part", () => {
 
   test("a stay longer than 672 hours is covered in parts, each issued 30 minutes before the previous one ends", async () => {
     const { db, algoCalls, api } = await offlineDoor({ validUntil: "2026-11-15T11:00:00+11:00" });
-    expect(algoCalls[0][2]).toMatchObject({ startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-30T16:00:00+11:00" }); // 672 h
+    expect(algoCalls[0][2]).toMatchObject({
+      startDate: "2026-10-02T15:00:00+10:00",
+      endDate: "2026-10-30T16:00:00+11:00",
+    }); // 672 h
     await tick(db, api, new Date("2026-10-30T04:30:00Z"));
-    expect(algoCalls[1][2]).toMatchObject({ startDate: "2026-10-30T16:00:00+11:00", endDate: "2026-11-15T11:00:00+11:00" });
+    expect(algoCalls[1][2]).toMatchObject({
+      startDate: "2026-10-30T16:00:00+11:00",
+      endDate: "2026-11-15T11:00:00+11:00",
+    });
     expect((await events(db)).some((e) => e.type === "credential.window_changed")).toBe(false); // nothing was asked to change
   });
 
@@ -261,9 +412,16 @@ describe("the offline PIN's next part", () => {
     await tick(db, fake.api);
     await tick(db, fake.api, T_MINUS_30);
     down = false;
-    await revokeCredential(db, { id, body: { reason: "lost_pin", when: "now" }, actor: "client:pms" }, { now: later(4000) });
+    await revokeCredential(
+      db,
+      { id, body: { reason: "lost_pin", when: "now" }, actor: "client:pms" },
+      { now: later(4000) },
+    );
     await tick(db, fake.api, later(4000));
     const last = fake.calls.at(-1)!;
-    expect([last[0], last[2]]).toEqual([DOOR, { jobType: 5, jobData: { pin: algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1) } }]);
+    expect([last[0], last[2]]).toEqual([
+      DOOR,
+      { jobType: 5, jobData: { pin: algoPinOf(DOOR, "2026-10-02T15:00:00+10:00", 1) } },
+    ]);
   });
 });

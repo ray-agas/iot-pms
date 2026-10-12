@@ -1,6 +1,17 @@
 "use client";
 
-import { Check, Copy, Eye, EyeOff, LoaderCircle, LockKeyhole, RotateCw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  LoaderCircle,
+  LockKeyhole,
+  RotateCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -45,7 +56,10 @@ const POLL_MS = 4000;
 const POLL_FOR_MS = 3 * 60_000;
 
 type Reveal = (id: number) => Promise<{ ok: true; pin: string } | { ok: false; reason: string }>;
-type Revoke = (id: number, confirm: { reason: string; password: string }) => Promise<{ ok: true; id: number } | { ok: false; reason: string }>;
+type Revoke = (
+  id: number,
+  confirm: { reason: string; password: string },
+) => Promise<{ ok: true; id: number } | { ok: false; reason: string }>;
 type Poll = () => Promise<VaultEntry[]>;
 
 export function PinVaultList({
@@ -107,18 +121,28 @@ export function PinVaultList({
   const [pending, start] = useTransition();
 
   const name = (e: VaultEntry) => names[e.deviceRef]?.name ?? e.deviceRef;
-  const counts = entries.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.status]: (acc[e.status] ?? 0) + 1 }), {});
+  const counts = entries.reduce<Record<string, number>>(
+    (acc, e) => ({ ...acc, [e.status]: (acc[e.status] ?? 0) + 1 }),
+    {},
+  );
   const liveCount = entries.filter((e) => LIVE.includes(e.status)).length;
   const deviceRefs = [...new Set(entries.map((e) => e.deviceRef))];
   const shown = entries.filter(
     (e) =>
       (!statusFilter || (statusFilter === "live" ? LIVE.includes(e.status) : e.status === statusFilter)) &&
       (!device || e.deviceRef === device) &&
-      (!q || [e.accessName, name(e), e.deviceRef, e.createdBy, e.typeLabel].some((x) => x?.toLowerCase().includes(q.toLowerCase()))),
+      (!q ||
+        [e.accessName, name(e), e.deviceRef, e.createdBy, e.typeLabel].some((x) =>
+          x?.toLowerCase().includes(q.toLowerCase()),
+        )),
   );
 
   if (!enabled) {
-    return <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">The PIN vault is off: set ACCESS_PLATFORM_PIN_KEY and restart.</p>;
+    return (
+      <p className="rounded-2xl border border-dashed p-4 text-sm text-muted-foreground">
+        The PIN vault is off: set ACCESS_PLATFORM_PIN_KEY and restart.
+      </p>
+    );
   }
 
   return (
@@ -126,7 +150,8 @@ export function PinVaultList({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="vault" className="flex items-center gap-2 font-semibold">
-            <LockKeyhole className="size-4 text-primary" aria-hidden /> PIN vault <span className="text-sm font-normal text-muted-foreground">({entries.length})</span>
+            <LockKeyhole className="size-4 text-primary" aria-hidden /> PIN vault{" "}
+            <span className="text-sm font-normal text-muted-foreground">({entries.length})</span>
           </h2>
           <p className="text-sm text-muted-foreground">
             {superAdmin
@@ -135,12 +160,20 @@ export function PinVaultList({
           </p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <Button variant="outline" size="sm" disabled={refreshing} onClick={() => startRefresh(() => router.refresh())}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={refreshing}
+            onClick={() => startRefresh(() => router.refresh())}
+          >
             <RotateCw className={cn(refreshing && "animate-spin")} aria-hidden /> Refresh
           </Button>
           <label className="relative min-w-0 flex-1 sm:flex-none">
             <span className="sr-only">Search the vault</span>
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
             <input
               type="search"
               value={q}
@@ -167,13 +200,31 @@ export function PinVaultList({
 
       {entries.length > 0 && (
         <div role="group" aria-label="Status" className="-mt-1 flex flex-wrap gap-1.5">
-          {([["", "All", entries.length], ["live", "Still valid", liveCount]] as const).map(([value, text, n]) => (
-            <StatusChip key={value || "all"} on={statusFilter === value} onClick={() => setStatusFilter(value)} label={text} count={n} />
+          {(
+            [
+              ["", "All", entries.length],
+              ["live", "Still valid", liveCount],
+            ] as const
+          ).map(([value, text, n]) => (
+            <StatusChip
+              key={value || "all"}
+              on={statusFilter === value}
+              onClick={() => setStatusFilter(value)}
+              label={text}
+              count={n}
+            />
           ))}
           {(Object.keys(STATUS) as VaultStatus[])
             .filter((st) => counts[st])
             .map((st) => (
-              <StatusChip key={st} on={statusFilter === st} onClick={() => setStatusFilter(statusFilter === st ? "" : st)} label={STATUS[st].label} count={counts[st]} tone={STATUS[st].tone} />
+              <StatusChip
+                key={st}
+                on={statusFilter === st}
+                onClick={() => setStatusFilter(statusFilter === st ? "" : st)}
+                label={STATUS[st].label}
+                count={counts[st]}
+                tone={STATUS[st].tone}
+              />
             ))}
         </div>
       )}
@@ -185,7 +236,10 @@ export function PinVaultList({
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className={cn("rounded-lg px-3 py-2 text-sm", message.tone === "ok" ? "bg-success/8 text-success" : "bg-destructive/8 text-destructive")}
+              className={cn(
+                "rounded-lg px-3 py-2 text-sm",
+                message.tone === "ok" ? "bg-success/8 text-success" : "bg-destructive/8 text-destructive",
+              )}
             >
               {message.text}{" "}
               {message.jobId && (
@@ -199,7 +253,9 @@ export function PinVaultList({
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">{entries.length ? "Nothing matches." : "No PINs stored yet. New algoPINs and custom PINs land here."}</p>
+        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+          {entries.length ? "Nothing matches." : "No PINs stored yet. New algoPINs and custom PINs land here."}
+        </p>
       ) : (
         <ul className="flex flex-col divide-y">
           {shown.map((e) => (
@@ -210,7 +266,11 @@ export function PinVaultList({
                   <span
                     title={e.statusNote}
                     tabIndex={e.statusNote ? 0 : undefined}
-                    className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", STATUS[e.status].tone, e.statusNote && "cursor-help")}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                      STATUS[e.status].tone,
+                      e.statusNote && "cursor-help",
+                    )}
                   >
                     {WAITING.includes(e.status) && <LoaderCircle className="size-3 animate-spin" aria-hidden />}
                     {STATUS[e.status].label}
@@ -223,9 +283,18 @@ export function PinVaultList({
                 </p>
               </div>
               <div className="flex items-center gap-2">
-                {superAdmin ? <RevealedPin id={e.id} reveal={reveal} /> : <span className="font-mono text-sm tracking-widest text-muted-foreground">••••••</span>}
+                {superAdmin ? (
+                  <RevealedPin id={e.id} reveal={reveal} />
+                ) : (
+                  <span className="font-mono text-sm tracking-widest text-muted-foreground">••••••</span>
+                )}
                 {superAdmin && (!e.revokeJobId || e.status === "revoke_failed") && e.status !== "failed" && (
-                  <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={pending} onClick={() => {
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    disabled={pending}
+                    onClick={() => {
                       setConfirm(e);
                       setReason("");
                       setPassword("");
@@ -249,10 +318,12 @@ export function PinVaultList({
       <AlertDialog open={Boolean(confirm)} onOpenChange={(open) => !open && !pending && setConfirm(undefined)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Revoke “{confirm?.accessName || "Unnamed"}” on {confirm ? name(confirm) : ""}?</AlertDialogTitle>
+            <AlertDialogTitle>
+              Revoke “{confirm?.accessName || "Unnamed"}” on {confirm ? name(confirm) : ""}?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Access Platform sends Delete PIN (job 5) through the Bridge. Once the device confirms, this PIN stops working. It cannot be undone, and it is sent
-              once, never retried.
+              Access Platform sends Delete PIN (job 5) through the Bridge. Once the device confirms, this PIN stops
+              working. It cannot be undone, and it is sent once, never retried.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <label className="flex flex-col gap-1.5 text-sm font-medium">
@@ -308,14 +379,27 @@ export function PinVaultList({
 
       {superAdmin && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ShieldCheck className="size-3.5" aria-hidden /> PINs created before the vault were never stored and cannot be shown here.
+          <ShieldCheck className="size-3.5" aria-hidden /> PINs created before the vault were never stored and cannot be
+          shown here.
         </p>
       )}
     </section>
   );
 }
 
-function StatusChip({ on, onClick, label, count, tone }: { on: boolean; onClick: () => void; label: string; count: number; tone?: string }) {
+function StatusChip({
+  on,
+  onClick,
+  label,
+  count,
+  tone,
+}: {
+  on: boolean;
+  onClick: () => void;
+  label: string;
+  count: number;
+  tone?: string;
+}) {
   return (
     <button
       type="button"
@@ -365,7 +449,9 @@ function RevealedPin({ id, reveal }: { id: number; reveal: Reveal }) {
   }
   return (
     <span className="inline-flex items-center gap-1">
-      <code className="rounded-lg bg-background px-2 py-1 font-mono text-sm tracking-widest ring-1 ring-border">{pin}</code>
+      <code className="rounded-lg bg-background px-2 py-1 font-mono text-sm tracking-widest ring-1 ring-border">
+        {pin}
+      </code>
       <Button
         variant="ghost"
         size="icon-sm"

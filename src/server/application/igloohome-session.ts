@@ -27,7 +27,11 @@ function tokensFor(scopes: string[]): TokenProvider {
   return tokens;
 }
 
-export function newClient(source: CallSource, onRecord?: (record: ApiCallRecord) => void, tokens?: TokenProvider): IgloohomeClient | undefined {
+export function newClient(
+  source: CallSource,
+  onRecord?: (record: ApiCallRecord) => void,
+  tokens?: TokenProvider,
+): IgloohomeClient | undefined {
   const config = getIgloohomeConfig();
   if (!config) return undefined;
   tokens ??= tokensFor(appScopes());
@@ -85,4 +89,3 @@ export async function readCeilingFromIgloohome(): Promise<string[]> {
   const health = await newClient("app", undefined, tokens)!.serverHealth();
   return health.scopes ?? [];
 }
-

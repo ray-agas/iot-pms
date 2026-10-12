@@ -39,7 +39,16 @@ const minuteOk = (m?: number) => m === undefined || (Number.isInteger(m) && m >=
 /** `YYYY-MM-DDTHH:mm:ss+hh:mm` for an instant, in `timeZone` (job 4 accepts minutes, unlike algoPIN). */
 export function isoInZone(ms: number, timeZone: string): string {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" })
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    })
       .formatToParts(ms)
       .map((p) => [p.type, p.value]),
   );
@@ -75,9 +84,12 @@ export function checkCustomPin(draft: CustomPinDraft, opts: { now: number; timeZ
   }
   if (draft.pinType === 1) endMs = startMs + 24 * HOUR;
 
-  warnings.push("Written into the lock's PIN storage through the Bridge (199 slots shared with algoPINs). The Bridge must be online.");
+  warnings.push(
+    "Written into the lock's PIN storage through the Bridge (199 slots shared with algoPINs). The Bridge must be online.",
+  );
   if (draft.pinType === 2) warnings.push("Permanent: stays on the lock until a Delete PIN job removes it.");
-  if (draft.pin.length >= 4 && isEasyPin(draft.pin)) warnings.push("Easy to guess PIN (repeated or sequential digits).");
+  if (draft.pin.length >= 4 && isEasyPin(draft.pin))
+    warnings.push("Easy to guess PIN (repeated or sequential digits).");
 
   const ok = Object.keys(errors).length === 0;
   const jobData: CustomPinJobData | undefined = ok
@@ -93,7 +105,8 @@ export function checkCustomPin(draft: CustomPinDraft, opts: { now: number; timeZ
 }
 
 /** Repeated or sequential digits (1111, 123456, 9876): the first PINs anyone tries. */
-export const isEasyPin = (pin: string) => /^(\d)\1+$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin);
+export const isEasyPin = (pin: string) =>
+  /^(\d)\1+$/.test(pin) || "0123456789".includes(pin) || "9876543210".includes(pin);
 
 export function checkDeletePin(pin: string) {
   // algoPINs are longer than custom PINs (7+ digits seen in EXP-20260926-02), so accept 4–12 digits.

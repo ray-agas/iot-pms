@@ -16,7 +16,12 @@ const LOCK_DISPLAY = "IGB4••••••01";
 
 function fakeClient() {
   const calls: string[] = [];
-  const device = { deviceId: LOCK, deviceName: "Doorlock", type: "Lock", linkedDevices: [{ deviceId: "EB1X01bridge", type: "Bridge" }] };
+  const device = {
+    deviceId: LOCK,
+    deviceName: "Doorlock",
+    type: "Lock",
+    linkedDevices: [{ deviceId: "EB1X01bridge", type: "Bridge" }],
+  };
   const handler = {
     get(_target: object, method: string) {
       return async (...args: unknown[]) => {
@@ -32,7 +37,14 @@ const resolve = async (display: string) => (display === LOCK_DISPLAY ? LOCK : un
 
 describe("Try it", () => {
   test("only R0 catalog operations are runnable; jobs and unknown names are rejected before any call", async () => {
-    for (const op of ["createProxiedJob", "createBridgeDiagnosticsJob", "listAllDevices", "request", "__proto__", "constructor"]) {
+    for (const op of [
+      "createProxiedJob",
+      "createBridgeDiagnosticsJob",
+      "listAllDevices",
+      "request",
+      "__proto__",
+      "constructor",
+    ]) {
       expect(isTryItOperation(op)).toBe(false);
       const { api, calls } = fakeClient();
       await expect(runTryIt(api, resolve, op, {})).rejects.toMatchObject({ code: "forbidden_operation" });
@@ -48,9 +60,13 @@ describe("Try it", () => {
   test("validates parameters before calling igloohome", async () => {
     const { api, calls } = fakeClient();
     await expect(runTryIt(api, resolve, "listDevices", { limit: "0" })).rejects.toBeInstanceOf(ProviderError);
-    await expect(runTryIt(api, resolve, "getJob", { jobId: "not-an-object-id" })).rejects.toMatchObject({ code: "validation" });
+    await expect(runTryIt(api, resolve, "getJob", { jobId: "not-an-object-id" })).rejects.toMatchObject({
+      code: "validation",
+    });
     await expect(runTryIt(api, resolve, "getDevice", { deviceId: LOCK })).rejects.toMatchObject({ code: "validation" }); // full ID not accepted
-    await expect(runTryIt(api, resolve, "getDevice", { deviceId: "DBX2••••••99" })).rejects.toMatchObject({ code: "validation" });
+    await expect(runTryIt(api, resolve, "getDevice", { deviceId: "DBX2••••••99" })).rejects.toMatchObject({
+      code: "validation",
+    });
     expect(calls).toEqual([]);
   });
 
@@ -91,7 +107,19 @@ describe("api call log", () => {
   test("masks device IDs in stored excerpts, even truncated ones", async () => {
     const db = await openTestDb();
     const truncated = `{"payload":[{"deviceId":"${LOCK}","linkedDevices":[{"deviceId":"EB1X01bridge"}]},{"deviceId":"SW1X01switch`;
-    await recordApiCall(db, { operation: "listDevices", method: "GET", pathTemplate: "/devices", status: 200, latencyMs: 12, outcome: "ok", responseExcerpt: truncated }, "app");
+    await recordApiCall(
+      db,
+      {
+        operation: "listDevices",
+        method: "GET",
+        pathTemplate: "/devices",
+        status: 200,
+        latencyMs: 12,
+        outcome: "ok",
+        responseExcerpt: truncated,
+      },
+      "app",
+    );
     const [row] = await listApiCalls(db);
     expect(row.responseExcerpt).not.toContain(LOCK);
     expect(row.responseExcerpt).not.toContain("EB1X01bridge");

@@ -1,7 +1,14 @@
 import { describe, expect, test } from "bun:test";
 
 import { toProviderError } from "@/server/igloohome/errors";
-import { byDisplayId, REDACTED, redact, redactDeviceId, redactFreeText, redactHeaders } from "@/server/igloohome/redaction";
+import {
+  byDisplayId,
+  REDACTED,
+  redact,
+  redactDeviceId,
+  redactFreeText,
+  redactHeaders,
+} from "@/server/igloohome/redaction";
 
 import { errors } from "../fixtures/igloohome/doc-examples";
 

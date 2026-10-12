@@ -18,10 +18,14 @@ const ROLE_RANK: Record<Role, number> = { viewer: 0, operator: 1, super_admin: 2
 
 /** Rank check: a super-admin can do everything an operator can. Unknown or missing roles rank lowest. */
 export function atLeast(role: Role | undefined, required: Role): boolean {
-  return (role ? ROLE_RANK[role] ?? -1 : -1) >= ROLE_RANK[required];
+  return (role ? (ROLE_RANK[role] ?? -1) : -1) >= ROLE_RANK[required];
 }
 
-export const ROLE_LABEL: Record<Role, string> = { viewer: "Viewer", operator: "Operator (admin)", super_admin: "Super-admin" };
+export const ROLE_LABEL: Record<Role, string> = {
+  viewer: "Viewer",
+  operator: "Operator (admin)",
+  super_admin: "Super-admin",
+};
 
 export interface ConnectionStatus {
   ok: boolean;
@@ -71,7 +75,15 @@ export interface ActivityEntry {
   description?: string;
 }
 
-export type JobKind = "lock_battery" | "lock_status" | "bridge_diagnostics" | "pin_create" | "pin_delete" | "remote_lock" | "remote_unlock" | "pull_logs";
+export type JobKind =
+  | "lock_battery"
+  | "lock_status"
+  | "bridge_diagnostics"
+  | "pin_create"
+  | "pin_delete"
+  | "remote_lock"
+  | "remote_unlock"
+  | "pull_logs";
 
 export interface JobInterpretation {
   label: string;

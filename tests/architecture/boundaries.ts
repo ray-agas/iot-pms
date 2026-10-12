@@ -32,9 +32,14 @@ function broken(file: string, spec: string): string | undefined {
   }
   if (!t.path) return undefined;
   const page = under(file, "src/app") || under(file, "src/components");
-  if (page && under(t.path, "src/server/storage") && !under(file, "src/app/api/webhooks")) return "pages and components never touch the database";
-  if (page && (t.path === "src/server/igloohome/client" || t.path === "src/server/igloohome/token")) return "pages and components never call the vendor directly";
-  if ((under(file, "src/server/access-platform") || under(file, "scripts")) && t.path === "src/server/application/dashboard")
+  if (page && under(t.path, "src/server/storage") && !under(file, "src/app/api/webhooks"))
+    return "pages and components never touch the database";
+  if (page && (t.path === "src/server/igloohome/client" || t.path === "src/server/igloohome/token"))
+    return "pages and components never call the vendor directly";
+  if (
+    (under(file, "src/server/access-platform") || under(file, "scripts")) &&
+    t.path === "src/server/application/dashboard"
+  )
     return "the contract layer and the scripts never use the staff pages' views";
   return undefined;
 }

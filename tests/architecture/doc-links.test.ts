@@ -10,7 +10,9 @@ test("every relative Markdown link resolves to an existing file", () => {
   const files = Bun.spawnSync(["git", "ls-files", "*.md"], { cwd: ROOT }).stdout.toString().split("\n").filter(Boolean);
   const broken: string[] = [];
   for (const file of files) {
-    const text = readFileSync(join(ROOT, file), "utf8").replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, ""); // code is not a link
+    const text = readFileSync(join(ROOT, file), "utf8")
+      .replace(/```[\s\S]*?```/g, "")
+      .replace(/`[^`\n]*`/g, ""); // code is not a link
     for (const [, raw] of text.matchAll(/\]\(\s*<?((?:[^()\s<>]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)/g)) {
       if (/^([a-z][a-z0-9+.-]*:|#)/i.test(raw)) continue; // http(s), mailto, … and same-page anchors
       const target = decodeURIComponent(raw.split("#")[0]);

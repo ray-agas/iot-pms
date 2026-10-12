@@ -41,7 +41,8 @@ interface RawExchange {
 
 let currentStep = "setup";
 const exchanges: RawExchange[] = [];
-const INTERESTING_HEADERS = /^(content-type|retry-after|x-ratelimit.*|ratelimit.*|x-amzn-requestid|x-amz-apigw-id|date)$/i;
+const INTERESTING_HEADERS =
+  /^(content-type|retry-after|x-ratelimit.*|ratelimit.*|x-amzn-requestid|x-amz-apigw-id|date)$/i;
 
 const recordingFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = new Request(input, init);
@@ -67,7 +68,7 @@ const recordingFetch = (async (input: RequestInfo | URL, init?: RequestInit) => 
     status: response.status,
     headers,
     // Token responses: keep only field names and non-secret values.
-    body: isToken && body && typeof body === "object" ? { ...redact(body) as object } : body,
+    body: isToken && body && typeof body === "object" ? { ...(redact(body) as object) } : body,
   });
   return response;
 }) as typeof fetch;
@@ -90,7 +91,10 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T | undefin
     results[name] = { ok: true };
     return value;
   } catch (error) {
-    const e = error instanceof ProviderError ? { code: error.code, status: error.status, message: error.message } : { message: String(error) };
+    const e =
+      error instanceof ProviderError
+        ? { code: error.code, status: error.status, message: error.message }
+        : { message: String(error) };
     results[name] = { ok: false, error: e };
     return undefined;
   }
@@ -112,13 +116,20 @@ if (token) {
     claimNames: Object.keys(claims).sort(),
     scopeClaim: claims.scope,
     tokenUse: claims.token_use,
-    lifetimeSeconds: typeof claims.exp === "number" && typeof claims.iat === "number" ? claims.exp - claims.iat : undefined,
+    lifetimeSeconds:
+      typeof claims.exp === "number" && typeof claims.iat === "number" ? claims.exp - claims.iat : undefined,
   };
 }
 
 // --- E2: server-health on both candidate bases (D1) -------------------------
 await step("E2 server-health primary", () => client.serverHealth());
-const alt = new IgloohomeClient({ baseUrl: ALTERNATIVE_BASE, tokens, timeoutMs: config.timeoutMs, fetchImpl: recordingFetch, onCall: (r) => calls.push(r) });
+const alt = new IgloohomeClient({
+  baseUrl: ALTERNATIVE_BASE,
+  tokens,
+  timeoutMs: config.timeoutMs,
+  fetchImpl: recordingFetch,
+  onCall: (r) => calls.push(r),
+});
 await step("E2 server-health alternative", () => alt.serverHealth());
 
 // --- E3: devices -------------------------------------------------------------
@@ -126,7 +137,9 @@ const devices = (await step("E3 list devices", () => client.listAllDevices())) ?
 await step("E3 support-pins", () => client.listPinCapableDevices({ limit: 300 }));
 const details: VendorDevice[] = [];
 for (const device of devices) {
-  const detail = await step(`E3 device detail ${redactDeviceId(device.deviceId)}`, () => client.getDevice(device.deviceId));
+  const detail = await step(`E3 device detail ${redactDeviceId(device.deviceId)}`, () =>
+    client.getDevice(device.deviceId),
+  );
   if (detail) details.push(detail);
 }
 
@@ -137,7 +150,9 @@ for (const [index, property] of properties.entries()) {
   await step(`E4 property devices #${index + 1}`, () => client.listPropertyDevices(property.id, { limit: 300 }));
 }
 for (const device of devices) {
-  await step(`E4 activity ${redactDeviceId(device.deviceId)}`, () => client.listActivity(device.deviceId, { limit: 20 }));
+  await step(`E4 activity ${redactDeviceId(device.deviceId)}`, () =>
+    client.listActivity(device.deviceId, { limit: 20 }),
+  );
 }
 
 // --- E4b: scope enforcement (expect 403) -------------------------------------
@@ -145,7 +160,11 @@ const lock = devices.find((d) => d.type.toLowerCase() === "lock") ?? devices[0];
 if (lock) {
   currentStep = "E4b masterpin without scope";
   const response = await recordingFetch(`${config.apiBaseUrl}/devices/${encodeURIComponent(lock.deviceId)}/masterpin`, {
-    headers: { Authorization: `Bearer ${await tokens.getToken()}`, Accept: "application/json", "Content-Type": "application/json" },
+    headers: {
+      Authorization: `Bearer ${await tokens.getToken()}`,
+      Accept: "application/json",
+      "Content-Type": "application/json",
+    },
   });
   results[currentStep] = { ok: response.status === 403, status: response.status, expected: 403 };
 }
@@ -155,7 +174,9 @@ const idMap = new Map<string, string>();
 for (const d of [...devices, ...details]) {
   idMap.set(d.deviceId, redactDeviceId(d.deviceId));
   if (d.id) idMap.set(d.id, `devint-${redactDeviceId(d.deviceId)}`);
-  for (const home of d.homeId ?? []) if (!idMap.has(home)) idMap.set(home, `PROP-${[...idMap.values()].filter((v) => v.startsWith("PROP-")).length + 1}`);
+  for (const home of d.homeId ?? [])
+    if (!idMap.has(home))
+      idMap.set(home, `PROP-${[...idMap.values()].filter((v) => v.startsWith("PROP-")).length + 1}`);
   for (const l of d.linkedDevices) if (l.deviceId) idMap.set(l.deviceId, redactDeviceId(l.deviceId));
 }
 properties.forEach((p) => {
@@ -188,20 +209,22 @@ const report = sanitize(
     runAt: fetchedAt,
     scopesRequested: READ_ONLY_SCOPES,
     results,
-    deviceSummary: details.map((d) => toDeviceSnapshot(d, fetchedAt)).map((s) => ({
-      displayId: s.displayId,
-      modelPrefix: s.modelPrefix,
-      modelName: s.modelName,
-      providerType: s.providerType,
-      kind: s.kind,
-      name: s.name,
-      battery: s.batteryPercent,
-      lastSync: s.lastSyncAt,
-      lockState: s.lockState,
-      properties: s.vendorPropertyIds,
-      linked: s.linkedDeviceIds,
-      algoPinDocumented: s.capabilities.algoPin,
-    })),
+    deviceSummary: details
+      .map((d) => toDeviceSnapshot(d, fetchedAt))
+      .map((s) => ({
+        displayId: s.displayId,
+        modelPrefix: s.modelPrefix,
+        modelName: s.modelName,
+        providerType: s.providerType,
+        kind: s.kind,
+        name: s.name,
+        battery: s.batteryPercent,
+        lastSync: s.lastSyncAt,
+        lockState: s.lockState,
+        properties: s.vendorPropertyIds,
+        linked: s.linkedDeviceIds,
+        algoPinDocumented: s.capabilities.algoPin,
+      })),
     topology: toTopologyEdges(details),
     // Structural facts about identifiers, computed on full values so nothing needs to be printed.
     idFacts: {
@@ -232,4 +255,6 @@ writeFileSync(
     "\n",
 );
 console.log(JSON.stringify(report, null, 2));
-console.error(`\nWrote var/experiments/phase-a-${stamp}.json (sanitized) and var/experiments/device-ids.local.txt (full IDs, local only).`);
+console.error(
+  `\nWrote var/experiments/phase-a-${stamp}.json (sanitized) and var/experiments/device-ids.local.txt (full IDs, local only).`,
+);

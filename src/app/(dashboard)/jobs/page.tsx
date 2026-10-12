@@ -51,12 +51,18 @@ export default async function JobsPage() {
                   </span>
                   <span className="block truncate text-xs text-muted-foreground">
                     <RelativeTime iso={job.createdAt} /> · {job.actor}
-                    {job.webhook?.jobStatus !== undefined && ` · result: ${job.webhook.meaning ?? job.webhook.jobStatus}`}
+                    {job.webhook?.jobStatus !== undefined &&
+                      ` · result: ${job.webhook.meaning ?? job.webhook.jobStatus}`}
                     {job.errorMessage && job.state === "rejected" && ` · ${job.httpStatus ?? ""} ${job.errorMessage}`}
                   </span>
                 </span>
-                <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium capitalize", TONE[job.state])}>{job.state}</span>
-                <ArrowRight className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
+                <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium capitalize", TONE[job.state])}>
+                  {job.state}
+                </span>
+                <ArrowRight
+                  className="size-4 text-muted-foreground transition-transform group-hover:translate-x-0.5"
+                  aria-hidden
+                />
               </Link>
             </StaggerItem>
           ))}

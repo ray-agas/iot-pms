@@ -32,15 +32,24 @@ export interface LockEvidence {
  * but GET /devices kept saying UNLOCKED (2026-09-29).
  * ponytail: expands the last 7 days of logs on every read; fold into device_state at intake if volume grows.
  */
-export async function latestLockEvidence(db: Db, deviceIds: string[], stateOfLog: Record<number, "locked" | "unlocked">): Promise<Map<string, LockEvidence>> {
+export async function latestLockEvidence(
+  db: Db,
+  deviceIds: string[],
+  stateOfLog: Record<number, "locked" | "unlocked">,
+): Promise<Map<string, LockEvidence>> {
   const out = new Map<string, LockEvidence>();
   if (deviceIds.length === 0) return out;
-  const locking = Object.entries(stateOfLog).filter(([, s]) => s === "locked").map(([t]) => Number(t));
+  const locking = Object.entries(stateOfLog)
+    .filter(([, s]) => s === "locked")
+    .map(([t]) => Number(t));
   const all = Object.keys(stateOfLog).map(Number);
   // An ISO string, not a Date: postgres.js rejects Date parameters in raw SQL.
   const since = sql`${new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()}::timestamptz`;
   const data = sql`coalesce(${webhookEvents.body}->'payload'->'event'->'data', ${webhookEvents.body}->'event'->'data')`;
-  const ids = sql.join(deviceIds.map((id) => sql`${id}`), sql`, `);
+  const ids = sql.join(
+    deviceIds.map((id) => sql`${id}`),
+    sql`, `,
+  );
   const intArray = (xs: number[]) => sql.raw(`array[${xs.map((x) => Math.trunc(x)).join(",") || "null"}]::int[]`);
   type Row = { product_id: string; locked: boolean; at: string | Date; log_type: number | null };
   const result = await db.execute<Row>(sql`
@@ -58,7 +67,8 @@ export async function latestLockEvidence(db: Db, deviceIds: string[], stateOfLog
     ) s order by product_id, at desc, entry desc`);
   // postgres.js returns the rows; PGlite (tests) returns { rows }.
   const rows = (Array.isArray(result) ? result : (result as unknown as { rows: Row[] }).rows) as Row[];
-  for (const r of rows) out.set(r.product_id, { locked: r.locked, at: new Date(r.at), logType: r.log_type ?? undefined });
+  for (const r of rows)
+    out.set(r.product_id, { locked: r.locked, at: new Date(r.at), logType: r.log_type ?? undefined });
   return out;
 }
 

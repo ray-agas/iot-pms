@@ -25,7 +25,8 @@ export function redactFreeText(text: string): string {
 
 export function redact(value: unknown, keyHint?: string): unknown {
   if (keyHint && SECRET_KEY.test(keyHint)) return value === undefined || value === null ? value : REDACTED;
-  if (typeof value === "string") return keyHint && FREE_TEXT_KEY.test(keyHint) ? redactFreeText(value) : redactText(value);
+  if (typeof value === "string")
+    return keyHint && FREE_TEXT_KEY.test(keyHint) ? redactFreeText(value) : redactText(value);
   if (Array.isArray(value)) return value.map((item) => redact(item));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
@@ -45,7 +46,11 @@ export function redactDeviceId(deviceId: string): string {
  * The one item whose display ID is `ref`. Display IDs keep 4 + 2 characters, so two devices of one model can share one:
  * then "ambiguous", and the caller refuses rather than act on the wrong lock. Upgrade path: an opaque server-side key.
  */
-export function byDisplayId<T>(items: T[], ref: unknown, displayIdOf: (item: T) => string): T | "ambiguous" | undefined {
+export function byDisplayId<T>(
+  items: T[],
+  ref: unknown,
+  displayIdOf: (item: T) => string,
+): T | "ambiguous" | undefined {
   const hits = items.filter((item) => displayIdOf(item) === ref);
   return hits.length > 1 ? "ambiguous" : hits[0];
 }
@@ -53,7 +58,8 @@ export const AMBIGUOUS_DISPLAY_ID = "Two devices show this same ID; refused so i
 
 // Keys whose string value is a device ID. Works on truncated JSON excerpts too (regex, not a parse).
 // `bluetoothName` is the device ID too (Bridge diagnostics lockRssiList, EXP-20260926-01).
-const DEVICE_ID_FIELD = /"(deviceId|bridgeId|lockId|lock_id|accessoryId|proxyId|productId|bluetoothName)"(\s*):(\s*)"([^"]+)"/g;
+const DEVICE_ID_FIELD =
+  /"(deviceId|bridgeId|lockId|lock_id|accessoryId|proxyId|productId|bluetoothName)"(\s*):(\s*)"([^"]+)"/g;
 
 /** Masks device IDs in JSON text that leaves the server (inspector, Try it). The local webhook store keeps full IDs. */
 export function redactDeviceIdsInJson(text: string): string {

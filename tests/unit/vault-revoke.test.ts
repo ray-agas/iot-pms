@@ -47,7 +47,10 @@ describe("revokeState", () => {
   });
 
   test("a refused job, or another final result, is failed", () => {
-    expect(revokeState({ state: "rejected", pollUntil: OPEN_UNTIL, error: "Unable to contact bridge" }, NOW)).toEqual({ status: "revoke_failed", note: "Unable to contact bridge" });
+    expect(revokeState({ state: "rejected", pollUntil: OPEN_UNTIL, error: "Unable to contact bridge" }, NOW)).toEqual({
+      status: "revoke_failed",
+      note: "Unable to contact bridge",
+    });
     expect(revokeState({ state: "completed", result: 1, pollUntil: OPEN_UNTIL }, NOW).status).toBe("revoke_failed");
   });
 });
@@ -57,13 +60,26 @@ describe("revoking again after a failed revoke", () => {
 
   async function stored() {
     const db = await openTestDb();
-    const id = await storePin({ deviceId: LOCK, kind: "algopin", pinType: "hourly", pin: "4829135", actor: "root" }, db);
+    const id = await storePin(
+      { deviceId: LOCK, kind: "algopin", pinType: "hourly", pin: "4829135", actor: "root" },
+      db,
+    );
     return { db, id: id! };
   }
   const job = async (db: Db, over: Partial<typeof providerJobs.$inferInsert>) => {
     const [row] = await db
       .insert(providerJobs)
-      .values({ createdAt: new Date(NOW - 180_000), actor: "root", kind: "pin_delete", jobType: 5, deviceId: LOCK, bridgeId: "EB1X01bridge", state: "queued", providerJobId: `pj-${Math.random()}`, ...over })
+      .values({
+        createdAt: new Date(NOW - 180_000),
+        actor: "root",
+        kind: "pin_delete",
+        jobType: 5,
+        deviceId: LOCK,
+        bridgeId: "EB1X01bridge",
+        state: "queued",
+        providerJobId: `pj-${Math.random()}`,
+        ...over,
+      })
       .returning();
     return row;
   };
@@ -86,8 +102,16 @@ describe("revoking again after a failed revoke", () => {
     await markRevoking(LOCK, "4829135", waiting.id, "root", db, new Date(NOW));
     expect(await revokeBlocked(await row(db, id), db, new Date(NOW))).toBe("A delete is still waiting for the lock");
 
-    await db.insert(webhookEvents).values({ receivedAt: new Date(NOW), dedupeKey: "wh-1", eventType: 3, verification: "no_key", body: { event: { data: { jobId: waiting.providerJobId, jobStatus: 0 } } } });
-    expect(await revokeBlocked(await row(db, id), db, new Date(NOW))).toBe("This PIN was already deleted from the lock");
+    await db.insert(webhookEvents).values({
+      receivedAt: new Date(NOW),
+      dedupeKey: "wh-1",
+      eventType: 3,
+      verification: "no_key",
+      body: { event: { data: { jobId: waiting.providerJobId, jobStatus: 0 } } },
+    });
+    expect(await revokeBlocked(await row(db, id), db, new Date(NOW))).toBe(
+      "This PIN was already deleted from the lock",
+    );
     const later = await job(db, { createdAt: new Date(NOW), expiresAt: new Date(NOW + 120_000) });
     await markRevoking(LOCK, "4829135", later.id, "root", db, new Date(NOW));
     expect((await row(db, id)).revokeJobId).toBe(waiting.id); // the confirmed delete stays

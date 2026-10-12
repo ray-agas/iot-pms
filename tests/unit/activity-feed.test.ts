@@ -28,7 +28,16 @@ async function seed() {
     event("e2", [{ logType: 16, entryDate: 1790000100, pin: "111111" }]),
   ]) {
     await receiveWebhook(
-      { method: "POST", host: "localhost:3000", forwardedHost: null, path: "/api/webhooks/igloohome", contentType: "application/json", date: null, signature: null, rawBody: JSON.stringify(body) },
+      {
+        method: "POST",
+        host: "localhost:3000",
+        forwardedHost: null,
+        path: "/api/webhooks/igloohome",
+        contentType: "application/json",
+        date: null,
+        signature: null,
+        rawBody: JSON.stringify(body),
+      },
       { db, config, now: () => new Date("2026-09-26T01:02:04Z") },
     );
   }
@@ -61,7 +70,16 @@ describe("activity feed", () => {
     const db = await seed();
     const again = event("e1-resent", [{ logType: 19, entryDate: 1790000000, pin: "4642226" }]);
     await receiveWebhook(
-      { method: "POST", host: "localhost:3000", forwardedHost: null, path: "/api/webhooks/igloohome", contentType: "application/json", date: null, signature: null, rawBody: JSON.stringify(again) },
+      {
+        method: "POST",
+        host: "localhost:3000",
+        forwardedHost: null,
+        path: "/api/webhooks/igloohome",
+        contentType: "application/json",
+        date: null,
+        signature: null,
+        rawBody: JSON.stringify(again),
+      },
       { db, config: parseWebhookConfig({ AUTH_SECRET: "s".repeat(40) }), now: () => new Date("2026-09-26T01:05:00Z") },
     );
     const feed = await getActivityFeed({}, db);

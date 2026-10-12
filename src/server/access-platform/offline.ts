@@ -40,7 +40,13 @@ export interface OfflineDeps {
 export async function offlineFallback(deps: OfflineDeps): Promise<number> {
   const { db, now } = deps;
   const rows = await db
-    .select({ ap: accessPoints, credential: accessCredentials, timeZone: cabins.timeZone, cabinCode: cabins.cabinCode, link: accessCabinLinks.state })
+    .select({
+      ap: accessPoints,
+      credential: accessCredentials,
+      timeZone: cabins.timeZone,
+      cabinCode: cabins.cabinCode,
+      link: accessCabinLinks.state,
+    })
     .from(accessPoints)
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
     .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
@@ -125,14 +131,27 @@ async function refusedRecently(db: Db, deviceId: string, accessName: string, now
   return inARow > 0 && now.getTime() < recent[0].createdAt.getTime() + backoffMs(inARow);
 }
 
-type Row = { ap: typeof accessPoints.$inferSelect; credential: typeof accessCredentials.$inferSelect; timeZone: string | null; cabinCode: string | null };
+type Row = {
+  ap: typeof accessPoints.$inferSelect;
+  credential: typeof accessCredentials.$inferSelect;
+  timeZone: string | null;
+  cabinCode: string | null;
+};
 
 async function methodOf(db: Db, credentialId: string, accessPoint: "door" | "bed") {
-  const [row] = await db.select({ method: accessPoints.method }).from(accessPoints).where(and(eq(accessPoints.credentialId, credentialId), eq(accessPoints.accessPoint, accessPoint)));
+  const [row] = await db
+    .select({ method: accessPoints.method })
+    .from(accessPoints)
+    .where(and(eq(accessPoints.credentialId, credentialId), eq(accessPoints.accessPoint, accessPoint)));
   return row?.method;
 }
 
-async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs: number }, part: "first" | "next"): Promise<boolean> {
+async function issue(
+  deps: OfflineDeps,
+  r: Row,
+  window: { startMs: number; endMs: number },
+  part: "first" | "next",
+): Promise<boolean> {
   const { db, now } = deps;
   const key = getPinKey();
   if (!key) return false;
@@ -157,7 +176,15 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
   const end = nowIn(tz, window.endMs);
   for (let variance = 1; variance <= VARIANCES; variance++) {
     const check = checkAlgoPin(
-      { type: "hourly", accessName: r.credential.label, variance, startDate: start.date, startHour: start.hour, endDate: end.date, endHour: end.hour },
+      {
+        type: "hourly",
+        accessName: r.credential.label,
+        variance,
+        startDate: start.date,
+        startHour: start.hour,
+        endDate: end.date,
+        endHour: end.hour,
+      },
       { now: now.getTime(), timeZone: tz },
     );
     if (!check.body) {
@@ -187,12 +214,23 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
       created = await deps.api!.createAlgoPin!(r.ap.deviceId, "hourly", check.body);
     } catch (error) {
       const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
-      await db.update(algopinRequests).set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message }).where(eq(algopinRequests.id, code.id));
+      await db
+        .update(algopinRequests)
+        .set({
+          state: e.status === undefined ? "unknown" : "rejected",
+          httpStatus: e.status ?? null,
+          errorCode: e.code,
+          errorMessage: e.message,
+        })
+        .where(eq(algopinRequests.id, code.id));
       console.warn(`[access] access point #${r.ap.id}: offline PIN refused: ${e.code}`);
       return false; // tried again after a backoff (refusedRecently); it gives up when the stay starts (sweepStuck)
     }
     const fingerprint = vaultFingerprint(created.pin);
-    await db.update(algopinRequests).set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 }).where(eq(algopinRequests.id, code.id));
+    await db
+      .update(algopinRequests)
+      .set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: fingerprint, httpStatus: 200 })
+      .where(eq(algopinRequests.id, code.id));
     if (await deletedBeforeOf(fingerprint, r.ap.deviceId, now, db)) continue; // dead on this lock: next variance
 
     const kept = await db.transaction(async (t) => {
@@ -200,26 +238,84 @@ async function issue(deps: OfflineDeps, r: Row, window: { startMs: number; endMs
       // A revoke or window change may have come in while igloohome computed the PIN: only an unchanged access point
       // takes it (as settle does in the worker). The unused algoPIN's value is never shown to anyone.
       const [current] = await tx.select().from(accessPoints).where(eq(accessPoints.id, r.ap.id)).for("update");
-      if (!current || current.status !== r.ap.status || current.nextAction !== r.ap.nextAction || current.pinId !== r.ap.pinId) return false;
+      if (
+        !current ||
+        current.status !== r.ap.status ||
+        current.nextAction !== r.ap.nextAction ||
+        current.pinId !== r.ap.pinId
+      )
+        return false;
       const [vault] = await tx
         .insert(pins)
-        .values(vaultRow({ deviceId: r.ap.deviceId, kind: "algopin", pinType: "hourly", pin: created.pin, accessName: check.body!.accessName, startAt: check.body!.startDate, endAt: check.body!.endDate, algopinRequestId: code.id, actor: ACTOR }, key))
+        .values(
+          vaultRow(
+            {
+              deviceId: r.ap.deviceId,
+              kind: "algopin",
+              pinType: "hourly",
+              pin: created.pin,
+              accessName: check.body!.accessName,
+              startAt: check.body!.startDate,
+              endAt: check.body!.endDate,
+              algopinRequestId: code.id,
+              actor: ACTOR,
+            },
+            key,
+          ),
+        )
         .returning({ id: pins.id });
       const effectiveUntil = new Date(window.endMs);
       if (part === "next") {
         // The previous part stays in the vault as it was: it keeps working until its own end.
-        await tx.update(accessPoints).set({ pinId: vault.id, since: now, effectiveUntil }).where(eq(accessPoints.id, r.ap.id));
-        await appendAccessEvents(tx, [{ type: "credential.value_changed", credentialId: r.credential.id, cabinCode: r.cabinCode ?? undefined, data: { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: new Date(window.startMs).toISOString(), effectiveUntil: effectiveUntil.toISOString() } }], now);
+        await tx
+          .update(accessPoints)
+          .set({ pinId: vault.id, since: now, effectiveUntil })
+          .where(eq(accessPoints.id, r.ap.id));
+        await appendAccessEvents(
+          tx,
+          [
+            {
+              type: "credential.value_changed",
+              credentialId: r.credential.id,
+              cabinCode: r.cabinCode ?? undefined,
+              data: {
+                accessPoint: r.ap.accessPoint,
+                method: "offline",
+                effectiveFrom: new Date(window.startMs).toISOString(),
+                effectiveUntil: effectiveUntil.toISOString(),
+              },
+            },
+          ],
+          now,
+        );
       } else {
         // The standard value never reached the lock (every write was refused, or none was sent): release it.
         await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
         const effectiveFrom = new Date(window.startMs);
         await tx
           .update(accessPoints)
-          .set({ method: "offline", pinId: vault.id, status: "installed", since: now, effectiveFrom, effectiveUntil, nextAction: null, nextTryAt: null })
+          .set({
+            method: "offline",
+            pinId: vault.id,
+            status: "installed",
+            since: now,
+            effectiveFrom,
+            effectiveUntil,
+            nextAction: null,
+            nextTryAt: null,
+          })
           .where(eq(accessPoints.id, r.ap.id));
-        const data = { accessPoint: r.ap.accessPoint, method: "offline", effectiveFrom: effectiveFrom.toISOString(), effectiveUntil: effectiveUntil.toISOString() };
-        await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: r.credential.id, cabinCode: r.cabinCode ?? undefined, data }], now);
+        const data = {
+          accessPoint: r.ap.accessPoint,
+          method: "offline",
+          effectiveFrom: effectiveFrom.toISOString(),
+          effectiveUntil: effectiveUntil.toISOString(),
+        };
+        await appendAccessEvents(
+          tx,
+          [{ type: "credential.installed", credentialId: r.credential.id, cabinCode: r.cabinCode ?? undefined, data }],
+          now,
+        );
       }
       await windowChangedIfDone(tx, r.credential.id, now);
       return true;

@@ -18,9 +18,15 @@ for (const row of rows) {
   const device = row.productId ? redactDeviceId(row.productId) : "-";
   const bridge = row.bridgeId ? redactDeviceId(row.bridgeId) : "-";
   const type = TYPES[row.eventType ?? -1] ?? `type ${row.eventType}`;
-  console.log(`#${row.id} ${row.receivedAt.toISOString()} ${type} device=${device} bridge=${bridge} signature=${row.verification}`);
+  console.log(
+    `#${row.id} ${row.receivedAt.toISOString()} ${type} device=${device} bridge=${bridge} signature=${row.verification}`,
+  );
   const data = eventOf(row.body)?.data;
-  if (data) console.log("   data:", row.productId ? JSON.stringify(data).replaceAll(row.productId, device) : JSON.stringify(data));
+  if (data)
+    console.log(
+      "   data:",
+      row.productId ? JSON.stringify(data).replaceAll(row.productId, device) : JSON.stringify(data),
+    );
 }
 
 // Postgres keeps a connection pool open; exit explicitly (SQLite did not need this).

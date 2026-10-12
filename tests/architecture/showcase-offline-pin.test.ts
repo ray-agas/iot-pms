@@ -25,7 +25,9 @@ describe("the showcase offline PIN can be removed cleanly", () => {
   });
 
   it("speaks of it in one way only: the marker, never a branch it no longer lives on", () => {
-    const loose = files.filter((f) => /showcase only(?! \(offline PIN\))|showcase\/offline-pin/i.test(text(f).replaceAll(MARKER, "")));
+    const loose = files.filter((f) =>
+      /showcase only(?! \(offline PIN\))|showcase\/offline-pin/i.test(text(f).replaceAll(MARKER, "")),
+    );
     expect(loose).toEqual([]);
   });
 });

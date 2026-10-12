@@ -4,7 +4,16 @@ import bcrypt from "bcryptjs";
 
 import type { AuthConfig } from "@/server/config";
 import { atLeast } from "@/server/domain/models";
-import { changeOwnPassword, checkPassword, createUser, ensureBootstrap, listAudit, resetPassword, updateUser, verifyPassword } from "@/server/users";
+import {
+  changeOwnPassword,
+  checkPassword,
+  createUser,
+  ensureBootstrap,
+  listAudit,
+  resetPassword,
+  updateUser,
+  verifyPassword,
+} from "@/server/users";
 
 import { openTestDb } from "../helpers/db";
 
@@ -35,14 +44,20 @@ describe("accounts", () => {
 
   test("new account: temporary password, must change it, then signs in with the new one", async () => {
     const db = await openTestDb();
-    const made = await createUser({ username: "ops.one", displayName: "Ops One", email: "ops.one@bobobox.com", role: "operator" }, "root", db);
+    const made = await createUser(
+      { username: "ops.one", displayName: "Ops One", email: "ops.one@bobobox.com", role: "operator" },
+      "root",
+      db,
+    );
     if (!made.ok) throw new Error(made.reason);
     expect(made.user.mustChangePassword).toBe(true);
     expect(made.temporaryPassword).toHaveLength(16);
     expect(await verifyPassword("ops.one", made.temporaryPassword!, db)).toBeDefined();
 
     expect(await changeOwnPassword(made.user.id, made.temporaryPassword!, "short", db)).toMatchObject({ ok: false });
-    expect(await changeOwnPassword(made.user.id, made.temporaryPassword!, "ops.one-is-long-enough", db)).toMatchObject({ ok: false }); // contains username
+    expect(await changeOwnPassword(made.user.id, made.temporaryPassword!, "ops.one-is-long-enough", db)).toMatchObject({
+      ok: false,
+    }); // contains username
     const changed = await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     expect(changed).toMatchObject({ ok: true, user: { mustChangePassword: false } });
     expect(await verifyPassword("ops.one", made.temporaryPassword!, db)).toBeUndefined();
@@ -52,14 +67,28 @@ describe("accounts", () => {
   test("duplicate username and bad input are refused", async () => {
     const db = await openTestDb();
     await createUser({ username: "ops", displayName: "", email: "ops@bobobox.com", role: "operator" }, "root", db);
-    expect(await createUser({ username: "OPS", displayName: "", email: "ops@bobobox.com", role: "operator" }, "root", db)).toMatchObject({ ok: false });
-    expect(await createUser({ username: "a", displayName: "", email: "a@bobobox.com", role: "operator" }, "root", db)).toMatchObject({ ok: false });
-    expect(await createUser({ username: "okname", displayName: "", email: "okname@bobobox.com", role: "owner" as never }, "root", db)).toMatchObject({ ok: false, reason: "Unknown role" });
+    expect(
+      await createUser({ username: "OPS", displayName: "", email: "ops@bobobox.com", role: "operator" }, "root", db),
+    ).toMatchObject({ ok: false });
+    expect(
+      await createUser({ username: "a", displayName: "", email: "a@bobobox.com", role: "operator" }, "root", db),
+    ).toMatchObject({ ok: false });
+    expect(
+      await createUser(
+        { username: "okname", displayName: "", email: "okname@bobobox.com", role: "owner" as never },
+        "root",
+        db,
+      ),
+    ).toMatchObject({ ok: false, reason: "Unknown role" });
   });
 
   test("a disabled account cannot sign in; a reset forces a new password", async () => {
     const db = await openTestDb();
-    const made = await createUser({ username: "temp", displayName: "", email: "temp@bobobox.com", role: "viewer" }, "root", db);
+    const made = await createUser(
+      { username: "temp", displayName: "", email: "temp@bobobox.com", role: "viewer" },
+      "root",
+      db,
+    );
     if (!made.ok) throw new Error(made.reason);
     await updateUser(made.user.id, { status: "disabled" }, { name: "root" }, db);
     expect(await verifyPassword("temp", made.temporaryPassword!, db)).toBeUndefined();
@@ -73,14 +102,22 @@ describe("accounts", () => {
     const db = await openTestDb();
     await ensureBootstrap(config, db);
     const root = (await verifyPassword("root", "break-glass-password", db))!;
-    expect(await updateUser(root.id, { role: "operator" }, { id: root.id, name: "root" }, db)).toMatchObject({ ok: false });
+    expect(await updateUser(root.id, { role: "operator" }, { id: root.id, name: "root" }, db)).toMatchObject({
+      ok: false,
+    });
     expect(await updateUser(root.id, { status: "disabled" }, { id: 999, name: "other" }, db)).toMatchObject({
       ok: false,
       reason: "At least one active super-admin must remain",
     });
-    const second = await createUser({ username: "boss2", displayName: "", email: "boss2@bobobox.com", role: "super_admin" }, "root", db);
+    const second = await createUser(
+      { username: "boss2", displayName: "", email: "boss2@bobobox.com", role: "super_admin" },
+      "root",
+      db,
+    );
     if (!second.ok) throw new Error(second.reason);
-    expect(await updateUser(root.id, { role: "operator" }, { id: second.user.id, name: "boss2" }, db)).toMatchObject({ ok: true });
+    expect(await updateUser(root.id, { role: "operator" }, { id: second.user.id, name: "boss2" }, db)).toMatchObject({
+      ok: true,
+    });
   });
 
   test("password rules", () => {
@@ -92,7 +129,11 @@ describe("accounts", () => {
 
 test("every account has an email, and one email belongs to one account (Google matches on it)", async () => {
   const db = await openTestDb();
-  expect(await createUser({ username: "noemail", displayName: "", email: "", role: "viewer" }, "root", db)).toMatchObject({ ok: false, reason: "An e-mail address is required" });
+  expect(
+    await createUser({ username: "noemail", displayName: "", email: "", role: "viewer" }, "root", db),
+  ).toMatchObject({ ok: false, reason: "An e-mail address is required" });
   await createUser({ username: "first", displayName: "", email: "same@bobobox.com", role: "viewer" }, "root", db);
-  expect(await createUser({ username: "second", displayName: "", email: "SAME@bobobox.com", role: "viewer" }, "root", db)).toMatchObject({ ok: false });
+  expect(
+    await createUser({ username: "second", displayName: "", email: "SAME@bobobox.com", role: "viewer" }, "root", db),
+  ).toMatchObject({ ok: false });
 });

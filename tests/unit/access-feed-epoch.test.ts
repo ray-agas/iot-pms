@@ -12,7 +12,11 @@ import { openTestDb } from "../helpers/db";
 const NOW = new Date("2026-10-09T04:00:00Z");
 const add = (db: Db, type: string) => appendAccessEvents(db, [{ type, data: {} }], NOW);
 const feed = async (db: Db, after = "0") =>
-  (await readAccessFeed(db, new URLSearchParams({ after }))).body as { events: { id: string }[]; next: number; epoch: string | null };
+  (await readAccessFeed(db, new URLSearchParams({ after }))).body as {
+    events: { id: string }[];
+    next: number;
+    epoch: string | null;
+  };
 
 describe("GET /events epoch", () => {
   test("null while the journal is empty", async () => {

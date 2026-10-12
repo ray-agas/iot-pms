@@ -2,10 +2,19 @@
 // Meanings come from lib/codes.ts (docs + experiments); HTTP and outcome texts from the endpoint inventory
 // and errors.ts. Used by <Code> so a code is never shown without a way to read what it means.
 
-import { JOB_STATUS_POLLED, JOB_STATUS_WEBHOOK, LOG_TYPES, lookupModel, PROXIED_JOB_TYPES, WEBHOOK_EVENT_TYPES, WIFI_STATUS } from "./codes";
+import {
+  JOB_STATUS_POLLED,
+  JOB_STATUS_WEBHOOK,
+  LOG_TYPES,
+  lookupModel,
+  PROXIED_JOB_TYPES,
+  WEBHOOK_EVENT_TYPES,
+  WIFI_STATUS,
+} from "./codes";
 import { CUSTOM_PIN_TYPES } from "./pin-job-rules";
 
-export type CodeKind = "log" | "jobStatus" | "jobState" | "jobType" | "wifi" | "event" | "http" | "outcome" | "model" | "pinType";
+export type CodeKind =
+  "log" | "jobStatus" | "jobState" | "jobType" | "wifi" | "event" | "http" | "outcome" | "model" | "pinType";
 
 export interface Decoded {
   title: string;
@@ -59,7 +68,11 @@ const OUTCOME: Record<string, string> = {
 
 export function decode(kind: CodeKind, value: string | number, opts: { meaning?: string } = {}): Decoded {
   const n = Number(value);
-  const named = (title: string, entry?: { meaning: string; source?: string; evidence?: string }, fallback = "Not in the documented table") => ({
+  const named = (
+    title: string,
+    entry?: { meaning: string; source?: string; evidence?: string },
+    fallback = "Not in the documented table",
+  ) => ({
     title,
     meaning: opts.meaning ?? entry?.meaning ?? fallback,
     source: entry?.source,
@@ -77,9 +90,15 @@ export function decode(kind: CodeKind, value: string | number, opts: { meaning?:
       };
     }
     case "jobStatus":
-      return { ...named(`jobStatus ${n} (webhook result)`, JOB_STATUS_WEBHOOK[n]), note: "Result of the job. Polled GET /jobs uses the same field for the job state (D23)." };
+      return {
+        ...named(`jobStatus ${n} (webhook result)`, JOB_STATUS_WEBHOOK[n]),
+        note: "Result of the job. Polled GET /jobs uses the same field for the job state (D23).",
+      };
     case "jobState":
-      return { ...named(`jobStatus ${n} (GET /jobs state)`, JOB_STATUS_POLLED[n]), note: "State of the job, not its result (D23, EXP-20260926-01)." };
+      return {
+        ...named(`jobStatus ${n} (GET /jobs state)`, JOB_STATUS_POLLED[n]),
+        note: "State of the job, not its result (D23, EXP-20260926-01).",
+      };
     case "jobType": {
       const job = PROXIED_JOB_TYPES[n];
       return {
@@ -95,9 +114,17 @@ export function decode(kind: CodeKind, value: string | number, opts: { meaning?:
     case "event":
       return named(`Webhook event type ${n}`, WEBHOOK_EVENT_TYPES[n]);
     case "http":
-      return { title: `HTTP ${n}`, meaning: opts.meaning ?? HTTP[n] ?? (n >= 500 ? "igloohome server error" : "Not documented"), source: "02-endpoint-inventory.md" };
+      return {
+        title: `HTTP ${n}`,
+        meaning: opts.meaning ?? HTTP[n] ?? (n >= 500 ? "igloohome server error" : "Not documented"),
+        source: "02-endpoint-inventory.md",
+      };
     case "outcome":
-      return { title: `Outcome ${value}`, meaning: opts.meaning ?? OUTCOME[String(value)] ?? "Unknown outcome", source: "The Access Platform errors.ts" };
+      return {
+        title: `Outcome ${value}`,
+        meaning: opts.meaning ?? OUTCOME[String(value)] ?? "Unknown outcome",
+        source: "The Access Platform errors.ts",
+      };
     case "model": {
       const { prefix, model } = lookupModel(String(value));
       return {
@@ -110,7 +137,12 @@ export function decode(kind: CodeKind, value: string | number, opts: { meaning?:
     }
     case "pinType": {
       const t = CUSTOM_PIN_TYPES[n as keyof typeof CUSTOM_PIN_TYPES];
-      return { title: `pinType ${n}`, meaning: t ? `${t.label}: ${t.hint}` : "Not documented", source: "docs.igloohome.co/home/bridge-jobs-proxied", evidence: "DOC" };
+      return {
+        title: `pinType ${n}`,
+        meaning: t ? `${t.label}: ${t.hint}` : "Not documented",
+        source: "docs.igloohome.co/home/bridge-jobs-proxied",
+        evidence: "DOC",
+      };
     }
   }
 }

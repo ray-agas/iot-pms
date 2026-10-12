@@ -113,7 +113,10 @@ describe("signature (vendor scheme)", () => {
 describe("intake", () => {
   test("stores a signed activity event with PINs replaced by fingerprints", async () => {
     const req = request(activityEvent);
-    const result = await receiveWebhook({ ...req, signature: vendorSign(req, "iot-webhooks.example.com") }, { db, config });
+    const result = await receiveWebhook(
+      { ...req, signature: vendorSign(req, "iot-webhooks.example.com") },
+      { db, config },
+    );
     expect(result).toEqual({ status: 200, body: { ok: true, duplicate: false, verification: "valid" } });
 
     const [row] = await rows();
@@ -152,14 +155,22 @@ describe("intake", () => {
     expect((await rows())[0].verification).toBe("no_signature");
 
     const strict = { ...config, requireValidSignature: true };
-    const rejected = await receiveWebhook(request({ ...activityEvent, payload: { ...activityEvent.payload, event: { ...activityEvent.payload.event, id: "evt-2" } } }), { db, config: strict });
+    const rejected = await receiveWebhook(
+      request({
+        ...activityEvent,
+        payload: { ...activityEvent.payload, event: { ...activityEvent.payload.event, id: "evt-2" } },
+      }),
+      { db, config: strict },
+    );
     expect(rejected.status).toBe(401);
     expect(await rows()).toHaveLength(1);
   });
 
   test("rejects non-JSON and oversized bodies", async () => {
     expect((await receiveWebhook(request({}, { rawBody: "not json" }), { db, config })).status).toBe(400);
-    expect((await receiveWebhook(request({}, { rawBody: "x".repeat(config.maxBodyBytes + 1) }), { db, config })).status).toBe(413);
+    expect(
+      (await receiveWebhook(request({}, { rawBody: "x".repeat(config.maxBodyBytes + 1) }), { db, config })).status,
+    ).toBe(413);
     expect(await rows()).toHaveLength(0);
   });
 });
@@ -181,9 +192,9 @@ describe("envelope and config", () => {
     expect(() => parseWebhookConfig({ AUTH_SECRET: SECRET, IGLOOHOME_WEBHOOK_PUBLIC_KEY: "bm90LWEta2V5" })).toThrow(
       ConfigError,
     );
-    expect(() => parseWebhookConfig({ AUTH_SECRET: SECRET, IGLOOHOME_WEBHOOK_REQUIRE_VALID_SIGNATURE: "true" })).toThrow(
-      "needs IGLOOHOME_WEBHOOK_PUBLIC_KEY",
-    );
+    expect(() =>
+      parseWebhookConfig({ AUTH_SECRET: SECRET, IGLOOHOME_WEBHOOK_REQUIRE_VALID_SIGNATURE: "true" }),
+    ).toThrow("needs IGLOOHOME_WEBHOOK_PUBLIC_KEY");
     expect(parseWebhookConfig({ AUTH_SECRET: SECRET }).publicKeyBase64).toBeUndefined();
   });
 });

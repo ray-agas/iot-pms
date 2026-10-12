@@ -21,7 +21,9 @@ export async function POST(request: NextRequest) {
       },
       { db: await getDb(), config: getWebhookConfig() },
     );
-    console.info(`[webhook] ${result.status} verification=${result.body.verification ?? "-"} duplicate=${result.body.duplicate ?? false}`);
+    console.info(
+      `[webhook] ${result.status} verification=${result.body.verification ?? "-"} duplicate=${result.body.duplicate ?? false}`,
+    );
     return NextResponse.json(result.body, { status: result.status });
   } catch (error) {
     // Storage failure: return 5xx so a sender that retries (undocumented) gets another chance.

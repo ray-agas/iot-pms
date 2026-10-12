@@ -10,7 +10,17 @@ import { pins, providerJobs, accessPoints } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
 import { getCredential, revokeCredential } from "@/server/access-platform/credentials";
 
-import { DOOR, events, fakeIgloohome, installedDoor, issue, later, lockAnswers, tick, accessCabin } from "../helpers/access-platform";
+import {
+  DOOR,
+  events,
+  fakeIgloohome,
+  installedDoor,
+  issue,
+  later,
+  lockAnswers,
+  tick,
+  accessCabin,
+} from "../helpers/access-platform";
 
 // Plan step 9 (docs/contracts/access-platform-v1.md §7.2; decision X1): what the worker does with each answer from the lock, and when
 // it gives up. A job that did not run is tried again as a new job. A job whose outcome is unknown is checked by sending
@@ -48,7 +58,10 @@ describe("an unknown outcome is checked, never guessed", () => {
   test("the check is refused at the POST as 'already taken': the refusal is not counted; the access point gets a new PIN at once", async () => {
     const db = await accessCabin();
     const { calls, api } = fakeIgloohome(async (n) => {
-      if (n === 2) throw new ProviderError("pin_taken", "PIN (••••) is already taken. Please try a different pin", { status: 406 });
+      if (n === 2)
+        throw new ProviderError("pin_taken", "PIN (••••) is already taken. Please try a different pin", {
+          status: 406,
+        });
       return { jobId: `job-${n}` };
     });
     const id = await issue(db);
@@ -64,7 +77,9 @@ describe("an unknown outcome is checked, never guessed", () => {
     await tick(db, api, later(160));
     expect(await status(db, id)).toBe("installed");
     expect(await failed(db)).toEqual([]);
-    expect((await db.select().from(pins).where(eq(pins.deviceId, DOOR))).filter((p) => p.revokedAt === null)).toHaveLength(1); // the old value is released: only the new one is live
+    expect(
+      (await db.select().from(pins).where(eq(pins.deviceId, DOOR))).filter((p) => p.revokedAt === null),
+    ).toHaveLength(1); // the old value is released: only the new one is live
   });
 
   test("no answer to the POST at all (it may have reached the Bridge): the same, after the job window", async () => {
@@ -91,7 +106,10 @@ describe("an unknown outcome is checked, never guessed", () => {
     const { calls, api } = fakeIgloohome();
     await issue(db);
     await tick(db, api);
-    await db.update(providerJobs).set({ state: "expired", rawJobStatus: 2, completed: 0 }).where(eq(providerJobs.providerJobId, "job-1"));
+    await db
+      .update(providerJobs)
+      .set({ state: "expired", rawJobStatus: 2, completed: 0 })
+      .where(eq(providerJobs.providerJobId, "job-1"));
     await tick(db, api, later(20));
     await tick(db, api, later(51)); // after a 30 s pause
     expect(calls).toHaveLength(2);
@@ -124,7 +142,11 @@ describe("the lock's answers", () => {
     expect(calls).toHaveLength(1);
     expect(await status(db, id)).toBe("failed");
     expect(await failed(db)).toEqual([{ accessPoint: "door", reason: "LOCK_STORAGE_FULL" }]);
-    expect((await listAudit(20, db)).find((e) => e.action === "credential.failed")).toMatchObject({ actor: "access:worker", target: "SYD01-C01", detail: "door: LOCK_STORAGE_FULL" });
+    expect((await listAudit(20, db)).find((e) => e.action === "credential.failed")).toMatchObject({
+      actor: "access:worker",
+      target: "SYD01-C01",
+      detail: "door: LOCK_STORAGE_FULL",
+    });
   });
 
   test("9 on a first write: the value is someone else's on that lock; a new value is picked and sent", async () => {
@@ -186,7 +208,11 @@ describe("giving up", () => {
     });
     const id = await installedDoor(db, api, { validUntil: "2026-10-02T17:00:00+10:00" });
     down = true;
-    await revokeCredential(db, { id, body: { reason: "lost_pin", when: "now" }, actor: "client:pms" }, { now: later(60) });
+    await revokeCredential(
+      db,
+      { id, body: { reason: "lost_pin", when: "now" }, actor: "client:pms" },
+      { now: later(60) },
+    );
     for (let s = 60; s < 10770; s += 300) await tick(db, api, later(s));
     expect(await status(db, id)).toBe("revoking");
     await tick(db, api, new Date("2026-10-02T07:00:00Z")); // 17:00, the end

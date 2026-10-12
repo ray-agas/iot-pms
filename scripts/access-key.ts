@@ -12,16 +12,22 @@ async function main() {
   if (command === "create" && a && b) {
     const result = await createKey({ client: a, scopes: b.split(",").map((s) => s.trim()) }, actor);
     if (!result.ok) return fail(result.reason);
-    console.log(`Key #${result.id} for ${a}. Shown once; store it only in the client's secret config:\n\n${result.key}\n`);
+    console.log(
+      `Key #${result.id} for ${a}. Shown once; store it only in the client's secret config:\n\n${result.key}\n`,
+    );
   } else if (command === "list") {
     for (const k of await listKeys())
-      console.log(`#${k.id}  ${k.client}  ${k.revokedAt ? `revoked ${k.revokedAt.toISOString()}` : "active"}  ${k.scopes.join(" ")}  (by ${k.createdBy}, ${k.createdAt.toISOString()})`);
+      console.log(
+        `#${k.id}  ${k.client}  ${k.revokedAt ? `revoked ${k.revokedAt.toISOString()}` : "active"}  ${k.scopes.join(" ")}  (by ${k.createdBy}, ${k.createdAt.toISOString()})`,
+      );
   } else if (command === "revoke" && Number.isInteger(Number(a))) {
     const result = await revokeKey(Number(a), actor);
     if (!result.ok) return fail(result.reason);
     console.log(`Key #${a} revoked`);
   } else {
-    return fail(`Usage: bun run access:key create <client> <scope,scope…> | list | revoke <id>\nScopes: ${ACCESS_SCOPES.join(", ")}`);
+    return fail(
+      `Usage: bun run access:key create <client> <scope,scope…> | list | revoke <id>\nScopes: ${ACCESS_SCOPES.join(", ")}`,
+    );
   }
 }
 

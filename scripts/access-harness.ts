@@ -28,4 +28,6 @@ async function freshDatabase() {
 const port = Number(process.env.ACCESS_HARNESS_PORT ?? 3300);
 const harness = createHarness({ openDb: freshDatabase });
 Bun.serve({ port, hostname: "127.0.0.1", fetch: harness.fetch });
-console.info(`[access-harness] http://127.0.0.1:${port}/api/access/v1 on ${new URL(url!).pathname.slice(1)}; POST /__harness/reset first`);
+console.info(
+  `[access-harness] http://127.0.0.1:${port}/api/access/v1 on ${new URL(url!).pathname.slice(1)}; POST /__harness/reset first`,
+);

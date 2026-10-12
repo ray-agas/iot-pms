@@ -15,7 +15,11 @@ export function PasswordForm({ minLength }: { minLength: number }) {
     <form action={submit} className="flex flex-col gap-4" aria-describedby={state.error ? "pw-error" : undefined}>
       {(["current", "next", "confirm"] as const).map((name) => (
         <label key={name} className="flex flex-col gap-1.5 text-sm font-medium">
-          {name === "current" ? "Current or temporary password" : name === "next" ? `New password (at least ${minLength} characters)` : "Repeat the new password"}
+          {name === "current"
+            ? "Current or temporary password"
+            : name === "next"
+              ? `New password (at least ${minLength} characters)`
+              : "Repeat the new password"}
           <input
             name={name}
             type="password"

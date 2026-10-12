@@ -20,7 +20,13 @@ const check = (d: Partial<CustomPinDraft> = {}) => checkCustomPin(draft(d), { no
 
 describe("custom PIN (job 4)", () => {
   test("builds the documented jobData with minute-resolution dates", () => {
-    expect(check().jobData).toEqual({ accessName: "Test", pin: "482913", pinType: 4, startDate: "2026-09-26T11:00:00+07:00", endDate: "2026-09-26T13:00:00+07:00" });
+    expect(check().jobData).toEqual({
+      accessName: "Test",
+      pin: "482913",
+      pinType: 4,
+      startDate: "2026-09-26T11:00:00+07:00",
+      endDate: "2026-09-26T13:00:00+07:00",
+    });
     expect(isoInZone(Date.parse("2026-09-26T03:21:00Z"), TZ)).toBe("2026-09-26T10:21:00+07:00");
   });
   test("start now = next minute; one-time has no endDate", () => {

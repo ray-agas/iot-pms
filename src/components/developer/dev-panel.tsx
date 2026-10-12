@@ -17,7 +17,10 @@ export async function DevPanel({ operations, note }: { operations: string[]; not
   const calls = operations.length ? await recentApiCalls({ operations, limit: 8 }) : [];
 
   return (
-    <section aria-labelledby="dev-panel-title" className="flex flex-col gap-4 rounded-2xl border border-dashed border-primary/40 bg-primary/3 p-4 md:p-5">
+    <section
+      aria-labelledby="dev-panel-title"
+      className="flex flex-col gap-4 rounded-2xl border border-dashed border-primary/40 bg-primary/3 p-4 md:p-5"
+    >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="dev-panel-title" className="flex items-center gap-2 font-semibold">
           <Braces className="size-4 text-primary" aria-hidden /> Behind this screen
@@ -41,7 +44,12 @@ export async function DevPanel({ operations, note }: { operations: string[]; not
               </p>
               <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
                 <span className="font-mono">{entry.scope}</span>
-                <a href={entry.docUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline">
+                <a
+                  href={entry.docUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 font-medium text-primary hover:underline"
+                >
                   docs <ExternalLink className="size-3" aria-hidden />
                 </a>
               </p>

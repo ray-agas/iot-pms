@@ -19,12 +19,29 @@ async function setup(scopes = ["cabins:read", "cabins:write"]) {
   setAccessDb(db);
   const key = await createKey({ client: "pms", scopes }, "cli", db);
   if (!key.ok) throw new Error(key.reason);
-  return { db, headers: { authorization: `Bearer ${key.key}`, "content-type": "application/json", "x-actor": "staff:owner@bobobox.test" } };
+  return {
+    db,
+    headers: {
+      authorization: `Bearer ${key.key}`,
+      "content-type": "application/json",
+      "x-actor": "staff:owner@bobobox.test",
+    },
+  };
 }
 const ctx = (cabinCode: string) => ({ params: Promise.resolve({ cabinCode }) }) as never;
 const put = (headers: Record<string, string>, cabinCode: string, body: unknown) =>
-  putCabin(new Request(`http://localhost/api/access/v1/cabins/${cabinCode}`, { method: "PUT", headers, body: JSON.stringify(body) }), ctx(cabinCode));
-const list = async (headers: Record<string, string>) => (await (await getCabins(new Request("http://localhost/api/access/v1/cabins", { headers }))).json()) as { cabins: { cabinCode: string }[] };
+  putCabin(
+    new Request(`http://localhost/api/access/v1/cabins/${cabinCode}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(body),
+    }),
+    ctx(cabinCode),
+  );
+const list = async (headers: Record<string, string>) =>
+  (await (await getCabins(new Request("http://localhost/api/access/v1/cabins", { headers }))).json()) as {
+    cabins: { cabinCode: string }[];
+  };
 const CABIN = { name: "Cabin 01", siteName: "Bobobox Sydney", timeZone: "Australia/Sydney", onSale: true };
 
 describe("PUT /cabins/{cabinCode}", () => {
@@ -33,7 +50,9 @@ describe("PUT /cabins/{cabinCode}", () => {
     const res = await put(headers, "SYD01-C01", CABIN);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ cabinCode: "SYD01-C01", ...CABIN });
-    expect((await listCabins(db)).map((s) => [s.cabinCode, s.name, s.timeZone, s.siteName])).toEqual([["SYD01-C01", "Cabin 01 · SYD01-C01", "Australia/Sydney", "Bobobox Sydney"]]);
+    expect((await listCabins(db)).map((s) => [s.cabinCode, s.name, s.timeZone, s.siteName])).toEqual([
+      ["SYD01-C01", "Cabin 01 · SYD01-C01", "Australia/Sydney", "Bobobox Sydney"],
+    ]);
     expect((await list(headers)).cabins.map((c) => c.cabinCode)).toEqual(["SYD01-C01"]);
   });
 
@@ -41,8 +60,15 @@ describe("PUT /cabins/{cabinCode}", () => {
     const { db, headers } = await setup();
     await put(headers, "SYD01-C01", CABIN);
     await put(headers, "SYD01-C01", CABIN);
-    await put(headers, "SYD01-C01", { ...CABIN, name: "Pod 1", siteName: "Bobobox Sydney CBD", timeZone: "Australia/Brisbane" });
-    expect((await listCabins(db)).map((s) => [s.cabinCode, s.name, s.timeZone, s.siteName])).toEqual([["SYD01-C01", "Pod 1 · SYD01-C01", "Australia/Brisbane", "Bobobox Sydney CBD"]]);
+    await put(headers, "SYD01-C01", {
+      ...CABIN,
+      name: "Pod 1",
+      siteName: "Bobobox Sydney CBD",
+      timeZone: "Australia/Brisbane",
+    });
+    expect((await listCabins(db)).map((s) => [s.cabinCode, s.name, s.timeZone, s.siteName])).toEqual([
+      ["SYD01-C01", "Pod 1 · SYD01-C01", "Australia/Brisbane", "Bobobox Sydney CBD"],
+    ]);
   });
 
   test("a cabin switched off is kept, but hidden from the PMS and refused for new PINs", async () => {
@@ -51,7 +77,10 @@ describe("PUT /cabins/{cabinCode}", () => {
     await put(headers, "SYD01-C01", { ...CABIN, onSale: false });
     expect((await listCabins(db)).map((s) => [s.cabinCode, s.onSale])).toEqual([["SYD01-C01", false]]);
     expect((await list(headers)).cabins).toEqual([]);
-    expect((await getCabin(new Request("http://localhost/api/access/v1/cabins/SYD01-C01", { headers }), ctx("SYD01-C01"))).status).toBe(404);
+    expect(
+      (await getCabin(new Request("http://localhost/api/access/v1/cabins/SYD01-C01", { headers }), ctx("SYD01-C01")))
+        .status,
+    ).toBe(404);
   });
 
   test("refuses a bad code, name or time zone; the change is audited with who made it", async () => {
@@ -61,7 +90,9 @@ describe("PUT /cabins/{cabinCode}", () => {
     expect((await put(headers, "SYD01-C01", { ...CABIN, timeZone: "Mars/Olympus" })).status).toBe(400);
     expect((await put(headers, "SYD01-C01", { ...CABIN, onSale: "yes" })).status).toBe(400);
     await put(headers, "SYD01-C01", CABIN);
-    expect((await listAudit(10, db)).filter((a) => a.action === "cabin.synced").map((a) => [a.actor, a.target])).toEqual([["client:pms/staff:owner@bobobox.test", "SYD01-C01"]]);
+    expect(
+      (await listAudit(10, db)).filter((a) => a.action === "cabin.synced").map((a) => [a.actor, a.target]),
+    ).toEqual([["client:pms/staff:owner@bobobox.test", "SYD01-C01"]]);
   });
 
   test("needs cabins:write", async () => {

@@ -52,19 +52,39 @@ describe("PIN cipher", () => {
 describe("vault storage", () => {
   test("stores encrypted, reveals with an audit row, and links a later delete by PIN", async () => {
     const db = await openTestDb();
-    const id = await storePin({ deviceId: LOCK, kind: "custom", pinType: "2", pin: "482913", accessName: "Housekeeping", actor: "ops" }, db);
+    const id = await storePin(
+      { deviceId: LOCK, kind: "custom", pinType: "2", pin: "482913", accessName: "Housekeeping", actor: "ops" },
+      db,
+    );
     expect(id).toBeNumber();
     const [row] = await db.select().from(pins).where(eq(pins.id, id!));
     expect(row.ciphertext).not.toContain("482913");
 
     expect(await revealPin(id!, "root", db)).toEqual({ ok: true, pin: "482913" });
-    expect((await listAudit(5, db))[0]).toMatchObject({ actor: "root", action: "pin.revealed", target: "IGB4••••••01" });
+    expect((await listAudit(5, db))[0]).toMatchObject({
+      actor: "root",
+      action: "pin.revealed",
+      target: "IGB4••••••01",
+    });
     expect(JSON.stringify(await listAudit(5, db))).not.toContain("482913");
 
     // Same PIN on another lock and a different PIN on this lock are not touched.
     const other = await storePin({ deviceId: OTHER, kind: "custom", pinType: "2", pin: "482913", actor: "ops" }, db);
     const job = async () =>
-      (await db.insert(providerJobs).values({ createdAt: new Date(), actor: "root", kind: "pin_delete", jobType: 5, deviceId: LOCK, bridgeId: "EB1X01bridge", state: "queued" }).returning({ id: providerJobs.id }))[0].id;
+      (
+        await db
+          .insert(providerJobs)
+          .values({
+            createdAt: new Date(),
+            actor: "root",
+            kind: "pin_delete",
+            jobType: 5,
+            deviceId: LOCK,
+            bridgeId: "EB1X01bridge",
+            state: "queued",
+          })
+          .returning({ id: providerJobs.id })
+      )[0].id;
     await markRevoking(LOCK, "000000", await job(), "root", db);
     const deleteJob = await job();
     await markRevoking(LOCK, "482913", deleteJob, "root", db);
@@ -76,10 +96,16 @@ describe("vault storage", () => {
 
 test("a vault failure is logged without the database's message: it quotes the row, device ID included (ai-context invariants)", async () => {
   const deviceId = "IGB401secret99";
-  const broken = { insert: () => ({ values: () => ({ returning: () => Promise.reject(new Error(`insert into pins values ('${deviceId}', …)`)) }) }) };
+  const broken = {
+    insert: () => ({
+      values: () => ({ returning: () => Promise.reject(new Error(`insert into pins values ('${deviceId}', …)`)) }),
+    }),
+  };
   const logged = spyOn(console, "error").mockImplementation(() => {});
   try {
-    expect(await storePin({ deviceId, kind: "custom", pinType: "permanent", pin: "482913", actor: "root" }, broken as never)).toBeUndefined();
+    expect(
+      await storePin({ deviceId, kind: "custom", pinType: "permanent", pin: "482913", actor: "root" }, broken as never),
+    ).toBeUndefined();
     expect(logged).toHaveBeenCalled();
     expect(JSON.stringify(logged.mock.calls)).not.toContain(deviceId);
   } finally {

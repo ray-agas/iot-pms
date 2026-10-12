@@ -43,7 +43,10 @@ export function CabinList({
               )}
             >
               <div className="flex min-w-0 items-center gap-3">
-                <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <span
+                  aria-hidden
+                  className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                >
                   <Icon className="size-4" />
                 </span>
                 <div className="min-w-0">
@@ -78,7 +81,10 @@ export function CabinList({
               <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                 {r.lastEvent ? (
                   <span className="inline-flex min-w-0 items-center gap-1.5">
-                    <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", TONE[r.lastEvent.tone] ?? "bg-muted-foreground")} />
+                    <span
+                      aria-hidden
+                      className={cn("size-1.5 shrink-0 rounded-full", TONE[r.lastEvent.tone] ?? "bg-muted-foreground")}
+                    />
                     <span className="truncate">
                       {r.lastEvent.label} <span className="text-muted-foreground">· {r.lastEvent.device}</span>
                     </span>
@@ -90,7 +96,10 @@ export function CabinList({
                   <span className="text-xs text-muted-foreground">No recent events</span>
                 )}
                 {r.attention.map((a) => (
-                  <span key={a} className="inline-flex items-center gap-1 rounded-full bg-warning/12 px-2 py-0.5 text-[11px] font-medium text-warning">
+                  <span
+                    key={a}
+                    className="inline-flex items-center gap-1 rounded-full bg-warning/12 px-2 py-0.5 text-[11px] font-medium text-warning"
+                  >
                     <TriangleAlert className="size-3" aria-hidden /> {a}
                   </span>
                 ))}
@@ -108,13 +117,19 @@ export function CabinList({
                     aria-pressed={on}
                     className={cn(
                       "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40",
-                      on ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90" : "bg-background hover:border-primary/40 hover:text-primary",
+                      on
+                        ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+                        : "bg-background hover:border-primary/40 hover:text-primary",
                     )}
                   >
-                    {on ? <EyeOff className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />} {on ? "Stop" : "Watch"}
+                    {on ? <EyeOff className="size-3.5" aria-hidden /> : <Eye className="size-3.5" aria-hidden />}{" "}
+                    {on ? "Stop" : "Watch"}
                   </Link>
                 ) : (
-                  <span title="Watch limit reached: stop one first" className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-lg border px-3 text-sm text-muted-foreground opacity-60">
+                  <span
+                    title="Watch limit reached: stop one first"
+                    className="inline-flex h-8 cursor-not-allowed items-center gap-1.5 rounded-lg border px-3 text-sm text-muted-foreground opacity-60"
+                  >
                     <Eye className="size-3.5" aria-hidden /> Watch
                   </span>
                 )}

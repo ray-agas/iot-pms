@@ -45,7 +45,14 @@ export const toDate = (s: string) => {
 const fromDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 
 function fmt(ms: number, timeZone: string) {
-  return new Date(ms).toLocaleString("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return new Date(ms).toLocaleString("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function durationText(ms: number) {
@@ -88,7 +95,15 @@ export function AlgoPinForm({
   const [copied, setCopied] = useState(false);
 
   const rules = ALGOPIN_TYPES[type];
-  const draft: AlgoPinDraft = { type, accessName, variance: Math.min(variance, rules.variances), startDate, startHour, endDate, endHour };
+  const draft: AlgoPinDraft = {
+    type,
+    accessName,
+    variance: Math.min(variance, rules.variances),
+    startDate,
+    startHour,
+    endDate,
+    endHour,
+  };
   const check = checkAlgoPin(draft, { now, timeZone: tz }); // cheap: a few Intl calls per render
 
   // Keep the end inside the allowed range when the type or start changes.
@@ -134,7 +149,11 @@ export function AlgoPinForm({
     });
 
   if (targets.length === 0) {
-    return <p className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">igloohome lists no algoPIN-capable device for this account.</p>;
+    return (
+      <p className="rounded-2xl border border-dashed p-6 text-sm text-muted-foreground">
+        igloohome lists no algoPIN-capable device for this account.
+      </p>
+    );
   }
 
   return (
@@ -150,7 +169,16 @@ export function AlgoPinForm({
             label="Device"
             value={deviceRef}
             onChange={setDeviceRef}
-            items={targets.map((t) => ({ ref: t.deviceRef, name: t.name, kind: t.kind, place: t.place, allowed: t.allowed, reason: t.reason, hint: t.modelName, opens: t.opens }))}
+            items={targets.map((t) => ({
+              ref: t.deviceRef,
+              name: t.name,
+              kind: t.kind,
+              place: t.place,
+              allowed: t.allowed,
+              reason: t.reason,
+              hint: t.modelName,
+              opens: t.opens,
+            }))}
           />
         </Field>
 
@@ -171,7 +199,13 @@ export function AlgoPinForm({
                   active ? "border-primary/50 text-foreground" : "text-muted-foreground hover:border-primary/30",
                 )}
               >
-                {active && <motion.span layoutId="pin-type" className="absolute inset-0 rounded-xl bg-accent" transition={{ type: "spring", stiffness: 420, damping: 34 }} />}
+                {active && (
+                  <motion.span
+                    layoutId="pin-type"
+                    className="absolute inset-0 rounded-xl bg-accent"
+                    transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                  />
+                )}
                 <span className="relative flex items-center gap-1.5 text-sm font-semibold">
                   {ALGOPIN_TYPES[t].label}
                   {state && !state.allowed && <Lock className="size-3" aria-label="not allowed" />}
@@ -182,13 +216,29 @@ export function AlgoPinForm({
           })}
         </div>
         {/* Device-level reasons show once, under Lock; only a type-specific reason (missing scope) shows here. */}
-        {target?.allowed && typeState && !typeState.allowed && <p className="-mt-2 text-sm text-destructive">{typeState.reason}</p>}
+        {target?.allowed && typeState && !typeState.allowed && (
+          <p className="-mt-2 text-sm text-destructive">{typeState.reason}</p>
+        )}
 
         <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-          <Field label="Name" hint={`${accessName.trim().length}/${ACCESS_NAME_MAX} · shows in the igloohome app`} error={accessName ? check.errors.accessName : undefined}>
-            <input value={accessName} maxLength={ACCESS_NAME_MAX + 5} onChange={(e) => setAccessName(e.target.value)} placeholder="e.g. Test guest, room lab" className={inputClass} />
+          <Field
+            label="Name"
+            hint={`${accessName.trim().length}/${ACCESS_NAME_MAX} · shows in the igloohome app`}
+            error={accessName ? check.errors.accessName : undefined}
+          >
+            <input
+              value={accessName}
+              maxLength={ACCESS_NAME_MAX + 5}
+              onChange={(e) => setAccessName(e.target.value)}
+              placeholder="e.g. Test guest, room lab"
+              className={inputClass}
+            />
           </Field>
-          <Field label="Variance" hint={`1–${rules.variances}: another PIN for the same window`} error={check.errors.variance}>
+          <Field
+            label="Variance"
+            hint={`1–${rules.variances}: another PIN for the same window`}
+            error={check.errors.variance}
+          >
             <div className="flex gap-1">
               {Array.from({ length: rules.variances }, (_, i) => i + 1).map((v) => (
                 <button
@@ -225,7 +275,10 @@ export function AlgoPinForm({
             />
           </Field>
           {rules.needsEnd ? (
-            <Field label={type === "daily" ? `Ends (hour fixed at ${pad(startHour)}:00)` : "Ends"} error={check.errors.end}>
+            <Field
+              label={type === "daily" ? `Ends (hour fixed at ${pad(startHour)}:00)` : "Ends"}
+              error={check.errors.end}
+            >
               <DateHour
                 date={endDate}
                 hour={type === "daily" ? startHour : endHour}
@@ -239,7 +292,9 @@ export function AlgoPinForm({
               />
             </Field>
           ) : (
-            <div className="flex items-end text-sm text-muted-foreground">{type === "onetime" ? "Works for one entry, from the start hour." : "No end: valid until deleted."}</div>
+            <div className="flex items-end text-sm text-muted-foreground">
+              {type === "onetime" ? "Works for one entry, from the start hour." : "No end: valid until deleted."}
+            </div>
           )}
         </div>
 
@@ -256,8 +311,15 @@ export function AlgoPinForm({
             )}
             <span className="text-muted-foreground">· {tz}</span>
           </p>
-          {check.body && <p className="font-mono text-xs text-muted-foreground">startDate {check.body.startDate}{check.body.endDate ? ` · endDate ${check.body.endDate}` : ""}</p>}
-          {check.activateBy && <p className="text-xs">Must be entered on the lock before {fmt(check.activateBy, tz)}.</p>}
+          {check.body && (
+            <p className="font-mono text-xs text-muted-foreground">
+              startDate {check.body.startDate}
+              {check.body.endDate ? ` · endDate ${check.body.endDate}` : ""}
+            </p>
+          )}
+          {check.activateBy && (
+            <p className="text-xs">Must be entered on the lock before {fmt(check.activateBy, tz)}.</p>
+          )}
           {check.warnings.map((w) => (
             <p key={w} className="flex items-start gap-1.5 text-xs text-warning">
               <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden /> {w}
@@ -281,14 +343,24 @@ export function AlgoPinForm({
               initial={{ opacity: 0, y: 10, scale: 0.98 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0 }}
-              className={cn("flex flex-col gap-3 rounded-2xl border p-5", result.ok ? "border-success/40 bg-success/5" : "border-destructive/30 bg-destructive/5")}
+              className={cn(
+                "flex flex-col gap-3 rounded-2xl border p-5",
+                result.ok ? "border-success/40 bg-success/5" : "border-destructive/30 bg-destructive/5",
+              )}
             >
               {result.ok ? (
                 <>
                   <p className="text-sm font-medium text-success">algoPIN created for {target?.name}</p>
                   <div className="flex flex-wrap items-center gap-3">
-                    <span className="font-mono text-4xl font-semibold tracking-[0.25em] tabular-nums md:text-5xl">{shown ? result.pin : "•".repeat(result.pin.length)}</span>
-                    <Button variant="outline" size="icon-lg" aria-label={shown ? "Hide PIN" : "Show PIN"} onClick={() => setShown((s) => !s)}>
+                    <span className="font-mono text-4xl font-semibold tracking-[0.25em] tabular-nums md:text-5xl">
+                      {shown ? result.pin : "•".repeat(result.pin.length)}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="icon-lg"
+                      aria-label={shown ? "Hide PIN" : "Show PIN"}
+                      onClick={() => setShown((s) => !s)}
+                    >
                       {shown ? <EyeOff /> : <Eye />}
                     </Button>
                     <Button
@@ -309,7 +381,8 @@ export function AlgoPinForm({
                     {result.endAt ? ` → ${result.endAt}` : ""} · pinId {result.pinId ?? "—"}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Shown only now. The Access Platform stores a fingerprint, not the PIN, so it can match the PIN when the lock reports it was used.
+                    Shown only now. The Access Platform stores a fingerprint, not the PIN, so it can match the PIN when
+                    the lock reports it was used.
                     {result.activateByMs ? ` Enter it on the lock before ${fmt(result.activateByMs, tz)}.` : ""}
                   </p>
                 </>
@@ -337,7 +410,8 @@ export function AlgoPinForm({
           <AlertDialogHeader>
             <AlertDialogTitle>Create a working PIN on {target?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Anyone with this PIN can open the lock during its window. {type === "permanent" ? "It has no end date." : ""} Sent once, never retried.
+              Anyone with this PIN can open the lock during its window.{" "}
+              {type === "permanent" ? "It has no end date." : ""} Sent once, never retried.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-xl bg-muted/50 p-3 text-sm">
@@ -377,12 +451,26 @@ export function AlgoPinForm({
 export const inputClass =
   "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none transition-shadow focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
-export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: React.ReactNode }) {
+export function Field({
+  label,
+  hint,
+  error,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
       <span className="text-sm font-medium">{label}</span>
       {children}
-      {error ? <span className="text-xs text-destructive">{error}</span> : hint ? <span className="text-xs text-muted-foreground">{hint}</span> : null}
+      {error ? (
+        <span className="text-xs text-destructive">{error}</span>
+      ) : hint ? (
+        <span className="text-xs text-muted-foreground">{hint}</span>
+      ) : null}
     </div>
   );
 }
@@ -416,7 +504,12 @@ export function DateHour({
   defaultMonth?: Date;
 }) {
   const [open, setOpen] = useState(false);
-  const label = toDate(date).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const label = toDate(date).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
   return (
     <div className="flex gap-2">
       <Popover open={open} onOpenChange={setOpen}>

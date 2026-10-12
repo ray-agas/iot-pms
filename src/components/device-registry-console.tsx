@@ -1,6 +1,19 @@
 "use client";
 
-import { BedSingle, ChevronDown, LoaderCircle, PackagePlus, Plus, Power, RadioTower, Search, ShieldCheck, TriangleAlert, Unplug, X } from "lucide-react";
+import {
+  BedSingle,
+  ChevronDown,
+  LoaderCircle,
+  PackagePlus,
+  Plus,
+  Power,
+  RadioTower,
+  Search,
+  ShieldCheck,
+  TriangleAlert,
+  Unplug,
+  X,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -79,8 +92,16 @@ interface Props {
   liveError?: string;
   adopt: (input: { ref: string; cabinId?: number; role?: DeviceRole }) => Promise<Result>;
   preview: (ref: string) => Promise<Preview>;
-  adoptBridge: (input: { ref: string; cabinId: number; include: string[]; roles?: Record<string, DeviceRole> }) => Promise<BundleResult>;
-  update: (id: number, change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" }) => Promise<Result>;
+  adoptBridge: (input: {
+    ref: string;
+    cabinId: number;
+    include: string[];
+    roles?: Record<string, DeviceRole>;
+  }) => Promise<BundleResult>;
+  update: (
+    id: number,
+    change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" },
+  ) => Promise<Result>;
   remove: (id: number) => Promise<Result>;
   revealId: RevealIdAction;
 }
@@ -94,7 +115,8 @@ const field =
 const CANDIDATES_SHOWN = 12;
 const GROUPS_SHOWN = 20;
 
-const label = (d: { name?: string; kind: string }) => d.name ?? `Unnamed ${KIND_LABEL[d.kind]?.toLowerCase() ?? "device"}`;
+const label = (d: { name?: string; kind: string }) =>
+  d.name ?? `Unnamed ${KIND_LABEL[d.kind]?.toLowerCase() ?? "device"}`;
 const cabinLabel = (s: CabinItem) => (s.siteName ? `${s.siteName} · ${s.name}` : s.name);
 
 export function DeviceRegistryConsole(props: Props) {
@@ -119,7 +141,11 @@ export function DeviceRegistryConsole(props: Props) {
     startTransition(async () => {
       const r = await fn();
       if (!r.ok) return setMessage({ tone: "error", text: r.reason });
-      setMessage(r.warning ? { tone: "warn", text: `${success(r as never)}. ${r.warning}.` } : { tone: "ok", text: success(r as never) });
+      setMessage(
+        r.warning
+          ? { tone: "warn", text: `${success(r as never)}. ${r.warning}.` }
+          : { tone: "ok", text: success(r as never) },
+      );
       after?.();
       router.refresh();
     });
@@ -127,8 +153,16 @@ export function DeviceRegistryConsole(props: Props) {
   return (
     <div className="flex flex-col gap-5">
       <ul className="flex flex-wrap gap-2" aria-label="Summary">
-        <Stat value={managed.filter((m) => m.status === "enabled").length} label="enabled" tone="bg-success/12 text-success" />
-        <Stat value={managed.filter((m) => m.status === "disabled").length} label="disabled" tone="bg-muted text-muted-foreground" />
+        <Stat
+          value={managed.filter((m) => m.status === "enabled").length}
+          label="enabled"
+          tone="bg-success/12 text-success"
+        />
+        <Stat
+          value={managed.filter((m) => m.status === "disabled").length}
+          label="disabled"
+          tone="bg-muted text-muted-foreground"
+        />
         <Stat value={candidates.length} label="ready to add" tone="bg-primary/12 text-primary" />
         <Stat value={cabins.length} label="cabins" tone="bg-accent text-accent-foreground" />
       </ul>
@@ -151,7 +185,12 @@ export function DeviceRegistryConsole(props: Props) {
                 {message.tone === "warn" && <TriangleAlert className="size-4 shrink-0" aria-hidden />}
                 {message.text}
               </span>
-              <button type="button" aria-label="Dismiss" onClick={() => setMessage(undefined)} className="rounded p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+              <button
+                type="button"
+                aria-label="Dismiss"
+                onClick={() => setMessage(undefined)}
+                className="rounded p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
                 <X className="size-4" />
               </button>
             </motion.p>
@@ -178,8 +217,14 @@ export function DeviceRegistryConsole(props: Props) {
                 {events.map((e) => (
                   <li key={e.id} className="flex flex-col gap-0.5 py-2">
                     <span>
-                      <span className="font-medium">{e.actor}</span> · <span className="font-mono text-xs">{e.action}</span>
-                      {e.target ? <> → <span className="font-mono text-xs">{e.target}</span></> : null}
+                      <span className="font-medium">{e.actor}</span> ·{" "}
+                      <span className="font-mono text-xs">{e.action}</span>
+                      {e.target ? (
+                        <>
+                          {" "}
+                          → <span className="font-mono text-xs">{e.target}</span>
+                        </>
+                      ) : null}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       <RelativeTime iso={e.at} />
@@ -203,7 +248,8 @@ export function DeviceRegistryConsole(props: Props) {
         onConfirm={(input, name) =>
           run(
             () => props.adoptBridge(input),
-            (r) => `${name}: ${(r as { added: number }).added} added${(r as { moved: number }).moved ? `, ${(r as { moved: number }).moved} moved` : ""}`,
+            (r) =>
+              `${name}: ${(r as { added: number }).added} added${(r as { moved: number }).moved ? `, ${(r as { moved: number }).moved} moved` : ""}`,
             () => setBundleFor(undefined),
           )
         }
@@ -214,8 +260,8 @@ export function DeviceRegistryConsole(props: Props) {
           <AlertDialogHeader>
             <AlertDialogTitle>Stop managing {removing ? label(removing) : "this device"}?</AlertDialogTitle>
             <AlertDialogDescription>
-              Nothing changes on the lock or in igloohome, and existing PINs keep working. The Access Platform will refuse jobs on it until it is added again. To pause it
-              instead, use Disable.
+              Nothing changes on the lock or in igloohome, and existing PINs keep working. The Access Platform will
+              refuse jobs on it until it is added again. To pause it instead, use Disable.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -226,7 +272,10 @@ export function DeviceRegistryConsole(props: Props) {
               onClick={() => {
                 const m = removing!;
                 setRemoving(undefined);
-                run(() => props.remove(m.id), () => `${label(m)} is no longer managed`);
+                run(
+                  () => props.remove(m.id),
+                  () => `${label(m)} is no longer managed`,
+                );
               }}
             >
               Remove
@@ -238,36 +287,76 @@ export function DeviceRegistryConsole(props: Props) {
   );
 }
 
-type Run = (fn: () => Promise<Result | BundleResult>, success: (r: Extract<Result | BundleResult, { ok: true }>) => string, after?: () => void) => void;
+type Run = (
+  fn: () => Promise<Result | BundleResult>,
+  success: (r: Extract<Result | BundleResult, { ok: true }>) => string,
+  after?: () => void,
+) => void;
 
 function Stat({ value, label, tone }: { value: number; label: string; tone: string }) {
   return (
     <li className="flex items-center gap-2 rounded-full border bg-card py-1 pr-3 pl-1 text-sm">
-      <span className={cn("flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-semibold tabular-nums", tone)}>{value}</span>
+      <span
+        className={cn(
+          "flex h-7 min-w-7 items-center justify-center rounded-full px-2 font-semibold tabular-nums",
+          tone,
+        )}
+      >
+        {value}
+      </span>
       <span className="text-muted-foreground">{label}</span>
     </li>
   );
 }
 
-function SearchInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+function SearchInput({
+  value,
+  onChange,
+  placeholder,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+}) {
   return (
     <label className="relative min-w-40 flex-1 sm:max-w-64">
       <span className="sr-only">{placeholder}</span>
-      <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-      <input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={cn(field, "pl-8")} />
+      <Search
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden
+      />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={cn(field, "pl-8")}
+      />
     </label>
   );
 }
 
-const matches = (q: string, ...parts: (string | undefined)[]) => !q || parts.some((p) => p?.toLowerCase().includes(q.toLowerCase()));
+const matches = (q: string, ...parts: (string | undefined)[]) =>
+  !q || parts.some((p) => p?.toLowerCase().includes(q.toLowerCase()));
 
 // --- Ready to add -------------------------------------------------------------------------------
 
-function Candidates({ candidates, cabins, liveError, adopt, pending, run, onBundle }: Props & { pending: boolean; run: Run; onBundle: (c: CandidateItem) => void }) {
+function Candidates({
+  candidates,
+  cabins,
+  liveError,
+  adopt,
+  pending,
+  run,
+  onBundle,
+}: Props & { pending: boolean; run: Run; onBundle: (c: CandidateItem) => void }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
   // Bridges first: adding a Bridge brings the whole cabin along.
-  const sorted = useMemo(() => [...candidates].sort((a, b) => Number(b.kind === "bridge") - Number(a.kind === "bridge")), [candidates]);
+  const sorted = useMemo(
+    () => [...candidates].sort((a, b) => Number(b.kind === "bridge") - Number(a.kind === "bridge")),
+    [candidates],
+  );
   const found = sorted.filter((c) => matches(q, c.name, c.ref, c.model, KIND_LABEL[c.kind]));
   const shown = all ? found : found.slice(0, CANDIDATES_SHOWN);
 
@@ -276,15 +365,20 @@ function Candidates({ candidates, cabins, liveError, adopt, pending, run, onBund
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h2 id="candidates" className="flex items-center gap-2 font-semibold">
-            <PackagePlus className="size-4 text-primary" aria-hidden /> Ready to add <span className="text-sm font-normal text-muted-foreground">({candidates.length})</span>
+            <PackagePlus className="size-4 text-primary" aria-hidden /> Ready to add{" "}
+            <span className="text-sm font-normal text-muted-foreground">({candidates.length})</span>
           </h2>
-          <p className="text-sm text-muted-foreground">Add a cabin&apos;s Bridge to bring everything linked to it. Pair new hardware in the igloohome app first.</p>
+          <p className="text-sm text-muted-foreground">
+            Add a cabin&apos;s Bridge to bring everything linked to it. Pair new hardware in the igloohome app first.
+          </p>
         </div>
         {candidates.length > CANDIDATES_SHOWN && <SearchInput value={q} onChange={setQ} placeholder="Search devices" />}
       </div>
       {liveError && <p className="text-sm text-destructive">Live device list unavailable: {liveError}</p>}
       {candidates.length === 0 && !liveError ? (
-        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Every device on the account is managed.</p>
+        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+          Every device on the account is managed.
+        </p>
       ) : (
         <ul className="flex flex-col gap-2">
           <AnimatePresence initial={false}>
@@ -303,7 +397,12 @@ function Candidates({ candidates, cabins, liveError, adopt, pending, run, onBund
                     candidate={c}
                     cabins={cabins}
                     pending={pending}
-                    onAdd={(cabinId, role) => run(() => adopt({ ref: c.ref, cabinId, role }), () => `${label(c)} is now managed`)}
+                    onAdd={(cabinId, role) =>
+                      run(
+                        () => adopt({ ref: c.ref, cabinId, role }),
+                        () => `${label(c)} is now managed`,
+                      )
+                    }
                   />
                 )}
               </motion.li>
@@ -320,7 +419,15 @@ function Candidates({ candidates, cabins, liveError, adopt, pending, run, onBund
   );
 }
 
-function BridgeCandidate({ candidate, pending, onBundle }: { candidate: CandidateItem; pending: boolean; onBundle: () => void }) {
+function BridgeCandidate({
+  candidate,
+  pending,
+  onBundle,
+}: {
+  candidate: CandidateItem;
+  pending: boolean;
+  onBundle: () => void;
+}) {
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-warning/30 bg-linear-to-br from-warning/10 via-card to-card p-3 sm:flex-row sm:items-center">
       <div className="flex min-w-0 flex-1 items-center gap-3">
@@ -328,7 +435,8 @@ function BridgeCandidate({ candidate, pending, onBundle }: { candidate: Candidat
         <div className="min-w-0">
           <p className="truncate font-medium">{label(candidate)}</p>
           <p className="truncate text-xs text-muted-foreground">
-            Bridge · <span className="font-mono">{candidate.ref}</span> · {candidate.linked ?? 0} linked device{candidate.linked === 1 ? "" : "s"}
+            Bridge · <span className="font-mono">{candidate.ref}</span> · {candidate.linked ?? 0} linked device
+            {candidate.linked === 1 ? "" : "s"}
           </p>
         </div>
       </div>
@@ -365,15 +473,31 @@ function CandidateRow({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <CabinSelect cabins={cabins} value={cabinId} onChange={setCabinId} aria-label={`Cabin for ${label(candidate)}`} empty="No cabin yet" />
-        <select aria-label={`Role of ${label(candidate)}`} value={role} onChange={(e) => setRole(e.target.value as DeviceRole)} className={cn(field, "w-auto")}>
+        <CabinSelect
+          cabins={cabins}
+          value={cabinId}
+          onChange={setCabinId}
+          aria-label={`Cabin for ${label(candidate)}`}
+          empty="No cabin yet"
+        />
+        <select
+          aria-label={`Role of ${label(candidate)}`}
+          value={role}
+          onChange={(e) => setRole(e.target.value as DeviceRole)}
+          className={cn(field, "w-auto")}
+        >
           {ROLES.map(([value, text]) => (
             <option key={value} value={value}>
               {text}
             </option>
           ))}
         </select>
-        <Button size="sm" variant="outline" disabled={pending} onClick={() => onAdd(cabinId ? Number(cabinId) : undefined, role)}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={pending}
+          onClick={() => onAdd(cabinId ? Number(cabinId) : undefined, role)}
+        >
           {pending ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
         </Button>
       </div>
@@ -388,16 +512,31 @@ function CabinSelect({
   empty,
   disabled,
   ...rest
-}: { cabins: CabinItem[]; value: string; onChange: (v: string) => void; empty: string; disabled?: boolean; "aria-label": string }) {
+}: {
+  cabins: CabinItem[];
+  value: string;
+  onChange: (v: string) => void;
+  empty: string;
+  disabled?: boolean;
+  "aria-label": string;
+}) {
   return (
-    <select {...rest} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(field, "w-auto max-w-56")}>
+    <select
+      {...rest}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+      className={cn(field, "w-auto max-w-56")}
+    >
       <option value="">{empty}</option>
       {/* Only cabins from Bobobox PMS that are on; a device's current place stays listed so the choice is not lost. */}
-      {cabins.filter((s) => (s.cabinCode && s.onSale !== false) || String(s.id) === value).map((s) => (
-        <option key={s.id} value={s.id}>
-          {cabinLabel(s)}
-        </option>
-      ))}
+      {cabins
+        .filter((s) => (s.cabinCode && s.onSale !== false) || String(s.id) === value)
+        .map((s) => (
+          <option key={s.id} value={s.id}>
+            {cabinLabel(s)}
+          </option>
+        ))}
     </select>
   );
 }
@@ -417,12 +556,19 @@ function BundleDialog({
   cabins: CabinItem[];
   pending: boolean;
   onClose: () => void;
-  onConfirm: (input: { ref: string; cabinId: number; include: string[]; roles: Record<string, DeviceRole> }, name: string) => void;
+  onConfirm: (
+    input: { ref: string; cabinId: number; include: string[]; roles: Record<string, DeviceRole> },
+    name: string,
+  ) => void;
 }) {
   const [cabinId, setCabinId] = useState("");
   // Devices already placed in another cabin start unticked.
-  const [include, setInclude] = useState<Set<string>>(() => new Set(data?.ok ? data.items.filter((i) => !i.managed).map((i) => i.ref) : []));
-  const [roles, setRoles] = useState<Record<string, DeviceRole>>(() => (data?.ok ? Object.fromEntries(data.items.map((i) => [i.ref, i.role])) : {}));
+  const [include, setInclude] = useState<Set<string>>(
+    () => new Set(data?.ok ? data.items.filter((i) => !i.managed).map((i) => i.ref) : []),
+  );
+  const [roles, setRoles] = useState<Record<string, DeviceRole>>(() =>
+    data?.ok ? Object.fromEntries(data.items.map((i) => [i.ref, i.role])) : {},
+  );
 
   const target = cabins.find((s) => String(s.id) === cabinId);
   const toggle = (ref: string) =>
@@ -439,16 +585,27 @@ function BundleDialog({
         <AlertDialogHeader>
           <AlertDialogTitle>Add {bridge ? label(bridge) : "Bridge"} with its devices</AlertDialogTitle>
           <AlertDialogDescription>
-            Links as igloohome reports them: devices on this Bridge, and what a linked keypad reports. Untick anything that belongs elsewhere.
+            Links as igloohome reports them: devices on this Bridge, and what a linked keypad reports. Untick anything
+            that belongs elsewhere.
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <CabinSelect cabins={cabins} value={cabinId} onChange={setCabinId} disabled={!data} aria-label="Cabin" empty="Choose a cabin…" />
-        {cabins.length === 0 && <p className="text-sm text-muted-foreground">Create a cabin first (right-hand panel).</p>}
+        <CabinSelect
+          cabins={cabins}
+          value={cabinId}
+          onChange={setCabinId}
+          disabled={!data}
+          aria-label="Cabin"
+          empty="Choose a cabin…"
+        />
+        {cabins.length === 0 && (
+          <p className="text-sm text-muted-foreground">Create a cabin first (right-hand panel).</p>
+        )}
         {target && target.bridges > 0 && (
           <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-2 text-sm text-warning">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {target.name} already has {target.bridges} Bridge{target.bridges === 1 ? "" : "s"}. You can continue; it will then have {target.bridges + 1}.
+            {target.name} already has {target.bridges} Bridge{target.bridges === 1 ? "" : "s"}. You can continue; it
+            will then have {target.bridges + 1}.
           </p>
         )}
 
@@ -459,12 +616,20 @@ function BundleDialog({
         ) : !data.ok ? (
           <p className="text-sm text-destructive">{data.reason}</p>
         ) : data.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">igloohome reports no linked devices for this Bridge; only the Bridge will be added.</p>
+          <p className="text-sm text-muted-foreground">
+            igloohome reports no linked devices for this Bridge; only the Bridge will be added.
+          </p>
         ) : (
           <ul className="flex max-h-72 flex-col gap-1.5 overflow-y-auto">
             {data.items.map((i) => (
               <li key={i.ref} className="flex items-center gap-3 rounded-lg border p-2">
-                <input type="checkbox" checked={include.has(i.ref)} onChange={() => toggle(i.ref)} aria-label={`Include ${label(i)}`} className="size-4 accent-primary" />
+                <input
+                  type="checkbox"
+                  checked={include.has(i.ref)}
+                  onChange={() => toggle(i.ref)}
+                  aria-label={`Include ${label(i)}`}
+                  className="size-4 accent-primary"
+                />
                 <DeviceGlyph kind={i.kind} className="size-8 [&_svg]:size-4" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{label(i)}</span>
@@ -494,7 +659,11 @@ function BundleDialog({
           <AlertDialogCancel disabled={pending}>Cancel</AlertDialogCancel>
           <Button
             disabled={pending || !target || !data?.ok}
-            onClick={() => bridge && target && onConfirm({ ref: bridge.ref, cabinId: target.id, include: [...include], roles }, target.name)}
+            onClick={() =>
+              bridge &&
+              target &&
+              onConfirm({ ref: bridge.ref, cabinId: target.id, include: [...include], roles }, target.name)
+            }
           >
             {pending && <LoaderCircle className="animate-spin" />} Add Bridge{data?.ok ? ` + ${include.size}` : ""}
           </Button>
@@ -506,7 +675,15 @@ function BundleDialog({
 
 // --- Managed devices ---------------------------------------------------------------------------
 
-function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: Props & { pending: boolean; run: Run; onRemove: (m: ManagedItem) => void }) {
+function Managed({
+  managed,
+  cabins,
+  update,
+  revealId,
+  pending,
+  run,
+  onRemove,
+}: Props & { pending: boolean; run: Run; onRemove: (m: ManagedItem) => void }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [kind, setKind] = useState("");
@@ -541,13 +718,23 @@ function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: 
         {managed.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
             <SearchInput value={q} onChange={setQ} placeholder="Search managed" />
-            <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} className={cn(field, "w-auto")}>
+            <select
+              aria-label="Status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+              className={cn(field, "w-auto")}
+            >
               <option value="">Status: all</option>
               <option value="enabled">Enabled</option>
               <option value="disabled">Disabled</option>
               <option value="missing">Not on the account</option>
             </select>
-            <select aria-label="Kind" value={kind} onChange={(e) => setKind(e.target.value)} className={cn(field, "w-auto")}>
+            <select
+              aria-label="Kind"
+              value={kind}
+              onChange={(e) => setKind(e.target.value)}
+              className={cn(field, "w-auto")}
+            >
               <option value="">Kind: all</option>
               {kinds.map((k) => (
                 <option key={k} value={k}>
@@ -558,8 +745,16 @@ function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: 
           </div>
         )}
       </div>
-      {managed.length === 0 && <p className="text-sm text-muted-foreground">None yet. Add devices above; only managed, enabled devices can receive jobs.</p>}
-      {managed.length > 0 && groups.length === 0 && <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">Nothing matches these filters.</p>}
+      {managed.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          None yet. Add devices above; only managed, enabled devices can receive jobs.
+        </p>
+      )}
+      {managed.length > 0 && groups.length === 0 && (
+        <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
+          Nothing matches these filters.
+        </p>
+      )}
 
       <ul className="flex flex-col gap-2">
         {shown.map((g) => {
@@ -582,13 +777,17 @@ function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: 
                 }
                 className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
               >
-                <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                <span
+                  aria-hidden
+                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
+                >
                   <Icon className="size-4" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{g.cabin ? g.cabin.name : "No cabin yet"}</span>
                   <span className="block truncate text-xs text-muted-foreground">
-                    {bridges.length ? bridges.map((b) => label(b)).join(", ") : "No Bridge"} · {g.members.length} device{g.members.length === 1 ? "" : "s"}
+                    {bridges.length ? bridges.map((b) => label(b)).join(", ") : "No Bridge"} · {g.members.length} device
+                    {g.members.length === 1 ? "" : "s"}
                     {disabled ? ` · ${disabled} disabled` : ""}
                   </span>
                 </span>
@@ -597,7 +796,10 @@ function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: 
                     <TriangleAlert className="size-3" aria-hidden /> {bridges.length} Bridges
                   </span>
                 )}
-                <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")} aria-hidden />
+                <ChevronDown
+                  className={cn("size-4 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")}
+                  aria-hidden
+                />
               </button>
               <AnimatePresence initial={false}>
                 {expanded && (
@@ -609,7 +811,16 @@ function Managed({ managed, cabins, update, revealId, pending, run, onRemove }: 
                     className="flex flex-col divide-y border-t"
                   >
                     {g.items.map((m) => (
-                      <ManagedRow key={m.id} m={m} cabins={cabins} pending={pending} run={run} update={update} onRemove={onRemove} revealId={revealId} />
+                      <ManagedRow
+                        key={m.id}
+                        m={m}
+                        cabins={cabins}
+                        pending={pending}
+                        run={run}
+                        update={update}
+                        onRemove={onRemove}
+                        revealId={revealId}
+                      />
                     ))}
                   </motion.ul>
                 )}
@@ -645,14 +856,25 @@ function ManagedRow({
   revealId: RevealIdAction;
 }) {
   return (
-    <li className={cn("flex flex-col gap-2.5 px-3 py-2.5 2xl:flex-row 2xl:items-center", m.status === "disabled" && "bg-muted/40")}>
+    <li
+      className={cn(
+        "flex flex-col gap-2.5 px-3 py-2.5 2xl:flex-row 2xl:items-center",
+        m.status === "disabled" && "bg-muted/40",
+      )}
+    >
       <div className={cn("flex min-w-0 flex-1 items-center gap-3", m.status === "disabled" && "opacity-60")}>
         <DeviceGlyph kind={m.kind} className="size-8 [&_svg]:size-4" />
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             {label(m)}
-            {m.status === "disabled" && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled</span>}
-            {!m.onAccount && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning">Not on the account</span>}
+            {m.status === "disabled" && (
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled</span>
+            )}
+            {!m.onAccount && (
+              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning">
+                Not on the account
+              </span>
+            )}
           </p>
           <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
             <span className="font-mono">{m.ref}</span>
@@ -670,13 +892,23 @@ function ManagedRow({
           disabled={pending}
           aria-label={`Cabin of ${label(m)}`}
           empty="No cabin"
-          onChange={(v) => run(() => update(m.id, { cabinId: v ? Number(v) : null }), () => `${label(m)} moved`)}
+          onChange={(v) =>
+            run(
+              () => update(m.id, { cabinId: v ? Number(v) : null }),
+              () => `${label(m)} moved`,
+            )
+          }
         />
         <select
           aria-label={`Role of ${label(m)}`}
           value={m.role ?? ""}
           disabled={pending}
-          onChange={(e) => run(() => update(m.id, { role: e.target.value as DeviceRole }), () => `${label(m)} is now a ${DEVICE_ROLES[e.target.value as DeviceRole].toLowerCase()}`)}
+          onChange={(e) =>
+            run(
+              () => update(m.id, { role: e.target.value as DeviceRole }),
+              () => `${label(m)} is now a ${DEVICE_ROLES[e.target.value as DeviceRole].toLowerCase()}`,
+            )
+          }
           className={cn(field, "w-auto")}
         >
           {!m.role && <option value="">Role…</option>}
@@ -699,7 +931,13 @@ function ManagedRow({
         >
           <Power /> {m.status === "enabled" ? "Disable" : "Enable"}
         </Button>
-        <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={pending} onClick={() => onRemove(m)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          disabled={pending}
+          onClick={() => onRemove(m)}
+        >
           <X /> Remove
         </Button>
       </div>
@@ -722,10 +960,14 @@ function CabinsPanel({ cabins }: Props) {
       <h2 id="cabins" className="font-semibold">
         Cabins <span className="text-sm font-normal text-muted-foreground">({cabins.length})</span>
       </h2>
-      <p className="text-xs text-muted-foreground">Cabins come from Bobobox PMS (Admin → site → Cabins). Here you attach the Bridge and the locks to them.</p>
+      <p className="text-xs text-muted-foreground">
+        Cabins come from Bobobox PMS (Admin → site → Cabins). Here you attach the Bridge and the locks to them.
+      </p>
       {cabins.length > 8 && <SearchInput value={q} onChange={setQ} placeholder="Search cabins" />}
       {cabins.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No cabins yet. Add them to a site in Bobobox PMS; they appear here within seconds.</p>
+        <p className="text-sm text-muted-foreground">
+          No cabins yet. Add them to a site in Bobobox PMS; they appear here within seconds.
+        </p>
       ) : (
         <div className="flex max-h-96 flex-col gap-3 overflow-y-auto border-t pt-2">
           {sites.map((site) => (
@@ -747,8 +989,12 @@ function CabinsPanel({ cabins }: Props) {
                             {s.timeZone ? ` · ${s.timeZone}` : ""}
                           </span>
                         </span>
-                        {!s.cabinCode && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">made here (old)</span>}
-                        {s.onSale === false && <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">off sale in the PMS</span>}
+                        {!s.cabinCode && (
+                          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">made here (old)</span>
+                        )}
+                        {s.onSale === false && (
+                          <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs">off sale in the PMS</span>
+                        )}
                       </li>
                     );
                   })}

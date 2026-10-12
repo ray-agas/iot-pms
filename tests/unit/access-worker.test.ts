@@ -38,12 +38,19 @@ type Call = [string, string, { jobType: number; jobData: Record<string, unknown>
 
 function fakeIgloohome(answer: (n: number) => Promise<{ jobId: string }> = async (n) => ({ jobId: `job-${n}` })) {
   const calls: Call[] = [];
-  return { calls, api: { createPinJob: async (...args: unknown[]) => (calls.push(args as Call), answer(calls.length)) } };
+  return {
+    calls,
+    api: { createPinJob: async (...args: unknown[]) => (calls.push(args as Call), answer(calls.length)) },
+  };
 }
 
 async function cabin() {
   const db = await openTestDb();
-  await recordSync([s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status")], "root", db);
+  await recordSync(
+    [s("create-pin-bridge-proxied-job"), s("delete-pin-bridge-proxied-job"), s("get-job-status")],
+    "root",
+    db,
+  );
   await createCabin({ name: "Cabin-01" }, "root", db);
   const [c1] = await listCabins(db);
   await updateCabin(c1.id, { cabinCode: "SYD01-C01", timeZone: "Australia/Sydney" }, "root", db);
@@ -56,23 +63,47 @@ async function cabin() {
 
 async function issue(db: Db, over: Record<string, unknown> = {}) {
   const id = randomUUID();
-  const body = { cabinCode: "SYD01-C01", holderRef: "res_1", label: "K7M3PQ", validFrom: "2026-10-02T15:00:00+10:00", validUntil: "2026-10-04T11:15:00+10:00", accessPoints: ["door"], ...over };
+  const body = {
+    cabinCode: "SYD01-C01",
+    holderRef: "res_1",
+    label: "K7M3PQ",
+    validFrom: "2026-10-02T15:00:00+10:00",
+    validUntil: "2026-10-04T11:15:00+10:00",
+    accessPoints: ["door"],
+    ...over,
+  };
   const reply = await issueCredential(db, { id, body, actor: "client:pms/scheduler", client: "pms" }, { now: NOW });
   expect(reply.status).toBe(202);
   return id;
 }
 
-const tick = (db: Db, api: { createPinJob: (...args: never[]) => Promise<{ jobId: string }> } | undefined, now = NOW, enabled = true) => runAccessTick({ db, now, enabled, api });
+const tick = (
+  db: Db,
+  api: { createPinJob: (...args: never[]) => Promise<{ jobId: string }> } | undefined,
+  now = NOW,
+  enabled = true,
+) => runAccessTick({ db, now, enabled, api });
 
 /** The lock's answer, as igloohome's job-complete webhook (type 3) stores it. */
 const lockAnswers = (db: Db, jobId: string, jobStatus: number, at = later(20)) =>
-  db.insert(webhookEvents).values({ receivedAt: at, dedupeKey: `wh-${jobId}`, eventType: 3, verification: "no_key", body: { event: { type: 3, data: { jobId, jobStatus } } } });
+  db.insert(webhookEvents).values({
+    receivedAt: at,
+    dedupeKey: `wh-${jobId}`,
+    eventType: 3,
+    verification: "no_key",
+    body: { event: { type: 3, data: { jobId, jobStatus } } },
+  });
 
 const vaultPin = async (db: Db, deviceId: string) => {
   const [row] = await db.select().from(pins).where(eq(pins.deviceId, deviceId));
   return decryptPin(row.ciphertext, row.deviceId, getPinKey()!);
 };
-const events = async (db: Db) => ((await readAccessFeed(db, new URLSearchParams())).body as { events: { type: string; credentialId: string; cabinCode: string; data: unknown }[] }).events;
+const events = async (db: Db) =>
+  (
+    (await readAccessFeed(db, new URLSearchParams())).body as {
+      events: { type: string; credentialId: string; cabinCode: string; data: unknown }[];
+    }
+  ).events;
 
 describe("sending (plan §5.2)", () => {
   test("a pending door becomes one duration PIN job in the cabin's time, sent as the worker; nothing more while it is in flight", async () => {
@@ -81,7 +112,20 @@ describe("sending (plan §5.2)", () => {
     const { calls, api } = fakeIgloohome();
     await tick(db, api);
     expect(calls).toEqual([
-      [DOOR, BRIDGE, { jobType: 4, jobData: { accessName: "K7M3PQ", pin: await vaultPin(db, DOOR), pinType: 4, startDate: "2026-10-02T15:00:00+10:00", endDate: "2026-10-04T12:15:00+11:00" } }],
+      [
+        DOOR,
+        BRIDGE,
+        {
+          jobType: 4,
+          jobData: {
+            accessName: "K7M3PQ",
+            pin: await vaultPin(db, DOOR),
+            pinType: 4,
+            startDate: "2026-10-02T15:00:00+10:00",
+            endDate: "2026-10-04T12:15:00+11:00",
+          },
+        },
+      ],
     ]); // Sydney moves to daylight time on 4 October 2026: the same instant as PMS's 11:15+10:00, in the lock's local time
     const [job] = await db.select().from(providerJobs);
     expect(job).toMatchObject({ actor: "access:worker", kind: "pin_create", state: "queued", providerJobId: "job-1" });
@@ -97,7 +141,10 @@ describe("sending (plan §5.2)", () => {
     await issue(db, { validFrom: "2026-10-02T09:00:00+10:00", validUntil: "2026-10-02T18:00:00+10:00" });
     const { calls, api } = fakeIgloohome();
     await tick(db, api);
-    expect(calls[0][2].jobData).toMatchObject({ startDate: "2026-10-02T14:00:00+10:00", endDate: "2026-10-02T18:00:00+10:00" });
+    expect(calls[0][2].jobData).toMatchObject({
+      startDate: "2026-10-02T14:00:00+10:00",
+      endDate: "2026-10-02T18:00:00+10:00",
+    });
   });
 
   test("one job per Bridge at a time: the bed waits for the door", async () => {
@@ -135,14 +182,26 @@ describe("the lock's answer (plan §5.1)", () => {
     const view = (await getCredential(db, id)).body as { status: string; accessPoints: Record<string, unknown>[] };
     expect(view.status).toBe("installed");
     expect(view.accessPoints).toEqual([
-      { accessPoint: "door", status: "installed", method: "standard", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:15:00.000Z", since: later(30).toISOString() },
+      {
+        accessPoint: "door",
+        status: "installed",
+        method: "standard",
+        effectiveFrom: "2026-10-02T05:00:00.000Z",
+        effectiveUntil: "2026-10-04T01:15:00.000Z",
+        since: later(30).toISOString(),
+      },
     ]);
     expect(await events(db)).toEqual([
       expect.objectContaining({
         type: "credential.installed",
         credentialId: id,
         cabinCode: "SYD01-C01",
-        data: { accessPoint: "door", method: "standard", effectiveFrom: "2026-10-02T05:00:00.000Z", effectiveUntil: "2026-10-04T01:15:00.000Z" },
+        data: {
+          accessPoint: "door",
+          method: "standard",
+          effectiveFrom: "2026-10-02T05:00:00.000Z",
+          effectiveUntil: "2026-10-04T01:15:00.000Z",
+        },
       }),
     ]);
     const [job] = await db.select().from(providerJobs);
@@ -159,7 +218,10 @@ describe("the lock's answer (plan §5.1)", () => {
     const id = await issue(db);
     let offline = true;
     const { calls, api } = fakeIgloohome(async (n) => {
-      if (offline) throw new ProviderError("bridge_offline", "Unable to contact bridge as it appears to be offline", { status: 406 });
+      if (offline)
+        throw new ProviderError("bridge_offline", "Unable to contact bridge as it appears to be offline", {
+          status: 406,
+        });
       return { jobId: `job-${n}` };
     });
     await tick(db, api);
@@ -171,7 +233,10 @@ describe("the lock's answer (plan §5.1)", () => {
     offline = false;
     await tick(db, api, later(31));
     expect(calls).toHaveLength(2);
-    expect((await db.select().from(providerJobs).orderBy(asc(providerJobs.id))).map((j) => j.state)).toEqual(["rejected", "queued"]);
+    expect((await db.select().from(providerJobs).orderBy(asc(providerJobs.id))).map((j) => j.state)).toEqual([
+      "rejected",
+      "queued",
+    ]);
   });
 
   test("no answer at all is never sent again blindly (rule 1, decision X1): nothing while its job window is open", async () => {
@@ -200,7 +265,10 @@ describe("GET /credentials/{id}/secret (§4.7)", () => {
     await lockAnswers(db, "job-1", 0);
     await tick(db, api, later(30));
     const pin = await vaultPin(db, DOOR);
-    expect(await revealCredential(db, id, "client:pms/scheduler")).toEqual({ status: 200, body: { credentialId: id, values: [{ accessPoint: "door", pin, method: "standard" }] } });
+    expect(await revealCredential(db, id, "client:pms/scheduler")).toEqual({
+      status: 200,
+      body: { credentialId: id, values: [{ accessPoint: "door", pin, method: "standard" }] },
+    });
 
     const reveals = (await listAudit(10, db)).filter((e) => e.action === "credential.revealed");
     expect(reveals).toEqual([expect.objectContaining({ actor: "client:pms/scheduler", target: "SYD01-C01" })]);
@@ -211,7 +279,10 @@ describe("GET /credentials/{id}/secret (§4.7)", () => {
     const db = await cabin();
     const id = await issue(db);
     expect((await revealCredential(db, randomUUID(), "client:pms")).status).toBe(404);
-    await db.update(accessCredentials).set({ revokedAt: later(1) }).where(eq(accessCredentials.id, id));
+    await db
+      .update(accessCredentials)
+      .set({ revokedAt: later(1) })
+      .where(eq(accessCredentials.id, id));
     const gone = await revealCredential(db, id, "client:pms");
     expect([gone.status, (gone.body as { error: { code: string } }).error.code]).toEqual([410, "CREDENTIAL_REVOKED"]);
   });

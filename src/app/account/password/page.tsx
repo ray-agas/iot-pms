@@ -21,9 +21,13 @@ export default async function PasswordPage() {
             <KeyRound className="size-6" aria-hidden />
           </span>
           <div>
-            <h1 className="text-xl font-semibold">{session.user.mustChangePassword ? "Set your own password" : "Change password"}</h1>
+            <h1 className="text-xl font-semibold">
+              {session.user.mustChangePassword ? "Set your own password" : "Change password"}
+            </h1>
             <p className="text-sm text-muted-foreground">
-              {session.user.mustChangePassword ? "Your account has a temporary password. Choose your own to continue." : `Signed in as ${session.user.name}`}
+              {session.user.mustChangePassword
+                ? "Your account has a temporary password. Choose your own to continue."
+                : `Signed in as ${session.user.name}`}
             </p>
           </div>
         </header>

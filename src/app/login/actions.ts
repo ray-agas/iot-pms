@@ -16,7 +16,9 @@ export async function loginWithFallback(_previous: LoginState, formData: FormDat
     return typeof value === "string" ? value : "";
   };
   try {
-    await (await staffAuth()).api.signInStaff({ body: { username: field("username"), password: field("password") }, headers: await headers() });
+    await (
+      await staffAuth()
+    ).api.signInStaff({ body: { username: field("username"), password: field("password") }, headers: await headers() });
   } catch (error) {
     // Same message for wrong username, wrong password and rate limit, so nothing is revealed.
     if (error instanceof APIError) return { error: "Sign-in failed. Check your details or try again later." };
@@ -26,6 +28,11 @@ export async function loginWithFallback(_previous: LoginState, formData: FormDat
 }
 
 export async function loginWithGoogle() {
-  const { url } = await (await staffAuth()).api.signInSocial({ body: { provider: "google", callbackURL: "/", errorCallbackURL: "/login?error=google" }, headers: await headers() });
+  const { url } = await (
+    await staffAuth()
+  ).api.signInSocial({
+    body: { provider: "google", callbackURL: "/", errorCallbackURL: "/login?error=google" },
+    headers: await headers(),
+  });
   if (url) redirect(url);
 }

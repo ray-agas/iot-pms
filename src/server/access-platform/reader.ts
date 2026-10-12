@@ -5,7 +5,15 @@ import { and, asc, desc, eq, gt, lte } from "drizzle-orm";
 import { PIN_SUCCESS } from "../application/access-codes";
 import { eventOf } from "../igloohome/webhooks";
 import type { Db } from "../storage/db";
-import { pins, cabins, webhookEvents, accessPoints, accessCabinLinks, accessCredentials, accessCursors } from "../storage/schema";
+import {
+  pins,
+  cabins,
+  webhookEvents,
+  accessPoints,
+  accessCabinLinks,
+  accessCredentials,
+  accessCursors,
+} from "../storage/schema";
 import { accessCabinLinks as cabinLinksNow } from "./cabins";
 import { appendAccessEvents } from "./journal";
 
@@ -26,7 +34,12 @@ export async function readWebhooks({ db, now }: { db: Db; now: Date }): Promise<
   const rows = await db
     .select()
     .from(webhookEvents)
-    .where(and(gt(webhookEvents.id, cursor?.position ?? 0), lte(webhookEvents.receivedAt, new Date(now.getTime() - SETTLE_MS))))
+    .where(
+      and(
+        gt(webhookEvents.id, cursor?.position ?? 0),
+        lte(webhookEvents.receivedAt, new Date(now.getTime() - SETTLE_MS)),
+      ),
+    )
     .orderBy(asc(webhookEvents.id))
     .limit(BATCH);
   if (rows.length === 0) return 0;
@@ -36,13 +49,17 @@ export async function readWebhooks({ db, now }: { db: Db; now: Date }): Promise<
     for (const row of rows) if (row.eventType === 5 && row.productId) reported += await usesIn(tx, row, now);
     // The events and the new position commit together: each webhook is read exactly once.
     const position = rows.at(-1)!.id;
-    await tx.insert(accessCursors).values({ name: CURSOR, position }).onConflictDoUpdate({ target: accessCursors.name, set: { position } });
+    await tx
+      .insert(accessCursors)
+      .values({ name: CURSOR, position })
+      .onConflictDoUpdate({ target: accessCursors.name, set: { position } });
   });
   return reported;
 }
 
 async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date): Promise<number> {
-  const logs: { pinFingerprint?: string; entryDate?: number; logType?: number }[] = eventOf(row.body)?.data?.activityLogs ?? [];
+  const logs: { pinFingerprint?: string; entryDate?: number; logType?: number }[] =
+    eventOf(row.body)?.data?.activityLogs ?? [];
   let reported = 0;
   for (const log of logs) {
     if (!log.pinFingerprint || !PIN_SUCCESS.has(Number(log.logType)) || typeof log.entryDate !== "number") continue;
@@ -53,7 +70,13 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
       .innerJoin(pins, eq(pins.id, accessPoints.pinId))
       .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
       .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
-      .where(and(eq(accessPoints.deviceId, row.productId!), eq(pins.fingerprint, log.pinFingerprint), lte(accessCredentials.createdAt, new Date(usedAt.getTime() + CLOCK_SLACK_S * 1000))))
+      .where(
+        and(
+          eq(accessPoints.deviceId, row.productId!),
+          eq(pins.fingerprint, log.pinFingerprint),
+          lte(accessCredentials.createdAt, new Date(usedAt.getTime() + CLOCK_SLACK_S * 1000)),
+        ),
+      )
       .orderBy(desc(accessCredentials.createdAt))
       .limit(1);
     if (!hit || (hit.ap.lastUsedAt && usedAt <= hit.ap.lastUsedAt)) continue; // not ours, or already reported
@@ -63,8 +86,17 @@ async function usesIn(tx: Db, row: typeof webhookEvents.$inferSelect, now: Date)
       .set({ lastUsedAt: usedAt, ...(firstUse && { firstUsedAt: usedAt }) })
       .where(eq(accessPoints.id, hit.ap.id));
     // verified: the webhook's signature checked out; false until igloohome gives us the signing key (contract §8).
-    const data = { accessPoint: hit.ap.accessPoint, usedAt: usedAt.toISOString(), firstUse, verified: row.verification === "valid" };
-    await appendAccessEvents(tx, [{ type: "credential.used", credentialId: hit.ap.credentialId, cabinCode: hit.cabinCode ?? undefined, data }], now);
+    const data = {
+      accessPoint: hit.ap.accessPoint,
+      usedAt: usedAt.toISOString(),
+      firstUse,
+      verified: row.verification === "valid",
+    };
+    await appendAccessEvents(
+      tx,
+      [{ type: "credential.used", credentialId: hit.ap.credentialId, cabinCode: hit.cabinCode ?? undefined, data }],
+      now,
+    );
     reported++;
   }
   return reported;
@@ -88,10 +120,28 @@ export async function checkConnectivity({ db, now }: { db: Db; now: Date }): Pro
     if (cabin.state === "offline" && now.getTime() - Date.parse(cabin.since!) < OFFLINE_HOLD_MS) continue;
     await db.transaction(async (t) => {
       const tx = t as unknown as Db;
-      const values = { state: cabin.state, since: cabin.since ? new Date(cabin.since) : null, signal: cabin.signal, updatedAt: now };
-      await tx.insert(accessCabinLinks).values({ cabinId: cabin.cabinId, ...values }).onConflictDoUpdate({ target: accessCabinLinks.cabinId, set: values });
+      const values = {
+        state: cabin.state,
+        since: cabin.since ? new Date(cabin.since) : null,
+        signal: cabin.signal,
+        updatedAt: now,
+      };
+      await tx
+        .insert(accessCabinLinks)
+        .values({ cabinId: cabin.cabinId, ...values })
+        .onConflictDoUpdate({ target: accessCabinLinks.cabinId, set: values });
       if (before || cabin.state === "offline") {
-        await appendAccessEvents(tx, [{ type: "cabin.connectivity_changed", cabinCode: cabin.cabinCode, data: { state: cabin.state, since: cabin.since, signal: cabin.signal } }], now);
+        await appendAccessEvents(
+          tx,
+          [
+            {
+              type: "cabin.connectivity_changed",
+              cabinCode: cabin.cabinCode,
+              data: { state: cabin.state, since: cabin.since, signal: cabin.signal },
+            },
+          ],
+          now,
+        );
         reported++;
       }
     });

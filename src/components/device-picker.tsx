@@ -29,12 +29,23 @@ const NO_PLACE = "No cabin";
 function Opens({ names }: { names: string[] }) {
   return (
     <span className="flex items-center gap-1 truncate text-xs font-medium text-primary">
-      <Link2 className="size-3 shrink-0" aria-hidden /> Opens {names.join(", ")}: a PIN here unlocks {names.length === 1 ? "it" : "them"}
+      <Link2 className="size-3 shrink-0" aria-hidden /> Opens {names.join(", ")}: a PIN here unlocks{" "}
+      {names.length === 1 ? "it" : "them"}
     </span>
   );
 }
 
-export function DevicePicker({ items, value, onChange, label = "Device" }: { items: PickerItem[]; value: string; onChange: (ref: string) => void; label?: string }) {
+export function DevicePicker({
+  items,
+  value,
+  onChange,
+  label = "Device",
+}: {
+  items: PickerItem[];
+  value: string;
+  onChange: (ref: string) => void;
+  label?: string;
+}) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("");
@@ -47,8 +58,19 @@ export function DevicePicker({ items, value, onChange, label = "Device" }: { ite
     const needle = q.trim().toLowerCase();
     return items
       .filter((i) => (!kind || i.kind === kind) && (!onlyAllowed || i.allowed))
-      .filter((i) => !needle || [i.name, i.place, i.ref, KIND_LABEL[i.kind], ...(i.opens ?? [])].some((x) => x?.toLowerCase().includes(needle)))
-      .sort((a, b) => (a.place ?? "~").localeCompare(b.place ?? "~") || Number(b.allowed) - Number(a.allowed) || a.name.localeCompare(b.name));
+      .filter(
+        (i) =>
+          !needle ||
+          [i.name, i.place, i.ref, KIND_LABEL[i.kind], ...(i.opens ?? [])].some((x) =>
+            x?.toLowerCase().includes(needle),
+          ),
+      )
+      .sort(
+        (a, b) =>
+          (a.place ?? "~").localeCompare(b.place ?? "~") ||
+          Number(b.allowed) - Number(a.allowed) ||
+          a.name.localeCompare(b.name),
+      );
   }, [items, q, kind, onlyAllowed]);
 
   const pick = (ref: string) => {
@@ -87,7 +109,10 @@ export function DevicePicker({ items, value, onChange, label = "Device" }: { ite
         <div className="flex flex-col gap-2 border-b p-2">
           <label className="relative">
             <span className="sr-only">Search devices</span>
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
             <input
               autoFocus
               value={q}
@@ -120,7 +145,9 @@ export function DevicePicker({ items, value, onChange, label = "Device" }: { ite
                 onClick={() => setKind(k)}
                 className={cn(
                   "rounded-full border px-2 py-0.5 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
-                  kind === k ? "border-primary/50 bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground",
+                  kind === k
+                    ? "border-primary/50 bg-primary/10 text-primary"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {k ? `${KIND_LABEL[k] ?? k}s` : "All"}
@@ -132,7 +159,9 @@ export function DevicePicker({ items, value, onChange, label = "Device" }: { ite
               onClick={() => setOnlyAllowed(!onlyAllowed)}
               className={cn(
                 "ml-auto rounded-full border px-2 py-0.5 text-xs outline-none focus-visible:ring-3 focus-visible:ring-ring/40",
-                onlyAllowed ? "border-success/50 bg-success/10 text-success" : "text-muted-foreground hover:text-foreground",
+                onlyAllowed
+                  ? "border-success/50 bg-success/10 text-success"
+                  : "text-muted-foreground hover:text-foreground",
               )}
             >
               Available only
@@ -146,7 +175,11 @@ export function DevicePicker({ items, value, onChange, label = "Device" }: { ite
             const newGroup = i === 0 || (shown[i - 1].place ?? NO_PLACE) !== group;
             return (
               <div key={item.ref}>
-                {newGroup && <p className="px-2 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">{group}</p>}
+                {newGroup && (
+                  <p className="px-2 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                    {group}
+                  </p>
+                )}
                 <button
                   type="button"
                   role="option"

@@ -79,11 +79,14 @@ export function compareToBaseline(actual: Counts, baseline: Counts): { worse: st
 // ---- the repo walker ---------------------------------------------------------------------------------------------------
 
 const TEXT = /\.(ts|tsx|mjs|md|css|json)$|(^|\/)\.env\.example$/;
-const SKIP = /(^|\/)(node_modules|\.next|var)\/|(^|\/)(bun\.lock|package-lock\.json|tsconfig\.tsbuildinfo)$|^db\/migrations\/meta\//;
+const SKIP =
+  /(^|\/)(node_modules|\.next|var)\/|(^|\/)(bun\.lock|package-lock\.json|tsconfig\.tsbuildinfo)$|^db\/migrations\/meta\//;
 
 /** Tracked and new (not yet added) text files, so a file is checked before it is committed. Never reads .env. */
 function listFiles(root: string): string[] {
-  const out = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], { cwd: root }).stdout.toString();
+  const out = Bun.spawnSync(["git", "ls-files", "--cached", "--others", "--exclude-standard"], {
+    cwd: root,
+  }).stdout.toString();
   return out.split("\n").filter((f) => f && TEXT.test(f) && !SKIP.test(f));
 }
 

@@ -18,7 +18,15 @@ export interface FilterSelect {
 const field =
   "h-9 rounded-lg border border-input bg-background px-2.5 text-sm outline-none transition-shadow focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/40";
 
-export function FilterBar({ placeholder, selects, toggles = [] }: { placeholder: string; selects: FilterSelect[]; toggles?: { name: string; label: string }[] }) {
+export function FilterBar({
+  placeholder,
+  selects,
+  toggles = [],
+}: {
+  placeholder: string;
+  selects: FilterSelect[];
+  toggles?: { name: string; label: string }[];
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -50,11 +58,26 @@ export function FilterBar({ placeholder, selects, toggles = [] }: { placeholder:
     <div role="search" className={cn("flex flex-wrap items-center gap-2 transition-opacity", pending && "opacity-70")}>
       <label className="relative min-w-48 flex-1 sm:max-w-72">
         <span className="sr-only">Search</span>
-        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={placeholder} className={cn(field, "w-full pl-8")} />
+        <Search
+          className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+          aria-hidden
+        />
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={placeholder}
+          className={cn(field, "w-full pl-8")}
+        />
       </label>
       {selects.map((s) => (
-        <select key={s.name} aria-label={s.label} value={params.get(s.name) ?? ""} onChange={(e) => set({ [s.name]: e.target.value || undefined })} className={field}>
+        <select
+          key={s.name}
+          aria-label={s.label}
+          value={params.get(s.name) ?? ""}
+          onChange={(e) => set({ [s.name]: e.target.value || undefined })}
+          className={field}
+        >
           <option value="">{s.label}: all</option>
           {s.options.map((o) => (
             <option key={o.value} value={o.value}>
@@ -73,7 +96,9 @@ export function FilterBar({ placeholder, selects, toggles = [] }: { placeholder:
             onClick={() => set({ [t.name]: on ? undefined : "1" })}
             className={cn(
               "h-9 rounded-lg border px-3 text-sm font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40",
-              on ? "border-warning/50 bg-warning/10 text-warning" : "bg-background text-muted-foreground hover:text-foreground",
+              on
+                ? "border-warning/50 bg-warning/10 text-warning"
+                : "bg-background text-muted-foreground hover:text-foreground",
             )}
           >
             {t.label}

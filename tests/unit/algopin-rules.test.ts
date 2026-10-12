@@ -7,14 +7,22 @@ import { checkAlgoPin, epochOf, vendorDate, type AlgoPinDraft } from "@/lib/algo
 const TZ = "Asia/Jakarta";
 const NOW = Date.parse("2026-09-26T03:20:00Z"); // 10:20 +07:00
 const check = (d: Partial<AlgoPinDraft>, timeZone = TZ) =>
-  checkAlgoPin({ type: "onetime", accessName: "Test", variance: 1, startDate: "2026-09-26", startHour: 11, ...d }, { now: NOW, timeZone });
+  checkAlgoPin(
+    { type: "onetime", accessName: "Test", variance: 1, startDate: "2026-09-26", startHour: 11, ...d },
+    { now: NOW, timeZone },
+  );
 
 describe("algoPIN rules", () => {
   test("formats dates exactly on the hour with the property offset", () => {
     expect(vendorDate("2026-09-27", 9, TZ)).toBe("2026-09-27T09:00:00+07:00");
     expect(vendorDate("2026-09-27", 9, "Asia/Kolkata")).toBe("2026-09-27T09:00:00+05:30");
     expect(epochOf("2026-09-27", 9, TZ)).toBe(Date.parse("2026-09-27T02:00:00Z"));
-    expect(check({}).body).toEqual({ accessName: "Test", variance: 1, startDate: "2026-09-26T11:00:00+07:00", endDate: undefined });
+    expect(check({}).body).toEqual({
+      accessName: "Test",
+      variance: 1,
+      startDate: "2026-09-26T11:00:00+07:00",
+      endDate: undefined,
+    });
   });
 
   test("one-time / permanent: start at the current hour or later", () => {
@@ -28,7 +36,15 @@ describe("algoPIN rules", () => {
     expect(check({ ...base, startHour: 10 }).errors.start).toBeUndefined(); // 20 min ago
     expect(check({ ...base, startHour: 9 }).errors.start).toBe("Start cannot be more than 1 hour in the past"); // 80 min ago
     const at = Date.parse("2026-09-26T02:50:00Z"); // 09:50: 09:00 is 50 min ago, allowed for hourly, not one-time
-    const draft = { type: "hourly" as const, accessName: "T", variance: 1, startDate: "2026-09-26", startHour: 9, endDate: "2026-09-26", endHour: 12 };
+    const draft = {
+      type: "hourly" as const,
+      accessName: "T",
+      variance: 1,
+      startDate: "2026-09-26",
+      startHour: 9,
+      endDate: "2026-09-26",
+      endHour: 12,
+    };
     expect(checkAlgoPin(draft, { now: at, timeZone: TZ }).errors.start).toBeUndefined();
     expect(checkAlgoPin({ ...draft, type: "onetime" }, { now: at, timeZone: TZ }).errors.start).toBeUndefined(); // 09:00 is the current hour
   });
@@ -36,7 +52,9 @@ describe("algoPIN rules", () => {
   test("variance ranges: 1–5 one-time/permanent, 1–3 hourly/daily", () => {
     expect(check({ variance: 5 }).errors.variance).toBeUndefined();
     expect(check({ variance: 6 }).errors.variance).toBe("Variance must be 1 to 5");
-    expect(check({ type: "hourly", variance: 4, endDate: "2026-09-26", endHour: 13 }).errors.variance).toBe("Variance must be 1 to 3");
+    expect(check({ type: "hourly", variance: 4, endDate: "2026-09-26", endHour: 13 }).errors.variance).toBe(
+      "Variance must be 1 to 3",
+    );
     expect(check({ variance: 0 }).errors.variance).toBeDefined();
   });
 

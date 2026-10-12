@@ -41,7 +41,11 @@ function done(result: RegistryResult) {
 }
 
 /** Adopts a device from the live igloohome list by its display ID; the full ID is resolved here, on the server. */
-export async function adoptDeviceAction(input: { ref: string; cabinId?: number; role?: DeviceRole }): Promise<RegistryResult> {
+export async function adoptDeviceAction(input: {
+  ref: string;
+  cabinId?: number;
+  role?: DeviceRole;
+}): Promise<RegistryResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const api = igloohome();
@@ -52,13 +56,23 @@ export async function adoptDeviceAction(input: { ref: string; cabinId?: number; 
   const s = toDeviceSnapshot(device, new Date().toISOString());
   return done(
     await adoptDevice(
-      { deviceId: device.deviceId, name: s.name, kind: s.kind, model: s.modelName ?? s.modelPrefix, cabinId: cabinId(input?.cabinId), role: role(input?.role) },
+      {
+        deviceId: device.deviceId,
+        name: s.name,
+        kind: s.kind,
+        model: s.modelName ?? s.modelPrefix,
+        cabinId: cabinId(input?.cabinId),
+        role: role(input?.role),
+      },
       actorOf(session),
     ),
   );
 }
 
-export async function updateManagedAction(id: number, change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" }): Promise<RegistryResult> {
+export async function updateManagedAction(
+  id: number,
+  change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" },
+): Promise<RegistryResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const safe = {
@@ -87,11 +101,18 @@ interface BundlePreviewItem {
   managedIn?: string;
   managed: boolean;
 }
-export type BundlePreview = { ok: true; bridge: BundlePreviewItem; items: BundlePreviewItem[] } | { ok: false; reason: string };
+export type BundlePreview =
+  { ok: true; bridge: BundlePreviewItem; items: BundlePreviewItem[] } | { ok: false; reason: string };
 
 function itemOf(device: VendorDevice): BundleItem {
   const s = toDeviceSnapshot(device, new Date().toISOString());
-  return { deviceId: device.deviceId, name: s.name, kind: s.kind, model: s.modelName ?? s.modelPrefix, role: defaultRole(s.kind) };
+  return {
+    deviceId: device.deviceId,
+    name: s.name,
+    kind: s.kind,
+    model: s.modelName ?? s.modelPrefix,
+    role: defaultRole(s.kind),
+  };
 }
 
 async function loadBundle(ref: string) {
@@ -125,7 +146,12 @@ export async function previewBridgeAction(ref: string): Promise<BundlePreview> {
 }
 
 /** Adds the Bridge and the ticked linked devices (display IDs) to one cabin. */
-export async function adoptBridgeAction(input: { ref: string; cabinId: number; include: string[]; roles?: Record<string, DeviceRole> }): Promise<BundleResult> {
+export async function adoptBridgeAction(input: {
+  ref: string;
+  cabinId: number;
+  include: string[];
+  roles?: Record<string, DeviceRole>;
+}): Promise<BundleResult> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const target = cabinId(input?.cabinId);
@@ -141,9 +167,10 @@ export async function adoptBridgeAction(input: { ref: string; cabinId: number; i
   return result;
 }
 
-
 /** Plan G1: the full igloohome device ID, for a super-admin, on request. Audited; never stored in the audit row. */
-export async function revealDeviceIdAction(ref: string): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
+export async function revealDeviceIdAction(
+  ref: string,
+): Promise<{ ok: true; id: string } | { ok: false; reason: string }> {
   const session = await superAdmin();
   if (!session) return DENIED;
   const device = byDisplayId(await listAllDevicesOnce(), str(ref), (d) => redactDeviceId(d.deviceId));

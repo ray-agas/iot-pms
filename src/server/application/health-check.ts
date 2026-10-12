@@ -1,14 +1,19 @@
 import type { ConfirmedAction } from "../audit-actions";
 import "server-only";
 
-
 import { getIgloohomeConfig } from "../config";
 import type { DeviceKind, JobInterpretation, JobKind } from "../domain/models";
 import { JOB_STATUS_WEBHOOK } from "../igloohome/codes";
 import { ProviderError } from "../igloohome/errors";
 import { toDeviceSnapshot, toJobStatus } from "../igloohome/mapping";
 import { eventOf } from "../igloohome/webhooks";
-import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redact, redactDeviceId, redactDeviceIdsInJson } from "../igloohome/redaction";
+import {
+  AMBIGUOUS_DISPLAY_ID,
+  byDisplayId,
+  redact,
+  redactDeviceId,
+  redactDeviceIdsInJson,
+} from "../igloohome/redaction";
 import type { VendorDevice } from "../igloohome/schemas";
 import { and, desc, eq, gte, inArray, sql } from "drizzle-orm";
 
@@ -32,7 +37,11 @@ const POLL_MIN_INTERVAL_MS = 2_000;
 const RECENT_WINDOW_MS = 30 * 60_000;
 
 /** The audit action of each job kind that needs a reason and a password. */
-const CONFIRMED_AS: Partial<Record<JobKind, ConfirmedAction>> = { remote_lock: "device.locked", remote_unlock: "device.unlocked", pull_logs: "device.logs_pulled" };
+const CONFIRMED_AS: Partial<Record<JobKind, ConfirmedAction>> = {
+  remote_lock: "device.locked",
+  remote_unlock: "device.unlocked",
+  pull_logs: "device.logs_pulled",
+};
 
 const KIND_LABEL: Record<JobKind, string> = {
   lock_battery: "Lock battery",
@@ -74,10 +83,16 @@ const OPEN_STATES = ["requested", "queued", "unknown"];
 async function settle<T extends typeof providerJobs.$inferSelect>(db: Db, rows: T[]): Promise<T[]> {
   const open = rows.filter((r) => OPEN_STATES.includes(r.state) && r.providerJobId);
   if (open.length === 0) return rows;
-  const done = await completedJobIds(db, open.map((r) => r.providerJobId!));
+  const done = await completedJobIds(
+    db,
+    open.map((r) => r.providerJobId!),
+  );
   const ids = open.filter((r) => done.has(r.providerJobId!)).map((r) => r.id);
   if (ids.length === 0) return rows;
-  await db.update(providerJobs).set({ state: "completed", completed: 1 }).where(and(inArray(providerJobs.id, ids), inArray(providerJobs.state, OPEN_STATES)));
+  await db
+    .update(providerJobs)
+    .set({ state: "completed", completed: 1 })
+    .where(and(inArray(providerJobs.id, ids), inArray(providerJobs.state, OPEN_STATES)));
   return rows.map((r) => (ids.includes(r.id) ? { ...r, state: "completed", completed: 1 } : r));
 }
 
@@ -123,7 +138,11 @@ export async function healthCheckOptions(caller: Caller): Promise<Record<string,
   const config = getIgloohomeConfig();
   if (!api || !config) return {};
   const now = new Date();
-  const [targets, jobs, allowlist] = await Promise.all([loadTargets(), getDb().then((db) => recentJobs(db, now)), managedAllowlist()]);
+  const [targets, jobs, allowlist] = await Promise.all([
+    loadTargets(),
+    getDb().then((db) => recentJobs(db, now)),
+    managedAllowlist(),
+  ]);
   const out: Record<string, HealthCheckOption[]> = {};
   for (const t of targets) {
     const deviceRef = redactDeviceId(t.device.deviceId);
@@ -177,7 +196,8 @@ export async function startHealthCheck(input: {
   const api = igloohomeAs(input.caller.scopes); // token carries only this user's scopes (plan F3)
   const config = getIgloohomeConfig();
   if (!api || !config) return { ok: false, reason: "igloohome credentials are not set" };
-  if (!["lock_battery", "lock_status", "bridge_diagnostics", "pull_logs"].includes(input.kind)) return { ok: false, reason: "Unknown health check" }; // PIN jobs: pin-jobs.ts
+  if (!["lock_battery", "lock_status", "bridge_diagnostics", "pull_logs"].includes(input.kind))
+    return { ok: false, reason: "Unknown health check" }; // PIN jobs: pin-jobs.ts
 
   const db = await getDb();
   const now = new Date();
@@ -204,16 +224,34 @@ export async function startHealthCheck(input: {
   const confirmed = experimental || CONFIRM_KINDS.includes(input.kind);
   const action: ConfirmedAction | undefined = experimental ? "device.experiment_started" : CONFIRMED_AS[input.kind];
   if (confirmed && action) {
-    const refused = await checkConfirmation(input.confirm, { uid: input.uid, actor: input.actor }, { action, deviceRef: input.deviceRef });
+    const refused = await checkConfirmation(
+      input.confirm,
+      { uid: input.uid, actor: input.actor },
+      { action, deviceRef: input.deviceRef },
+    );
     if (refused) return { ok: false, reason: refused };
   }
 
   const [{ id }] = await db
     .insert(providerJobs)
-    .values({ createdAt: now, actor: input.actor, kind: input.kind, jobType: decision.jobType, deviceId: target.device.deviceId, bridgeId: decision.bridgeId, state: "requested", experimental })
+    .values({
+      createdAt: now,
+      actor: input.actor,
+      kind: input.kind,
+      jobType: decision.jobType,
+      deviceId: target.device.deviceId,
+      bridgeId: decision.bridgeId,
+      state: "requested",
+      experimental,
+    })
     .returning({ id: providerJobs.id });
   if (confirmed && action) {
-    await audit(input.actor, action, input.deviceRef, `${KIND_LABEL[input.kind]} (job ${decision.jobType}) on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`);
+    await audit(
+      input.actor,
+      action,
+      input.deviceRef,
+      `${KIND_LABEL[input.kind]} (job ${decision.jobType}) on ${target.kind} · job #${id} · ${input.confirm!.reason.trim()}`,
+    );
   }
 
   try {
@@ -221,7 +259,10 @@ export async function startHealthCheck(input: {
       input.kind === "bridge_diagnostics"
         ? await api.createBridgeDiagnosticsJob(decision.bridgeId)
         : await api.createProxiedJob(target.device.deviceId, decision.bridgeId, decision.jobType as 9 | 10 | 15);
-    await db.update(providerJobs).set({ state: "queued", providerJobId: created.jobId, httpStatus: 200 }).where(eq(providerJobs.id, id));
+    await db
+      .update(providerJobs)
+      .set({ state: "queued", providerJobId: created.jobId, httpStatus: 200 })
+      .where(eq(providerJobs.id, id));
     return { ok: true, id };
   } catch (error) {
     const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
@@ -229,7 +270,13 @@ export async function startHealthCheck(input: {
     const state: JobState = e.status === undefined ? "unknown" : "rejected";
     await db
       .update(providerJobs)
-      .set({ state, httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message, retryAfterS: e.retryAfterSeconds ?? null })
+      .set({
+        state,
+        httpStatus: e.status ?? null,
+        errorCode: e.code,
+        errorMessage: e.message,
+        retryAfterS: e.retryAfterSeconds ?? null,
+      })
       .where(eq(providerJobs.id, id));
     return { ok: false, reason: e.message, id };
   }
@@ -290,7 +337,9 @@ function toView(row: typeof providerJobs.$inferSelect, webhook?: JobView["webhoo
     completed: row.completed === null ? undefined : row.completed === 1,
     polledJobStatus,
     interpretations:
-      polledJobStatus === undefined ? [] : toJobStatus({ jobId: "", jobResponse: { jobStatus: polledJobStatus } }).interpretations,
+      polledJobStatus === undefined
+        ? []
+        : toJobStatus({ jobId: "", jobResponse: { jobStatus: polledJobStatus } }).interpretations,
     rawJob,
     polls: row.polls,
     polledAt: iso(row.polledAt),
@@ -309,7 +358,9 @@ function resultOf(webhook: JobView["webhook"], rawJob?: string): Record<string, 
   };
   const fields = parse(webhook?.data) ?? parse(rawJob)?.jobResponse?.opResult;
   if (!fields || typeof fields !== "object") return undefined;
-  const rest = Object.fromEntries(Object.entries(fields).filter(([key]) => !["jobId", "jobStatus", "result"].includes(key)));
+  const rest = Object.fromEntries(
+    Object.entries(fields).filter(([key]) => !["jobId", "jobStatus", "result"].includes(key)),
+  );
   return Object.keys(rest).length ? rest : undefined;
 }
 
@@ -336,7 +387,10 @@ export async function getJob(id: number): Promise<JobView | undefined> {
 
 export async function listJobs(limit = 30): Promise<JobView[]> {
   const db = await getDb();
-  const rows = await settle(db, await db.select().from(providerJobs).orderBy(desc(providerJobs.id)).limit(Math.min(limit, 200)));
+  const rows = await settle(
+    db,
+    await db.select().from(providerJobs).orderBy(desc(providerJobs.id)).limit(Math.min(limit, 200)),
+  );
   return Promise.all(rows.map(async (row) => toView(row, await findWebhook(db, row.providerJobId ?? undefined))));
 }
 
@@ -375,7 +429,13 @@ export async function refreshJob(id: number): Promise<JobView | undefined> {
     const state: JobState = now > Date.parse(job.pollUntil) ? "expired" : "queued";
     await db
       .update(providerJobs)
-      .set({ state, errorCode: e.code, errorMessage: e.message, polledAt: new Date(now), polls: sql`${providerJobs.polls} + 1` })
+      .set({
+        state,
+        errorCode: e.code,
+        errorMessage: e.message,
+        polledAt: new Date(now),
+        polls: sql`${providerJobs.polls} + 1`,
+      })
       .where(eq(providerJobs.id, id));
   }
   return getJob(id);
@@ -395,7 +455,15 @@ export interface ExperimentFinding {
 /** Latest outcome per device and job kind of every experiment (undocumented device/job combination). */
 export async function experimentFindings(): Promise<Record<string, ExperimentFinding[]>> {
   const db = await getDb();
-  const rows = await settle(db, await db.select().from(providerJobs).where(eq(providerJobs.experimental, true)).orderBy(desc(providerJobs.id)).limit(200));
+  const rows = await settle(
+    db,
+    await db
+      .select()
+      .from(providerJobs)
+      .where(eq(providerJobs.experimental, true))
+      .orderBy(desc(providerJobs.id))
+      .limit(200),
+  );
   const kindOf = new Map((await listManaged(db)).map((m) => [m.deviceId, m.kind as DeviceKind | null]));
   const out: Record<string, ExperimentFinding[]> = {};
   const seen = new Set<string>();
@@ -412,15 +480,31 @@ export async function experimentFindings(): Promise<Record<string, ExperimentFin
       result === 0 && proven?.support === "no_effect"
         ? { status: "no_effect", detail: proven.note }
         : result === 0
-        ? { status: "works", detail: "The device reported success (job result 0)." }
-        : result !== undefined && result !== 2
-          ? { status: "failed", detail: `The device answered with result ${result}${view.webhook?.meaning ? `: ${view.webhook.meaning}` : ""}.` }
-          : view.state === "rejected"
-            ? { status: "failed", detail: `igloohome refused it (${view.httpStatus ?? "no status"}): ${view.errorMessage ?? "no message"}.` }
-            : view.state === "expired" || windowOver
-              ? { status: "no_result", detail: "No result came back from the device. It probably does not support this job, or the Bridge could not reach it." }
-              : { status: "pending", detail: "Sent; waiting for the device through the Bridge." };
-    (out[ref] ??= []).push({ ...finding, kind: row.kind as JobKind, label: KIND_LABEL[row.kind as JobKind] ?? row.kind, at: view.createdAt, jobId: row.id });
+          ? { status: "works", detail: "The device reported success (job result 0)." }
+          : result !== undefined && result !== 2
+            ? {
+                status: "failed",
+                detail: `The device answered with result ${result}${view.webhook?.meaning ? `: ${view.webhook.meaning}` : ""}.`,
+              }
+            : view.state === "rejected"
+              ? {
+                  status: "failed",
+                  detail: `igloohome refused it (${view.httpStatus ?? "no status"}): ${view.errorMessage ?? "no message"}.`,
+                }
+              : view.state === "expired" || windowOver
+                ? {
+                    status: "no_result",
+                    detail:
+                      "No result came back from the device. It probably does not support this job, or the Bridge could not reach it.",
+                  }
+                : { status: "pending", detail: "Sent; waiting for the device through the Bridge." };
+    (out[ref] ??= []).push({
+      ...finding,
+      kind: row.kind as JobKind,
+      label: KIND_LABEL[row.kind as JobKind] ?? row.kind,
+      at: view.createdAt,
+      jobId: row.id,
+    });
   }
   return out;
 }

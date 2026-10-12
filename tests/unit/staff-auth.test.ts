@@ -30,8 +30,15 @@ beforeEach(async () => {
   auth = createStaffAuth({ db, config, baseURL: "http://localhost:3000" });
 });
 
-const cookieOf = (res: Response) => new Headers({ cookie: res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ") });
-const signIn = (username: string, password: string) => auth.api.signInStaff({ body: { username, password }, headers: new Headers(), asResponse: true });
+const cookieOf = (res: Response) =>
+  new Headers({
+    cookie: res.headers
+      .getSetCookie()
+      .map((c) => c.split(";")[0])
+      .join("; "),
+  });
+const signIn = (username: string, password: string) =>
+  auth.api.signInStaff({ body: { username, password }, headers: new Headers(), asResponse: true });
 
 async function newStaff(username = "ari", role: "viewer" | "operator" | "super_admin" = "operator") {
   const made = await createUser({ username, displayName: "Ari", email: `${username}@bobobox.com`, role }, "root", db);
@@ -45,7 +52,13 @@ describe("username and password", () => {
     const res = await signIn("ari", made.temporaryPassword!);
     expect(res.status).toBe(200);
     const session = await staffSession(auth, cookieOf(res), db);
-    expect(session).toMatchObject({ uid: made.user.id, role: "operator", email: "ari@bobobox.com", name: "Ari", mustChangePassword: true });
+    expect(session).toMatchObject({
+      uid: made.user.id,
+      role: "operator",
+      email: "ari@bobobox.com",
+      name: "Ari",
+      mustChangePassword: true,
+    });
     const hours = (session!.expiresAt.getTime() - Date.now()) / 3_600_000;
     expect(hours).toBeGreaterThan(7.9);
     expect(hours).toBeLessThanOrEqual(8);
@@ -71,7 +84,9 @@ describe("username and password", () => {
 
 describe("the break-glass .env account", () => {
   test("always signs in as super-admin, even with no row, a disabled row or a demoted row", async () => {
-    expect((await staffSession(auth, cookieOf(await signIn("root", "break-glass-password")), db))?.role).toBe("super_admin");
+    expect((await staffSession(auth, cookieOf(await signIn("root", "break-glass-password")), db))?.role).toBe(
+      "super_admin",
+    );
     await db.update(users).set({ role: "viewer", status: "disabled" }).where(eq(users.username, "root"));
     const again = await staffSession(auth, cookieOf(await signIn("root", "break-glass-password")), db);
     expect(again).toMatchObject({ role: "super_admin" });
@@ -108,7 +123,10 @@ describe("the gate in front of every page (src/proxy.ts)", () => {
 
 describe("Google (company domain)", () => {
   test("a first sign-in creates the account: operator if listed in .env, otherwise viewer; the username is the email", () => {
-    expect(newGoogleUser("Ops.Lead@bobobox.com", config)).toEqual({ username: "ops.lead@bobobox.com", role: "operator" });
+    expect(newGoogleUser("Ops.Lead@bobobox.com", config)).toEqual({
+      username: "ops.lead@bobobox.com",
+      role: "operator",
+    });
     expect(newGoogleUser("new.hire@bobobox.com", config)).toEqual({ username: "new.hire@bobobox.com", role: "viewer" });
   });
 });

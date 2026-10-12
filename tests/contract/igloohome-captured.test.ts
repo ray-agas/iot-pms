@@ -65,9 +65,9 @@ describe("observed behaviour", () => {
   test("lockStatus is uppercase on the igloohome API and normalised", () => {
     const raw = devices.map((d) => d.lockStatus).filter(Boolean);
     expect(raw.every((value) => value === value!.toUpperCase())).toBe(true);
-    expect(snapshots.filter((s) => s.lockState).every((s) => s.lockState === "locked" || s.lockState === "unlocked")).toBe(
-      true,
-    );
+    expect(
+      snapshots.filter((s) => s.lockState).every((s) => s.lockState === "locked" || s.lockState === "unlocked"),
+    ).toBe(true);
   });
 
   test("gateway scope denials are plain-text 'Forbidden' and map to a scope error", () => {

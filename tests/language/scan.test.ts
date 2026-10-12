@@ -8,7 +8,9 @@ const ban: Rule = { id: "foo", prefer: "bar", pattern: /\bfoo\w*/, allowMatch: /
 
 describe("scanText", () => {
   it("flags a banned word once per line, with the line number", () => {
-    expect(scanText("a.ts", "fine\nuse foo and foobar here\nfine", [ban])).toEqual([{ rule: "foo", file: "a.ts", line: 2, text: "use foo and foobar here" }]);
+    expect(scanText("a.ts", "fine\nuse foo and foobar here\nfine", [ban])).toEqual([
+      { rule: "foo", file: "a.ts", line: 2, text: "use foo and foobar here" },
+    ]);
   });
 
   it("lets a defined term that merely contains the word through, unless the line has another banned use", () => {
@@ -25,7 +27,9 @@ describe("scanText", () => {
 
   it("skips comment lines when the rule is about shown text", () => {
     const shown: Rule = { ...ban, skipComments: true };
-    expect(scanText("a.tsx", "// foo here\n * foo here\n/* foo */\n{/* foo */}\n<p>foo</p>", [shown]).map((h) => h.line)).toEqual([5]);
+    expect(
+      scanText("a.tsx", "// foo here\n * foo here\n/* foo */\n{/* foo */}\n<p>foo</p>", [shown]).map((h) => h.line),
+    ).toEqual([5]);
   });
 
   it("applies a rule only to the paths it includes and not to those it excludes", () => {
@@ -37,13 +41,16 @@ describe("scanText", () => {
 
   it("flags a file by its path alone, at line 0", () => {
     const byPath: Rule = { id: "file", prefer: "reservation.ts", pathPattern: /booking\.ts$/ };
-    expect(scanText("src/booking.ts", "anything", [byPath])).toEqual([{ rule: "file", file: "src/booking.ts", line: 0, text: "src/booking.ts" }]);
+    expect(scanText("src/booking.ts", "anything", [byPath])).toEqual([
+      { rule: "file", file: "src/booking.ts", line: 0, text: "src/booking.ts" },
+    ]);
     expect(scanText("src/reservation.ts", "anything", [byPath])).toEqual([]);
   });
 });
 
 describe("the ratchet", () => {
-  const hits = (file: string, n: number) => Array.from({ length: n }, (_, i) => ({ rule: "foo", file, line: i + 1, text: "foo" }));
+  const hits = (file: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ rule: "foo", file, line: i + 1, text: "foo" }));
 
   it("counts matching lines per rule and file", () => {
     expect(countHits([...hits("a.ts", 2), ...hits("b.ts", 1)])).toEqual({ foo: { "a.ts": 2, "b.ts": 1 } });

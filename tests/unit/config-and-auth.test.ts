@@ -2,13 +2,15 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import bcrypt from "bcryptjs";
 
+import { LoginRateLimiter, isGoogleSignInAllowed, roleForGoogleEmail, verifyFallbackLogin } from "@/server/auth-policy";
 import {
-  LoginRateLimiter,
-  isGoogleSignInAllowed,
-  roleForGoogleEmail,
-  verifyFallbackLogin,
-} from "@/server/auth-policy";
-import { ConfigError, parseAuthConfig, parseIgloohomeConfig, parseScopes, type AuthConfig, parseAppEnvironment } from "@/server/config";
+  ConfigError,
+  parseAuthConfig,
+  parseIgloohomeConfig,
+  parseScopes,
+  type AuthConfig,
+  parseAppEnvironment,
+} from "@/server/config";
 
 const SECRET = "x".repeat(40);
 let hashB64 = "";
@@ -17,7 +19,11 @@ beforeAll(async () => {
   hashB64 = Buffer.from(await bcrypt.hash("correct horse battery", 4)).toString("base64");
 });
 
-const fallbackEnv = () => ({ AUTH_SECRET: SECRET, AUTH_FALLBACK_USERNAME: "ops", AUTH_FALLBACK_PASSWORD_HASH_B64: hashB64 });
+const fallbackEnv = () => ({
+  AUTH_SECRET: SECRET,
+  AUTH_FALLBACK_USERNAME: "ops",
+  AUTH_FALLBACK_PASSWORD_HASH_B64: hashB64,
+});
 
 describe("auth config", () => {
   test("requires a strong AUTH_SECRET", () => {
@@ -153,7 +159,9 @@ describe("environment (ACCESS_PLATFORM_ENV, like the PMS's PMS_ENV)", () => {
     expect(parseAppEnvironment({ ACCESS_PLATFORM_ENV: "development" })).toBe("development");
     expect(parseAppEnvironment({ ACCESS_PLATFORM_ENV: "production" })).toBe("production");
     expect(() => parseAppEnvironment({})).toThrow("ACCESS_PLATFORM_ENV must be one of: development, production");
-    expect(() => parseAppEnvironment({ ACCESS_PLATFORM_ENV: "prod" })).toThrow("ACCESS_PLATFORM_ENV must be one of: development, production");
+    expect(() => parseAppEnvironment({ ACCESS_PLATFORM_ENV: "prod" })).toThrow(
+      "ACCESS_PLATFORM_ENV must be one of: development, production",
+    );
   });
 
   test("NODE_ENV does not count: Next sets it to production for any next start", () => {

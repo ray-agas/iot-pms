@@ -41,7 +41,11 @@ async function context(caller: Caller) {
   const api = igloohome();
   const config = getIgloohomeConfig();
   if (!api || !config) return undefined;
-  const [capable, topology, allowlist] = await Promise.all([api.listPinCapableDevices({ limit: 300 }), getTopology(), managedAllowlist()]);
+  const [capable, topology, allowlist] = await Promise.all([
+    api.listPinCapableDevices({ limit: 300 }),
+    getTopology(),
+    managedAllowlist(),
+  ]);
   const roomTz = new Map((topology.data?.vendorProperties ?? []).map((room) => [room.id, room.timezone]));
   const byRef = new Map([...(topology.data?.devices ?? []), ...(topology.data?.bridges ?? [])].map((d) => [d.id, d]));
   const targets = capable.payload.map((device) => {
@@ -51,7 +55,15 @@ async function context(caller: Caller) {
     return { device, ref, view, tz };
   });
   // Creating uses a token with only this user's scopes (plan F3); reading the capable list uses the read token.
-  return { api: igloohomeAs(caller.scopes), config, caller, targets, allowlist, nameOf: (r: string) => byRef.get(r)?.name, places: placesOf(topology.data) };
+  return {
+    api: igloohomeAs(caller.scopes),
+    config,
+    caller,
+    targets,
+    allowlist,
+    nameOf: (r: string) => byRef.get(r)?.name,
+    places: placesOf(topology.data),
+  };
 }
 
 export async function algoPinTargets(caller: Caller): Promise<AlgoPinTarget[]> {
@@ -90,10 +102,24 @@ export async function algoPinTargets(caller: Caller): Promise<AlgoPinTarget[]> {
 }
 
 export type IssueResult =
-  | { ok: true; id: number; pin: string; pinId?: string; startAt: string; endAt?: string; activateByMs?: number; warnings: string[] }
+  | {
+      ok: true;
+      id: number;
+      pin: string;
+      pinId?: string;
+      startAt: string;
+      endAt?: string;
+      activateByMs?: number;
+      warnings: string[];
+    }
   | { ok: false; reason: string; id?: number; fieldErrors?: Record<string, string> };
 
-export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDraft; caller: Caller; actor: string }): Promise<IssueResult> {
+export async function issueAlgoPin(input: {
+  deviceRef: string;
+  draft: AlgoPinDraft;
+  caller: Caller;
+  actor: string;
+}): Promise<IssueResult> {
   const ctx = await context(input.caller);
   if (!ctx?.api) return { ok: false, reason: "igloohome credentials are not set" };
   const rules = ALGOPIN_TYPES[input.draft.type];
@@ -141,7 +167,12 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
     const created = await ctx.api.createAlgoPin(target.device.deviceId, input.draft.type, check.body);
     await db
       .update(algopinRequests)
-      .set({ state: "issued", pinId: created.pinId ?? null, pinFingerprint: pinFingerprint(created.pin, getWebhookConfig().fingerprintKey), httpStatus: 200 })
+      .set({
+        state: "issued",
+        pinId: created.pinId ?? null,
+        pinFingerprint: pinFingerprint(created.pin, getWebhookConfig().fingerprintKey),
+        httpStatus: 200,
+      })
       .where(eq(algopinRequests.id, id));
     // Deterministic algoPINs: the same parameters can return a PIN this device already had deleted (G1 follow-up).
     const fp = pinFingerprint(created.pin, getWebhookConfig().fingerprintKey);
@@ -176,13 +207,27 @@ export async function issueAlgoPin(input: { deviceRef: string; draft: AlgoPinDra
     const e = error instanceof ProviderError ? error : new ProviderError("unavailable", (error as Error).message);
     await db
       .update(algopinRequests)
-      .set({ state: e.status === undefined ? "unknown" : "rejected", httpStatus: e.status ?? null, errorCode: e.code, errorMessage: e.message })
+      .set({
+        state: e.status === undefined ? "unknown" : "rejected",
+        httpStatus: e.status ?? null,
+        errorCode: e.code,
+        errorMessage: e.message,
+      })
       .where(eq(algopinRequests.id, id));
     return { ok: false, reason: `${e.status ?? "No response"}: ${e.message}`, id };
   }
 }
 
-export type CodeStatus = "upcoming" | "active" | "needs_activation" | "activation_missed" | "expired" | "deleted" | "previously_deleted" | "rejected" | "unknown";
+export type CodeStatus =
+  | "upcoming"
+  | "active"
+  | "needs_activation"
+  | "activation_missed"
+  | "expired"
+  | "deleted"
+  | "previously_deleted"
+  | "rejected"
+  | "unknown";
 
 export interface AccessCodeView {
   id: number;
@@ -223,15 +268,31 @@ export const PIN_SUCCESS = new Set([19, 20, 21, 22, 23, 24, 25, 26]);
 async function deletesOf(fingerprint: string, deviceId: string, database?: Db) {
   const db = database ?? (await getDb());
   const jobs = await db
-    .select({ id: providerJobs.id, state: providerJobs.state, providerJobId: providerJobs.providerJobId, createdAt: providerJobs.createdAt })
+    .select({
+      id: providerJobs.id,
+      state: providerJobs.state,
+      providerJobId: providerJobs.providerJobId,
+      createdAt: providerJobs.createdAt,
+    })
     .from(providerJobs)
-    .where(and(eq(providerJobs.kind, "pin_delete"), eq(providerJobs.pinFingerprint, fingerprint), eq(providerJobs.deviceId, deviceId)))
+    .where(
+      and(
+        eq(providerJobs.kind, "pin_delete"),
+        eq(providerJobs.pinFingerprint, fingerprint),
+        eq(providerJobs.deviceId, deviceId),
+      ),
+    )
     .orderBy(desc(providerJobs.id));
   return Promise.all(
     jobs.map(async (job) => {
       const hook = job.providerJobId ? await jobCompleteEvent(db, job.providerJobId) : undefined;
       const status = hook ? eventOf(hook.body)?.data?.jobStatus : undefined;
-      return { jobId: job.id, state: job.state, createdAt: job.createdAt, jobStatus: typeof status === "number" ? status : undefined };
+      return {
+        jobId: job.id,
+        state: job.state,
+        createdAt: job.createdAt,
+        jobStatus: typeof status === "number" ? status : undefined,
+      };
     }),
   );
 }
@@ -241,7 +302,9 @@ async function deletesOf(fingerprint: string, deviceId: string, database?: Db) {
  * once is refused by that device for good (EXP-20260928-01 K8); the Access Platform offline fallback then takes the next variance.
  */
 export async function deletedBeforeOf(fingerprint: string, deviceId: string, issuedAt: Date, db?: Db) {
-  const hit = (await deletesOf(fingerprint, deviceId, db)).find((d) => d.createdAt < issuedAt && (d.jobStatus === 0 || d.jobStatus === 3));
+  const hit = (await deletesOf(fingerprint, deviceId, db)).find(
+    (d) => d.createdAt < issuedAt && (d.jobStatus === 0 || d.jobStatus === 3),
+  );
   return hit?.createdAt;
 }
 
@@ -250,7 +313,10 @@ export async function deletedBeforeOf(fingerprint: string, deviceId: string, iss
  * `deviceId` and `since` narrow it for the vault: the same PIN value can exist on other locks, or be re-created
  * later after a delete (EXP-20260926-04).
  */
-export async function firstUse(fingerprint?: string, scope: { deviceId?: string; since?: Date } = {}): Promise<AccessCodeView["firstUse"]> {
+export async function firstUse(
+  fingerprint?: string,
+  scope: { deviceId?: string; since?: Date } = {},
+): Promise<AccessCodeView["firstUse"]> {
   if (!fingerprint) return undefined;
   const db = await getDb();
   const rows = await db
@@ -268,11 +334,15 @@ export async function firstUse(fingerprint?: string, scope: { deviceId?: string;
     .limit(20);
   for (const row of rows) {
     const receivedAt = row.receivedAt.toISOString();
-    const logs: { pinFingerprint?: string; entryDate?: number; logType?: number }[] = eventOf(row.body)?.data?.activityLogs ?? [];
+    const logs: { pinFingerprint?: string; entryDate?: number; logType?: number }[] =
+      eventOf(row.body)?.data?.activityLogs ?? [];
     // Only a successful PIN entry activates a code; 16/17 (wrong PIN / too long) with the same PIN is a refusal.
     const after = scope.since ? scope.since.getTime() / 1000 - 60 : -Infinity; // lock clock may lag a little
     const log = logs.find(
-      (l) => l.pinFingerprint === fingerprint && PIN_SUCCESS.has(Number(l.logType)) && (typeof l.entryDate !== "number" || l.entryDate >= after),
+      (l) =>
+        l.pinFingerprint === fingerprint &&
+        PIN_SUCCESS.has(Number(l.logType)) &&
+        (typeof l.entryDate !== "number" || l.entryDate >= after),
     );
     if (log) {
       return {
@@ -296,15 +366,18 @@ async function deletionView(fingerprint: string | undefined, deviceId: string, i
   };
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { timeZone: FALLBACK_TZ, dateStyle: "medium", timeStyle: "short" });
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-GB", { timeZone: FALLBACK_TZ, dateStyle: "medium", timeStyle: "short" });
 
 function noteOf(status: CodeStatus, v: Omit<AccessCodeView, "status">): string | undefined {
   if (status === "previously_deleted") {
     return `Same PIN as one deleted from this device on ${when(v.deletedBefore!)}. algoPINs are deterministic (same device, type, start hour and variance give the same PIN), and a deleted algoPIN stays refused by the device (EXP-20260928-01 K8). Issue again with another start hour or variance for a working PIN.`;
   }
   if (status === "deleted") return `Deleted from the device by job #${v.deletion!.jobId} (result 0).`;
-  if (status === "needs_activation") return "Hourly, daily and permanent algoPINs must be typed on the device once within 24 hours of their start, or they stop working.";
-  if (status === "activation_missed") return "Not typed on the device within 24 hours of its start, so the device no longer accepts it.";
+  if (status === "needs_activation")
+    return "Hourly, daily and permanent algoPINs must be typed on the device once within 24 hours of their start, or they stop working.";
+  if (status === "activation_missed")
+    return "Not typed on the device within 24 hours of its start, so the device no longer accepts it.";
   return undefined;
 }
 
@@ -316,7 +389,8 @@ export function statusOf(v: Omit<AccessCodeView, "status">, now: number): CodeSt
   if (v.endMs !== undefined && now >= v.endMs) return "expired";
   if (v.type === "onetime" && v.firstUse) return "expired"; // used once
   if (now < v.startMs) return "upcoming";
-  if (v.activateByMs !== undefined && !v.firstUse) return now > v.activateByMs ? "activation_missed" : "needs_activation";
+  if (v.activateByMs !== undefined && !v.firstUse)
+    return now > v.activateByMs ? "activation_missed" : "needs_activation";
   return "active";
 }
 

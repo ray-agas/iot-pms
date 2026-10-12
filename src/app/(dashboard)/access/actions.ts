@@ -23,7 +23,10 @@ const fresh = <T extends { ok: boolean }>(result: T): T => {
   if (result.ok) revalidatePath("/access");
   return result;
 };
-const confirmOf = (c: unknown) => (c && typeof c === "object" ? { reason: str((c as { reason?: unknown }).reason), password: str((c as { password?: unknown }).password) } : undefined);
+const confirmOf = (c: unknown) =>
+  c && typeof c === "object"
+    ? { reason: str((c as { reason?: unknown }).reason), password: str((c as { password?: unknown }).password) }
+    : undefined;
 
 /** Operator only; flag, allowlist, algoPIN capability, scope and every algoPIN rule are re-checked in issueAlgoPin. */
 export async function createAlgoPinAction(deviceRef: string, raw: AlgoPinDraft): Promise<IssueResult> {
@@ -41,14 +44,24 @@ export async function createAlgoPinAction(deviceRef: string, raw: AlgoPinDraft):
     endDate: type === "hourly" || type === "daily" ? str(raw.endDate) : undefined,
     endHour: type === "hourly" ? int(raw.endHour) : undefined,
   };
-  return fresh(await issueAlgoPin({ deviceRef: str(deviceRef), draft, caller: await callerOf(session.user.role, session.user.uid), actor: session.user.email ?? session.user.name ?? "unknown" }));
+  return fresh(
+    await issueAlgoPin({
+      deviceRef: str(deviceRef),
+      draft,
+      caller: await callerOf(session.user.role, session.user.uid),
+      actor: session.user.email ?? session.user.name ?? "unknown",
+    }),
+  );
 }
-
 
 const PIN_TYPES: CustomPinType[] = [1, 2, 4];
 
 /** Bridge job 4. Operator only; flag, allowlist, Bridge link, scope and rules are re-checked in createCustomPin. */
-export async function createCustomPinAction(deviceRef: string, raw: CustomPinDraft, confirm?: { reason: string; password: string }): Promise<PinJobResult> {
+export async function createCustomPinAction(
+  deviceRef: string,
+  raw: CustomPinDraft,
+  confirm?: { reason: string; password: string },
+): Promise<PinJobResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, reason: "Not signed in" };
   const pinType = PIN_TYPES.find((t) => t === raw?.pinType);
@@ -65,28 +78,36 @@ export async function createCustomPinAction(deviceRef: string, raw: CustomPinDra
     endHour: pinType === 4 ? int(raw.endHour) : undefined,
     endMinute: pinType === 4 && raw.endMinute !== undefined ? int(raw.endMinute) : undefined,
   };
-  return fresh(await createCustomPin({
-    deviceRef: str(deviceRef),
-    draft,
-    caller: await callerOf(session.user.role, session.user.uid),
-    actor: session.user.email ?? session.user.name ?? "unknown",
-    confirm: confirmOf(confirm),
-    uid: session.user.uid,
-  }));
+  return fresh(
+    await createCustomPin({
+      deviceRef: str(deviceRef),
+      draft,
+      caller: await callerOf(session.user.role, session.user.uid),
+      actor: session.user.email ?? session.user.name ?? "unknown",
+      confirm: confirmOf(confirm),
+      uid: session.user.uid,
+    }),
+  );
 }
 
 /** Bridge job 5. The PIN is typed by the operator (The Access Platform never stores PINs). */
-export async function deletePinAction(deviceRef: string, pin: string, confirm?: { reason: string; password: string }): Promise<PinJobResult> {
+export async function deletePinAction(
+  deviceRef: string,
+  pin: string,
+  confirm?: { reason: string; password: string },
+): Promise<PinJobResult> {
   const session = await auth();
   if (!session?.user) return { ok: false, reason: "Not signed in" };
-  return fresh(await deletePin({
-    deviceRef: str(deviceRef),
-    pin: str(pin),
-    caller: await callerOf(session.user.role, session.user.uid),
-    actor: session.user.email ?? session.user.name ?? "unknown",
-    confirm: confirmOf(confirm),
-    uid: session.user.uid,
-  }));
+  return fresh(
+    await deletePin({
+      deviceRef: str(deviceRef),
+      pin: str(pin),
+      caller: await callerOf(session.user.role, session.user.uid),
+      actor: session.user.email ?? session.user.name ?? "unknown",
+      confirm: confirmOf(confirm),
+      uid: session.user.uid,
+    }),
+  );
 }
 
 // --- PIN vault (plan F4): super-admin only; every reveal and revoke is audited ------------------------
@@ -104,11 +125,18 @@ export async function revealPinAction(id: number): Promise<{ ok: true; pin: stri
 
 /** Decrypts the stored PIN and sends Delete PIN (job 5) through the normal guarded job flow. Irreversible, so it
  * always takes a reason and the person's password (G1: the same step-up as other risky jobs). */
-export async function revokePinAction(id: number, rawConfirm?: { reason: string; password: string }): Promise<PinJobResult> {
+export async function revokePinAction(
+  id: number,
+  rawConfirm?: { reason: string; password: string },
+): Promise<PinJobResult> {
   const session = await superAdmin();
   if (!session) return { ok: false, reason: "Super-admin role required" };
   const confirm = confirmOf(rawConfirm);
-  const refused = await checkConfirmation(confirm, { uid: session.user.uid, actor: actorOf(session) }, { action: "pin.revoked", deviceRef: `vault #${Number(id)}` });
+  const refused = await checkConfirmation(
+    confirm,
+    { uid: session.user.uid, actor: actorOf(session) },
+    { action: "pin.revoked", deviceRef: `vault #${Number(id)}` },
+  );
   if (refused) return { ok: false, reason: refused };
   const stored = await pinForRevoke(Number(id)).catch(() => undefined);
   if (!stored) return { ok: false, reason: "This PIN is not in the vault or cannot be decrypted" };
@@ -130,7 +158,6 @@ export async function revokePinAction(id: number, rawConfirm?: { reason: string;
   );
   return fresh(result);
 }
-
 
 /** Vault list without PINs, for live status while a revoke or a new PIN waits for the lock. Any signed-in user. */
 export async function vaultStatusesAction(): Promise<VaultEntry[]> {

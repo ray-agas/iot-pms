@@ -47,7 +47,10 @@ export async function recordApiCall(db: Db, record: ApiCallRecord, source: CallS
   await db.delete(apiCalls).where(lte(apiCalls.id, sql`(SELECT MAX(${apiCalls.id}) FROM ${apiCalls}) - ${KEEP_ROWS}`));
 }
 
-export async function listApiCalls(db: Db, query: { limit?: number; operations?: string[] } = {}): Promise<ApiCallView[]> {
+export async function listApiCalls(
+  db: Db,
+  query: { limit?: number; operations?: string[] } = {},
+): Promise<ApiCallView[]> {
   const ops = query.operations ?? [];
   const rows = await db
     .select()

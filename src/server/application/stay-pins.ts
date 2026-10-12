@@ -46,7 +46,13 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
   const d = db ?? (await getDb());
   const q = opts.q?.trim();
   const rows = await d
-    .select({ c: accessCredentials, cabinCode: cabins.cabinCode, cabinName: cabins.name, siteName: cabins.siteName, timeZone: cabins.timeZone })
+    .select({
+      c: accessCredentials,
+      cabinCode: cabins.cabinCode,
+      cabinName: cabins.name,
+      siteName: cabins.siteName,
+      timeZone: cabins.timeZone,
+    })
     .from(accessCredentials)
     .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
     .where(q ? or(ilike(accessCredentials.label, q), ilike(cabins.cabinCode, q)) : undefined)
@@ -54,7 +60,11 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
     .limit(LIMIT);
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.c.id);
-  const aps = await d.select().from(accessPoints).where(inArray(accessPoints.credentialId, ids)).orderBy(asc(accessPoints.id));
+  const aps = await d
+    .select()
+    .from(accessPoints)
+    .where(inArray(accessPoints.credentialId, ids))
+    .orderBy(asc(accessPoints.id));
   const point = sql<string>`${accessEvents.data}->>'accessPoint'`;
   const uses = await d
     .select({ credentialId: accessEvents.credentialId, accessPoint: point, n: count() })
@@ -66,10 +76,19 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
   const byCabin = new Map<string, CabinPins>();
   for (const r of rows) {
     const cabinCode = r.cabinCode ?? "";
-    const cabin = byCabin.get(cabinCode) ?? { cabinCode, cabinName: r.cabinName, siteName: r.siteName ?? undefined, timeZone: r.timeZone ?? "UTC", bookings: [] };
+    const cabin = byCabin.get(cabinCode) ?? {
+      cabinCode,
+      cabinName: r.cabinName,
+      siteName: r.siteName ?? undefined,
+      timeZone: r.timeZone ?? "UTC",
+      bookings: [],
+    };
     byCabin.set(cabinCode, cabin);
     let booking = cabin.bookings.find((b) => b.bookingCode === r.c.label);
-    if (!booking) cabin.bookings.push((booking = { bookingCode: r.c.label, pmsUrl: pmsUrl(opts.pmsAdminUrl, cabinCode, r.c.label), pins: [] }));
+    if (!booking)
+      cabin.bookings.push(
+        (booking = { bookingCode: r.c.label, pmsUrl: pmsUrl(opts.pmsAdminUrl, cabinCode, r.c.label), pins: [] }),
+      );
     const mine = aps.filter((a) => a.credentialId === r.c.id);
     booking.pins.push({
       credentialId: r.c.id,
@@ -93,7 +112,9 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
       })),
     });
   }
-  return [...byCabin.values()].sort((a, b) => (a.siteName ?? "~").localeCompare(b.siteName ?? "~") || a.cabinCode.localeCompare(b.cabinCode));
+  return [...byCabin.values()].sort(
+    (a, b) => (a.siteName ?? "~").localeCompare(b.siteName ?? "~") || a.cabinCode.localeCompare(b.cabinCode),
+  );
 }
 
 /** The booking's reservations on the PMS admin website. The site code is the cabin code's start (glossary: SITE-C + number). */

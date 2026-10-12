@@ -1,7 +1,15 @@
 import { count, inArray, isNotNull, sql } from "drizzle-orm";
 
 import type { Db } from "../storage/db";
-import { accessCabinLinks, accessCredentials, accessEvents, accessPoints, managedDevices, pins, cabins } from "../storage/schema";
+import {
+  accessCabinLinks,
+  accessCredentials,
+  accessEvents,
+  accessPoints,
+  managedDevices,
+  pins,
+  cabins,
+} from "../storage/schema";
 import { audit } from "../users";
 
 // The cabin reset (catalog plan step 6), development only: `bun run dev:reset cabins --yes` (scripts/dev-reset.ts).

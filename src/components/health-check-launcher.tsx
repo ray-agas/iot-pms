@@ -1,6 +1,18 @@
 "use client";
 
-import { Activity, BatteryMedium, DoorOpen, KeyRound, LoaderCircle, Lock, LockOpen, type LucideIcon, ScrollText, Trash2, Wifi } from "lucide-react";
+import {
+  Activity,
+  BatteryMedium,
+  DoorOpen,
+  KeyRound,
+  LoaderCircle,
+  Lock,
+  LockOpen,
+  type LucideIcon,
+  ScrollText,
+  Trash2,
+  Wifi,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 
@@ -33,7 +45,8 @@ const ICON: Record<HealthCheckOption["kind"], LucideIcon> = {
 const WHAT_IT_DOES: Record<HealthCheckOption["kind"], string> = {
   lock_battery: "Wakes the lock over Bluetooth through the Bridge and reads its battery level (job 9).",
   lock_status: "Wakes the lock and reads whether it is locked and whether the door is open (job 10).",
-  bridge_diagnostics: "Asks the Bridge for its Wi-Fi and capacity status (targeted job 10). igloohome allows 1 request per Bridge every 5 minutes.",
+  bridge_diagnostics:
+    "Asks the Bridge for its Wi-Fi and capacity status (targeted job 10). igloohome allows 1 request per Bridge every 5 minutes.",
   pin_create: "Writes a custom PIN into the lock (job 4).",
   pin_delete: "Removes a PIN from the lock (job 5).",
   remote_lock: "Locks the lock through the Bridge (job 1).",
@@ -66,7 +79,8 @@ export function HealthCheckLauncher({
     startTransition(async () => {
       const result = await start(open.deviceRef, open.kind);
       if (result.ok) router.push(`/jobs/${result.id}`);
-      else if (result.id) router.push(`/jobs/${result.id}`); // rejected by igloohome: the job page shows why
+      else if (result.id)
+        router.push(`/jobs/${result.id}`); // rejected by igloohome: the job page shows why
       else setError(result.reason);
     });
   };
@@ -98,7 +112,11 @@ export function HealthCheckLauncher({
           <Tooltip key={option.kind}>
             <TooltipTrigger asChild>
               {/* Disabled buttons do not fire pointer events; the wrapper keeps the reason reachable. */}
-              <span tabIndex={0} className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50" aria-label={`${option.label}: ${option.reason}`}>
+              <span
+                tabIndex={0}
+                className="rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                aria-label={`${option.label}: ${option.reason}`}
+              >
                 {button}
               </span>
             </TooltipTrigger>
@@ -123,7 +141,8 @@ export function HealthCheckLauncher({
                 <>
                   <dt className="text-muted-foreground">Via Bridge</dt>
                   <dd>
-                    {bridgeName ?? "Bridge"} <span className="font-mono text-xs text-muted-foreground">{open.bridgeRef}</span>
+                    {bridgeName ?? "Bridge"}{" "}
+                    <span className="font-mono text-xs text-muted-foreground">{open.bridgeRef}</span>
                   </dd>
                 </>
               )}

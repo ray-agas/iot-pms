@@ -47,7 +47,17 @@ const EVENT_TONE: Record<string, string> = {
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export function DeviceGroupPanel({ room, names, checks, index = 0 }: { room: DeviceGroupView; names: Names; checks: Checks; index?: number }) {
+export function DeviceGroupPanel({
+  room,
+  names,
+  checks,
+  index = 0,
+}: {
+  room: DeviceGroupView;
+  names: Names;
+  checks: Checks;
+  index?: number;
+}) {
   const direct = room.devices.filter((d) => !d.bridgeId);
   const Icon = room.cabinId !== undefined ? BedSingle : House;
   return (
@@ -66,7 +76,9 @@ export function DeviceGroupPanel({ room, names, checks, index = 0 }: { room: Dev
           <h2 id={`room-${room.id}`} className="flex items-center gap-2 text-lg font-semibold tracking-tight">
             <span className="truncate">{room.name}</span>
             {room.cabinId !== undefined && (
-              <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold tracking-normal text-accent-foreground">cabin</span>
+              <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold tracking-normal text-accent-foreground">
+                cabin
+              </span>
             )}
           </h2>
           <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
@@ -112,7 +124,11 @@ export function DeviceGroupPanel({ room, names, checks, index = 0 }: { room: Dev
         </div>
       )}
 
-      {room.devices.length === 0 && <p className="text-sm text-muted-foreground">No devices in this {room.cabinId !== undefined ? "cabin" : "vendor property"} yet.</p>}
+      {room.devices.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No devices in this {room.cabinId !== undefined ? "cabin" : "vendor property"} yet.
+        </p>
+      )}
     </motion.section>
   );
 }
@@ -166,7 +182,14 @@ function BridgeTree({
                   style={{ animationDelay: `${i * 0.4}s` }}
                 />
               )}
-              <DeviceNode device={device} names={names} checks={checks} timezone={timezone} place={place} bridgeOnline={bridge.status?.online} />
+              <DeviceNode
+                device={device}
+                names={names}
+                checks={checks}
+                timezone={timezone}
+                place={place}
+                bridgeOnline={bridge.status?.online}
+              />
             </motion.li>
           );
         })}
@@ -181,7 +204,10 @@ function BridgeNode({ bridge, checks, timezone }: { bridge: BridgeView; checks: 
     <div className="relative flex flex-wrap items-center gap-3 overflow-hidden rounded-xl border border-warning/30 bg-linear-to-br from-warning/10 via-card to-card p-3">
       <span className="relative">
         {online && (
-          <span aria-hidden className="absolute inset-0 animate-ping rounded-xl bg-success/25 motion-reduce:animate-none" />
+          <span
+            aria-hidden
+            className="absolute inset-0 animate-ping rounded-xl bg-success/25 motion-reduce:animate-none"
+          />
         )}
         <DeviceGlyph kind="bridge" className="relative" />
       </span>
@@ -201,7 +227,8 @@ function BridgeNode({ bridge, checks, timezone }: { bridge: BridgeView; checks: 
                 </span>
               </TooltipTrigger>
               <TooltipContent className="max-w-64">
-                {bridge.status.note} Not a live ping: the newest of the connection event, lock-log uploads and 406 offline refusals.
+                {bridge.status.note} Not a live ping: the newest of the connection event, lock-log uploads and 406
+                offline refusals.
               </TooltipContent>
             </Tooltip>
             <span className="text-xs text-muted-foreground">
@@ -214,7 +241,10 @@ function BridgeNode({ bridge, checks, timezone }: { bridge: BridgeView; checks: 
         )}
         <Tooltip>
           <TooltipTrigger asChild>
-            <button type="button" className="inline-flex items-center gap-1 rounded text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <button
+              type="button"
+              className="inline-flex items-center gap-1 rounded text-xs text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
               Paired <RelativeTime iso={bridge.lastSyncAt} timeZone={timezone} />
               <Info className="size-3" aria-hidden />
             </button>
@@ -227,7 +257,11 @@ function BridgeNode({ bridge, checks, timezone }: { bridge: BridgeView; checks: 
       </div>
       {checks.options[bridge.id] && (
         <div className="w-full border-t border-warning/20 pt-3">
-          <HealthCheckLauncher options={checks.options[bridge.id]} deviceName={bridge.name ?? "Bridge"} start={checks.start} />
+          <HealthCheckLauncher
+            options={checks.options[bridge.id]}
+            deviceName={bridge.name ?? "Bridge"}
+            start={checks.start}
+          />
         </div>
       )}
     </div>
@@ -275,7 +309,9 @@ function DeviceNode({
             <span className="truncate font-medium">{title}</span>
             <LockStatePill state={device.lockState} />
             {device.managed?.status === "disabled" && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled in the Access Platform</span>
+              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
+                Disabled in the Access Platform
+              </span>
             )}
           </span>
           <span className="block truncate text-xs text-muted-foreground">
@@ -295,8 +331,14 @@ function DeviceNode({
 
       {checks.lastEvents?.[device.id] && (
         <p className="flex items-center gap-1.5 px-3 pb-2 text-xs text-muted-foreground">
-          <span className={cn("size-1.5 rounded-full bg-current", EVENT_TONE[checks.lastEvents[device.id].tone])} aria-hidden />
-          Last event: <span className={cn("font-medium", EVENT_TONE[checks.lastEvents[device.id].tone])}>{checks.lastEvents[device.id].label}</span>
+          <span
+            className={cn("size-1.5 rounded-full bg-current", EVENT_TONE[checks.lastEvents[device.id].tone])}
+            aria-hidden
+          />
+          Last event:{" "}
+          <span className={cn("font-medium", EVENT_TONE[checks.lastEvents[device.id].tone])}>
+            {checks.lastEvents[device.id].label}
+          </span>
           <RelativeTime iso={checks.lastEvents[device.id].occurredAt} timeZone={timezone} />
         </p>
       )}
@@ -321,7 +363,10 @@ function DeviceNode({
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t bg-muted/40 p-3 text-sm sm:grid-cols-3">
               <Detail label="API type" value={device.providerType} mono />
               <Detail label="Model" value={<Code kind="model" value={device.modelPrefix} />} />
-              <Detail label="Battery" value={device.batteryPercent === undefined ? "Not reported" : `${device.batteryPercent}%`} />
+              <Detail
+                label="Battery"
+                value={device.batteryPercent === undefined ? "Not reported" : `${device.batteryPercent}%`}
+              />
               <Detail
                 label="Lock state"
                 value={
@@ -343,7 +388,11 @@ function DeviceNode({
                 label="Last sync"
                 value={
                   device.lastSyncAt
-                    ? new Date(device.lastSyncAt).toLocaleString("en-GB", { timeZone: timezone ?? "Asia/Jakarta", dateStyle: "medium", timeStyle: "short" })
+                    ? new Date(device.lastSyncAt).toLocaleString("en-GB", {
+                        timeZone: timezone ?? "Asia/Jakarta",
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })
                     : "Not reported"
                 }
               />
@@ -364,7 +413,10 @@ function DeviceNode({
                     <span className="text-muted-foreground">Nothing reported on this record</span>
                   ) : (
                     device.linked.map((id) => (
-                      <span key={id} className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs ring-1 ring-border">
+                      <span
+                        key={id}
+                        className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs ring-1 ring-border"
+                      >
                         <Link2 className="size-3" aria-hidden /> {names[id] ?? id}
                       </span>
                     ))
@@ -383,14 +435,20 @@ function DeviceNode({
               </div>
               {checks.options[device.id]?.length ? (
                 <div className="col-span-2 border-t pt-3 sm:col-span-3">
-                  <HealthCheckLauncher options={checks.options[device.id]} deviceName={title} bridgeName={device.bridgeName} start={checks.start} />
+                  <HealthCheckLauncher
+                    options={checks.options[device.id]}
+                    deviceName={title}
+                    bridgeName={device.bridgeName}
+                    start={checks.start}
+                  />
                 </div>
               ) : null}
               {checks.emergency?.findings?.[device.id]?.length ? (
                 // Collapsed by default: history, not something needed every time (hover a badge for the reason).
                 <details className="group col-span-2 text-xs sm:col-span-3 [&_summary::-webkit-details-marker]:hidden">
                   <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-                    <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden /> Experiment history ({checks.emergency.findings[device.id].length})
+                    <ChevronDown className="size-3.5 transition-transform group-open:rotate-180" aria-hidden />{" "}
+                    Experiment history ({checks.emergency.findings[device.id].length})
                   </summary>
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {checks.emergency.findings[device.id].map((f) => (

@@ -1,6 +1,17 @@
 "use client";
 
-import { Activity, Cpu, KeyRound, KeySquare, LayoutDashboard, LockKeyhole, LogOut, SquareTerminal, Users, type LucideIcon } from "lucide-react";
+import {
+  Activity,
+  Cpu,
+  KeyRound,
+  KeySquare,
+  LayoutDashboard,
+  LockKeyhole,
+  LogOut,
+  SquareTerminal,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -36,7 +47,10 @@ function isActive(pathname: string, href: string) {
 
 function Brand() {
   return (
-    <Link href="/" className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <Link
+      href="/"
+      className="flex items-center gap-2.5 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
       <span className="relative flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/30">
         <KeySquare className="size-5" aria-hidden />
       </span>
@@ -119,7 +133,10 @@ export function AppShell({ user, signOutAction, devMode, setDevMode, children }:
 
           <div className="flex flex-col gap-2 rounded-xl border bg-card p-3">
             <div className="flex items-center gap-3">
-              <span aria-hidden className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground">
+              <span
+                aria-hidden
+                className="flex size-9 items-center justify-center rounded-full bg-accent text-sm font-semibold text-accent-foreground"
+              >
                 {user.name.slice(0, 1).toUpperCase()}
               </span>
               <div className="min-w-0 flex-1">
@@ -129,7 +146,10 @@ export function AppShell({ user, signOutAction, devMode, setDevMode, children }:
                 </Badge>
               </div>
             </div>
-            <Link href="/account/password" className="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[0.8rem] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+            <Link
+              href="/account/password"
+              className="flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[0.8rem] text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+            >
               <LockKeyhole className="size-3.5" aria-hidden /> Change password
             </Link>
             <SignOut action={signOutAction} />
@@ -141,9 +161,7 @@ export function AppShell({ user, signOutAction, devMode, setDevMode, children }:
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/80 px-4 backdrop-blur-md md:hidden">
             <Brand />
             <div className="flex items-center gap-1">
-              <Badge variant="secondary">
-                {ROLE_LABEL[user.role as Role] ?? user.role}
-              </Badge>
+              <Badge variant="secondary">{ROLE_LABEL[user.role as Role] ?? user.role}</Badge>
               <Button asChild variant="ghost" size="icon-lg" aria-label="Change password">
                 <Link href="/account/password">
                   <LockKeyhole />

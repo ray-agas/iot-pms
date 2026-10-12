@@ -92,20 +92,27 @@ export function createStaffAuth({ db, config, baseURL }: StaffAuthOptions) {
       // Google: a verified address on the company domain (and on AUTH_ALLOWED_EMAILS when set), at every sign-in.
       validateUserInfo: ({ user, source }) => {
         if (source.method !== "oauth") return;
-        if (!isGoogleSignInAllowed({ email: user.email, email_verified: user.emailVerified }, config)) return { error: "not_allowed" };
+        if (!isGoogleSignInAllowed({ email: user.email, email_verified: user.emailVerified }, config))
+          return { error: "not_allowed" };
       },
     },
     session: { modelName: "sessions", expiresIn: SESSION_SECONDS, updateAge: SESSION_SECONDS },
     account: { modelName: "accounts", accountLinking: { enabled: true, trustedProviders: ["google"] } },
     verification: { modelName: "verifications" },
-    socialProviders: config.google ? { google: { clientId: config.google.clientId, clientSecret: config.google.clientSecret } } : {},
+    socialProviders: config.google
+      ? { google: { clientId: config.google.clientId, clientSecret: config.google.clientSecret } }
+      : {},
     databaseHooks: {
       user: {
         create: {
           // Only Google creates users here (staff accounts come from the People page): first sign-in makes the account.
-          before: async (user) => (user.username ? undefined : { data: { ...user, ...newGoogleUser(user.email, config), createdBy: "google" } }),
+          before: async (user) =>
+            user.username
+              ? undefined
+              : { data: { ...user, ...newGoogleUser(user.email, config), createdBy: "google" } },
           after: async (user) => {
-            if (user.createdBy === "google") await audit("google", "user.created", String(user.username), `role ${String(user.role)}`, db);
+            if (user.createdBy === "google")
+              await audit("google", "user.created", String(user.username), `role ${String(user.role)}`, db);
           },
         },
       },
@@ -113,7 +120,10 @@ export function createStaffAuth({ db, config, baseURL }: StaffAuthOptions) {
         create: {
           // A disabled account gets no new session (Google included); staffSession ends the existing ones.
           before: async (session) => {
-            const [row] = await db.select({ status: users.status }).from(users).where(eq(users.id, Number(session.userId)));
+            const [row] = await db
+              .select({ status: users.status })
+              .from(users)
+              .where(eq(users.id, Number(session.userId)));
             return row?.status === "active";
           },
         },
@@ -138,13 +148,26 @@ export interface StaffSession {
 export async function staffSession(auth: StaffAuth, headers: Headers, db: Db): Promise<StaffSession | null> {
   const found = await auth.api.getSession({ headers });
   if (!found) return null;
-  const [row] = await db.select().from(users).where(eq(users.id, Number(found.user.id)));
+  const [row] = await db
+    .select()
+    .from(users)
+    .where(eq(users.id, Number(found.user.id)));
   if (!row || row.status !== "active") return null;
-  return { uid: row.id, name: row.displayName, email: row.email, role: row.role, mustChangePassword: row.mustChangePassword, expiresAt: found.session.expiresAt };
+  return {
+    uid: row.id,
+    name: row.displayName,
+    email: row.email,
+    role: row.role,
+    mustChangePassword: row.mustChangePassword,
+    expiresAt: found.session.expiresAt,
+  };
 }
 
 /** The page gate (src/proxy.ts): no session, sign in; a temporary password allows only changing it. */
-export function gate(session: { mustChangePassword: boolean } | null, pathname: string): "/login" | "/account/password" | "allow" {
+export function gate(
+  session: { mustChangePassword: boolean } | null,
+  pathname: string,
+): "/login" | "/account/password" | "allow" {
   if (!session) return "/login";
   if (session.mustChangePassword && !pathname.startsWith("/account/password")) return "/account/password";
   return "allow";

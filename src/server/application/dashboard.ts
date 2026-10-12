@@ -52,7 +52,10 @@ function ttlCache<T>(ms: number, load: () => Promise<T>): () => Promise<T> {
 }
 
 const LIST_TTL_MS = 60_000;
-const accountDevices = ttlCache(LIST_TTL_MS, async () => ({ devices: await igloohome()!.listAllDevices(), fetchedAt: new Date().toISOString() }));
+const accountDevices = ttlCache(LIST_TTL_MS, async () => ({
+  devices: await igloohome()!.listAllDevices(),
+  fetchedAt: new Date().toISOString(),
+}));
 const accountProperties = ttlCache(LIST_TTL_MS, () => igloohome()!.listProperties({ limit: 300 }));
 
 /** The account's device list, at most 60 s old; shared by the topology and health-check options. */
@@ -90,16 +93,23 @@ export const getConnection = cache(async (): Promise<{ data?: ConnectionView; er
 
 // --- Site: properties, devices, Bridges ----------------------------------------------
 
-
 // Views are sent to the browser, so they carry display IDs only (CLAUDE.md §11). `id` = redacted device ID.
 // ponytail: display IDs could collide (same prefix + last 2 chars); switch to an opaque server-side key if they ever do.
-type PublicSnapshot = Omit<DeviceSnapshot, "providerDeviceId" | "linkedDeviceIds"> & { id: string; linked: string[] } & Freshness;
+type PublicSnapshot = Omit<DeviceSnapshot, "providerDeviceId" | "linkedDeviceIds"> & {
+  id: string;
+  linked: string[];
+} & Freshness;
 
 /**
  * Where lock state and last sync come from: `live` = GET /devices/{id} just now (watched cabins only),
  * `last_known` = the stored result of an earlier detail call (`stateAt`), `list` = the device list only (no lock state).
  */
-type Freshness = { freshness: "live" | "last_known" | "list"; stateAt?: string; lockStateBy?: string; lockStateAt?: string };
+type Freshness = {
+  freshness: "live" | "last_known" | "list";
+  stateAt?: string;
+  lockStateBy?: string;
+  lockStateAt?: string;
+};
 
 /** Registry entry (plan F7); undefined = on the igloohome account but not managed by the Access Platform. */
 export type ManagedInfo = { status: "enabled" | "disabled"; role?: DeviceRole } | undefined;
@@ -143,7 +153,11 @@ const DETAIL_TTL_MS = 30_000;
 const detailCache = new Map<string, { at: number; device: VendorDevice }>();
 
 /** Exported for tests. Writes every fresh result to device_state (the last-known store). */
-export async function liveDetails(api: IgloohomeClient, ids: string[], database?: Db): Promise<Map<string, VendorDevice>> {
+export async function liveDetails(
+  api: IgloohomeClient,
+  ids: string[],
+  database?: Db,
+): Promise<Map<string, VendorDevice>> {
   const out = new Map<string, VendorDevice>();
   if (ids.length === 0) return out;
   const db = database ?? (await getDb());
@@ -164,8 +178,16 @@ export async function liveDetails(api: IgloohomeClient, ids: string[], database?
         const device = await api.getDevice(id);
         detailCache.set(id, { at: Date.now(), device });
         out.set(id, device);
-        const state = { battery: device.batteryLevel ?? null, lockState: toDeviceSnapshot(device, "").lockState ?? null, lastSyncAt: device.lastSync ?? null, fetchedAt: new Date() };
-        await db.insert(deviceState).values({ deviceId: id, ...state }).onConflictDoUpdate({ target: deviceState.deviceId, set: state });
+        const state = {
+          battery: device.batteryLevel ?? null,
+          lockState: toDeviceSnapshot(device, "").lockState ?? null,
+          lastSyncAt: device.lastSync ?? null,
+          fetchedAt: new Date(),
+        };
+        await db
+          .insert(deviceState)
+          .values({ deviceId: id, ...state })
+          .onConflictDoUpdate({ target: deviceState.deviceId, set: state });
       } catch {
         // unreachable for now: the last-known state is shown instead
       }
@@ -206,11 +228,18 @@ export const getTopology = cache(async (watch: string = ""): Promise<{ data?: To
     const known = new Map(states.map((row) => [row.deviceId, row]));
     // The devices' own reports (lock logs, status checks) beat igloohome's lockStatus, which can lag behind.
     const hasLock = (d: VendorDevice) => ["lock", "switch"].includes(toDeviceSnapshot(d, "").kind);
-    const evidence = await latestLockEvidence(await getDb(), list.filter(hasLock).map((d) => d.deviceId), LOCK_STATE_OF_LOG);
+    const evidence = await latestLockEvidence(
+      await getDb(),
+      list.filter(hasLock).map((d) => d.deviceId),
+      LOCK_STATE_OF_LOG,
+    );
     const reported = (s: DeviceSnapshot & Freshness): DeviceSnapshot & Freshness => {
       const e = evidence.get(s.providerDeviceId);
       if (!e) return s;
-      const by = e.logType === undefined ? "Status check (lockOpen)" : `${LOG_TYPES[e.logType]?.label ?? "Lock log"} (log ${e.logType})`;
+      const by =
+        e.logType === undefined
+          ? "Status check (lockOpen)"
+          : `${LOG_TYPES[e.logType]?.label ?? "Lock log"} (log ${e.logType})`;
       return { ...s, lockState: e.locked ? "locked" : "unlocked", lockStateBy: by, lockStateAt: e.at.toISOString() };
     };
     const snapshots = list.map((device): DeviceSnapshot & Freshness => reported(snapshotOf(device)));
@@ -254,14 +283,26 @@ export const getTopology = cache(async (watch: string = ""): Promise<{ data?: To
     const vendorProperties: DeviceGroupView[] = properties.payload.map((property) => {
       const roomDevices = devices.filter((d) => d.vendorPropertyIds.includes(property.id));
       const roomBridges = bridges.filter((b) => b.linked.some((id) => roomDevices.some((d) => d.id === id)));
-      return { id: property.id, name: property.name ?? "Unnamed vendor property", timezone: property.timezone, devices: roomDevices, bridges: roomBridges };
+      return {
+        id: property.id,
+        name: property.name ?? "Unnamed vendor property",
+        timezone: property.timezone,
+        devices: roomDevices,
+        bridges: roomBridges,
+      };
     });
 
     // Registry grouping. A Bridge shows in every cabin where it serves a device, even if it is placed elsewhere.
     const inCabin = (cabinId: number | null) => {
-      const ids = new Set(snapshots.filter((s) => registry.has(s.providerDeviceId) && cabinOf.get(s.providerDeviceId) === cabinId).map((s) => s.displayId));
+      const ids = new Set(
+        snapshots
+          .filter((s) => registry.has(s.providerDeviceId) && cabinOf.get(s.providerDeviceId) === cabinId)
+          .map((s) => s.displayId),
+      );
       const cabinDevices = devices.filter((d) => ids.has(d.id));
-      const cabinBridges = bridges.filter((b) => ids.has(b.id) || b.linked.some((id) => cabinDevices.some((d) => d.id === id)));
+      const cabinBridges = bridges.filter(
+        (b) => ids.has(b.id) || b.linked.some((id) => cabinDevices.some((d) => d.id === id)),
+      );
       return { devices: cabinDevices, bridges: cabinBridges };
     };
     const vendorPropertyById = new Map(properties.payload.map((p) => [p.id, p]));
@@ -376,7 +417,8 @@ export async function getActivityFeed(
           ...base,
           key,
           kind: "log",
-          occurredAt: typeof log.entryDate === "number" ? new Date(log.entryDate * 1000).toISOString() : base.receivedAt,
+          occurredAt:
+            typeof log.entryDate === "number" ? new Date(log.entryDate * 1000).toISOString() : base.receivedAt,
           label: info.label,
           tone: info.tone,
           method: info.method,
@@ -391,7 +433,10 @@ export async function getActivityFeed(
         key: `${row.id}`,
         kind: "job",
         occurredAt: typeof event.date === "string" ? event.date : base.receivedAt,
-        label: status === 0 ? "Remote job completed" : `Remote job finished: ${JOB_STATUS_WEBHOOK[status ?? -1]?.meaning ?? "unknown result"}`,
+        label:
+          status === 0
+            ? "Remote job completed"
+            : `Remote job finished: ${JOB_STATUS_WEBHOOK[status ?? -1]?.meaning ?? "unknown result"}`,
         tone: "job",
         jobStatus: status,
       });
@@ -432,7 +477,8 @@ export interface CallRow extends ApiCallView {
 /** GET /jobs polls all return 200; the job state is in the body (D23: 1 pending, 0 completed). */
 function jobState(call: ApiCallView): string | undefined {
   if (call.operation !== "getJob" || call.status !== 200 || !call.responseExcerpt) return undefined;
-  if (call.responseExcerpt.includes('"completed":false')) return "Success · job still pending at the Bridge (jobStatus 1)";
+  if (call.responseExcerpt.includes('"completed":false'))
+    return "Success · job still pending at the Bridge (jobStatus 1)";
   if (call.responseExcerpt.includes('"completed":true')) return "Success · job completed, result in opResult";
   return undefined;
 }
@@ -441,7 +487,12 @@ export async function recentApiCalls(query: { limit?: number; operations?: strin
   const calls = await listApiCalls(await getDb(), query);
   return calls.map((call) => {
     const entry = CATALOG_BY_ID.get(call.operation);
-    return { ...call, decoded: jobState(call) ?? decodeStatus(call.operation, call.status), docUrl: entry?.docUrl, inventoryRef: entry?.inventoryRef };
+    return {
+      ...call,
+      decoded: jobState(call) ?? decodeStatus(call.operation, call.status),
+      docUrl: entry?.docUrl,
+      inventoryRef: entry?.inventoryRef,
+    };
   });
 }
 
@@ -469,7 +520,15 @@ export async function tryOperation(operation: string, params: Record<string, unk
   };
   try {
     const body = await runTryIt(api, resolveDevice, operation, params);
-    return { ok: true, operation, status: last?.status, latencyMs: last?.latencyMs, outcome: "ok", decoded: decodeStatus(operation, last?.status), body };
+    return {
+      ok: true,
+      operation,
+      status: last?.status,
+      latencyMs: last?.latencyMs,
+      outcome: "ok",
+      decoded: decodeStatus(operation, last?.status),
+      body,
+    };
   } catch (error) {
     const e = toLoadError(error);
     return {
@@ -486,11 +545,15 @@ export async function tryOperation(operation: string, params: Record<string, unk
 }
 
 /** Latest non-system event per device (display ID), for "last event" lines on device cards. Local store only. */
-export async function latestEventByDevice(): Promise<{ lastRowId: number; events: Record<string, Pick<FeedItem, "label" | "tone" | "occurredAt" | "kind">> }> {
+export async function latestEventByDevice(): Promise<{
+  lastRowId: number;
+  events: Record<string, Pick<FeedItem, "label" | "tone" | "occurredAt" | "kind">>;
+}> {
   const feed = await getActivityFeed({ limit: 300 });
   const events: Record<string, Pick<FeedItem, "label" | "tone" | "occurredAt" | "kind">> = {};
   for (const item of feed.items) {
-    if (!events[item.deviceDisplay]) events[item.deviceDisplay] = { label: item.label, tone: item.tone, occurredAt: item.occurredAt, kind: item.kind };
+    if (!events[item.deviceDisplay])
+      events[item.deviceDisplay] = { label: item.label, tone: item.tone, occurredAt: item.occurredAt, kind: item.kind };
   }
   return { lastRowId: feed.lastRowId, events };
 }

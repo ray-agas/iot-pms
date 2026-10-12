@@ -16,7 +16,15 @@ import type { IgloohomeClient } from "../igloohome/client";
 import { eventOf } from "../igloohome/webhooks";
 import type { Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
-import { managedDevices, pins, providerJobs, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
+import {
+  managedDevices,
+  pins,
+  providerJobs,
+  cabins,
+  accessPoints,
+  accessCabinLinks,
+  accessCredentials,
+} from "../storage/schema";
 import { appendAccessEvents } from "./journal";
 import { cabinDevices, freshPin } from "./credentials";
 import { backoffMs, failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReason } from "./lifecycle";
@@ -48,7 +56,15 @@ export interface TickDeps {
   api?: Pick<IgloohomeClient, "createPinJob"> & Partial<Pick<IgloohomeClient, "createAlgoPin">>; // the machine caller's token; undefined = not configured
 }
 
-export async function runAccessTick(deps: TickDeps): Promise<{ ended: number; settled: number; used: number; links: number; offline: number; stuck: number; sent: number }> {
+export async function runAccessTick(deps: TickDeps): Promise<{
+  ended: number;
+  settled: number;
+  used: number;
+  links: number;
+  offline: number;
+  stuck: number;
+  sent: number;
+}> {
   const ended = await endAtEnd(deps);
   const settled = await settle(deps);
   const used = await readWebhooks(deps);
@@ -63,7 +79,10 @@ export async function runAccessTick(deps: TickDeps): Promise<{ ended: number; se
 
 /** The window a job gives the lock: a start already past becomes the current minute (HW EXP-20260929-01). */
 function jobWindow(c: { validFrom: Date; validUntil: Date }, at: Date) {
-  return { from: new Date(Math.max(c.validFrom.getTime(), Math.floor(at.getTime() / MINUTE) * MINUTE)), until: c.validUntil };
+  return {
+    from: new Date(Math.max(c.validFrom.getTime(), Math.floor(at.getTime() / MINUTE) * MINUTE)),
+    until: c.validUntil,
+  };
 }
 
 /** at_end revokes (§4.6): no lock work; at the end the lock refuses the PIN on its own, so the credential is revoked. */
@@ -71,11 +90,20 @@ async function endAtEnd({ db, now }: TickDeps): Promise<number> {
   const ended = await db
     .select({ id: accessCredentials.id })
     .from(accessCredentials)
-    .where(and(eq(accessCredentials.revokeWhen, "at_end"), isNull(accessCredentials.revokedAt), lte(accessCredentials.validUntil, now)));
+    .where(
+      and(
+        eq(accessCredentials.revokeWhen, "at_end"),
+        isNull(accessCredentials.revokedAt),
+        lte(accessCredentials.validUntil, now),
+      ),
+    );
   for (const { id } of ended) {
     await db.transaction(async (t) => {
       const tx = t as unknown as Db;
-      await tx.update(accessPoints).set({ status: "revoked", nextAction: null, since: now }).where(and(eq(accessPoints.credentialId, id), ne(accessPoints.status, "revoked")));
+      await tx
+        .update(accessPoints)
+        .set({ status: "revoked", nextAction: null, since: now })
+        .where(and(eq(accessPoints.credentialId, id), ne(accessPoints.status, "revoked")));
       await finishRevokeIfDone(tx, id, now, "end_enforced_by_lock"); // the vault keeps the value held: the lock still stores it
     });
   }
@@ -91,7 +119,13 @@ type Outcome = "done" | "wait" | "retry" | "check" | "taken" | "full";
  * the staff pages polled (GET /jobs) is final once the job window is over. No result by then = unknown: check it by
  * sending the same action once more (the lock can't hold a value twice, 9, nor delete one twice, 3).
  */
-function outcomeOf(isWrite: boolean, result: number | undefined, final: boolean, windowOver: boolean, confirming: boolean): Outcome {
+function outcomeOf(
+  isWrite: boolean,
+  result: number | undefined,
+  final: boolean,
+  windowOver: boolean,
+  confirming: boolean,
+): Outcome {
   if (result !== undefined && (final || windowOver)) {
     if (isWrite) {
       if (result === 0) return "done";
@@ -113,22 +147,37 @@ async function settle({ db, now }: TickDeps): Promise<number> {
     .innerJoin(providerJobs, eq(providerJobs.id, accessPoints.lastJobId))
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
     .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
-    .where(and(isNull(accessPoints.nextAction), inArray(accessPoints.status, ["pending", "updating", "revoking"]), ne(providerJobs.state, "rejected")));
+    .where(
+      and(
+        isNull(accessPoints.nextAction),
+        inArray(accessPoints.status, ["pending", "updating", "revoking"]),
+        ne(providerJobs.state, "rejected"),
+      ),
+    );
   let settled = 0;
   for (const r of rows) {
-    const webhook = r.job.providerJobId ? eventOf((await jobCompleteEvent(db, r.job.providerJobId))?.body)?.data?.jobStatus : undefined;
+    const webhook = r.job.providerJobId
+      ? eventOf((await jobCompleteEvent(db, r.job.providerJobId))?.body)?.data?.jobStatus
+      : undefined;
     const result = typeof webhook === "number" ? webhook : (r.job.rawJobStatus ?? undefined);
-    const windowOver = now.getTime() > (r.job.expiresAt ?? new Date(r.job.createdAt.getTime() + DEFAULT_JOB_WINDOW_MS)).getTime() || r.job.state === "expired";
+    const windowOver =
+      now.getTime() > (r.job.expiresAt ?? new Date(r.job.createdAt.getTime() + DEFAULT_JOB_WINDOW_MS)).getTime() ||
+      r.job.state === "expired";
     const isWrite = r.job.kind === "pin_create";
     const outcome = outcomeOf(isWrite, result, typeof webhook === "number", windowOver, r.ap.confirming);
     if (outcome === "wait") continue;
     const done = await db.transaction(async (t) => {
       const tx = t as unknown as Db;
       // Only if nobody moved this access point on since the job was sent.
-      const mine = and(eq(accessPoints.id, r.ap.id), eq(accessPoints.lastJobId, r.job.id), isNull(accessPoints.nextAction));
+      const mine = and(
+        eq(accessPoints.id, r.ap.id),
+        eq(accessPoints.lastJobId, r.job.id),
+        isNull(accessPoints.nextAction),
+      );
       const [current] = await tx.select().from(accessPoints).where(mine).for("update");
       if (!current) return false;
-      if (result !== undefined) await tx.update(providerJobs).set({ state: "completed", completed: 1 }).where(eq(providerJobs.id, r.job.id));
+      if (result !== undefined)
+        await tx.update(providerJobs).set({ state: "completed", completed: 1 }).where(eq(providerJobs.id, r.job.id));
       if (outcome === "done") {
         if (isWrite) await wrote(tx, current, r, now);
         else await deleted(tx, current, r.job.id, now);
@@ -138,14 +187,24 @@ async function settle({ db, now }: TickDeps): Promise<number> {
         await newValue(tx, current, now);
       } else if (isWrite && outcome === "retry" && current.status === "revoking") {
         // The write did not run, so the PIN is not on the lock: nothing to delete.
-        await tx.update(accessPoints).set({ status: "revoked", since: now, confirming: false }).where(eq(accessPoints.id, current.id));
+        await tx
+          .update(accessPoints)
+          .set({ status: "revoked", since: now, confirming: false })
+          .where(eq(accessPoints.id, current.id));
         await tx.update(pins).set({ revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, current.pinId));
         await finishRevokeIfDone(tx, current.credentialId, now, "removed");
       } else {
         // Again: the same action (a write, or a delete while revoking or after an unknown write under a revoke); a
         // "taken" value on the bed or during a change is cleared by deleting it first.
         const next = isWrite && current.status !== "revoking" && outcome !== "taken" ? "create" : "delete";
-        await again(tx, current, next, outcome === "check" ? "UNCONFIRMED" : "PROVIDER_ERROR", outcome === "check", now);
+        await again(
+          tx,
+          current,
+          next,
+          outcome === "check" ? "UNCONFIRMED" : "PROVIDER_ERROR",
+          outcome === "check",
+          now,
+        );
       }
       return true;
     });
@@ -159,7 +218,14 @@ async function settle({ db, now }: TickDeps): Promise<number> {
  * After MAX_FAILURES: credential.failed with `reason`, except while revoking: a revoke keeps trying (at most every
  * 5 minutes) until the end, when the lock enforces it anyway (sweepStuck).
  */
-async function again(tx: Db, ap: typeof accessPoints.$inferSelect, action: "create" | "delete", reason: FailReason, check: boolean, now: Date) {
+async function again(
+  tx: Db,
+  ap: typeof accessPoints.$inferSelect,
+  action: "create" | "delete",
+  reason: FailReason,
+  check: boolean,
+  now: Date,
+) {
   const failures = ap.failures + 1;
   if (failures >= MAX_FAILURES && ap.status !== "revoking") return failAccessPoint(tx, ap, reason, now);
   const wait = check ? 0 : backoffMs(failures);
@@ -188,10 +254,27 @@ async function newValue(tx: Db, ap: typeof accessPoints.$inferSelect, now: Date)
     const [old] = await tx.select().from(pins).where(eq(pins.id, sib.pinId));
     const [row] = await tx
       .insert(pins)
-      .values(vaultRow({ deviceId: sib.deviceId, kind: "custom", pinType: old.pinType, pin, accessName: old.accessName ?? undefined, startAt: old.startAt ?? undefined, endAt: old.endAt ?? undefined, actor: WORKER_ACTOR }, key))
+      .values(
+        vaultRow(
+          {
+            deviceId: sib.deviceId,
+            kind: "custom",
+            pinType: old.pinType,
+            pin,
+            accessName: old.accessName ?? undefined,
+            startAt: old.startAt ?? undefined,
+            endAt: old.endAt ?? undefined,
+            actor: WORKER_ACTOR,
+          },
+          key,
+        ),
+      )
       .returning({ id: pins.id });
     await tx.update(pins).set({ revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, old.id)); // never ours on that lock
-    await tx.update(accessPoints).set({ pinId: row.id, nextAction: "create", nextTryAt: null, confirming: false }).where(eq(accessPoints.id, sib.id));
+    await tx
+      .update(accessPoints)
+      .set({ pinId: row.id, nextAction: "create", nextTryAt: null, confirming: false })
+      .where(eq(accessPoints.id, sib.id));
   }
 }
 
@@ -212,13 +295,17 @@ async function sweepStuck({ db, now }: TickDeps): Promise<number> {
   for (const { ap, credential, link } of rows) {
     const unreachable =
       link === "offline" &&
-      ((ap.status === "pending" && ap.nextAction === "create" && now >= credential.validFrom) || (ap.status === "updating" && ap.effectiveUntil !== null && now >= ap.effectiveUntil));
+      ((ap.status === "pending" && ap.nextAction === "create" && now >= credential.validFrom) ||
+        (ap.status === "updating" && ap.effectiveUntil !== null && now >= ap.effectiveUntil));
     const ended = ap.status === "revoking" && now >= credential.validUntil;
     if (!unreachable && !ended) continue;
     await db.transaction(async (t) => {
       const tx = t as unknown as Db;
       if (unreachable) return failAccessPoint(tx, ap, "LOCK_UNREACHABLE", now);
-      await tx.update(accessPoints).set({ status: "revoked", nextAction: null, nextTryAt: null, confirming: false, since: now }).where(eq(accessPoints.id, ap.id));
+      await tx
+        .update(accessPoints)
+        .set({ status: "revoked", nextAction: null, nextTryAt: null, confirming: false, since: now })
+        .where(eq(accessPoints.id, ap.id));
       await finishRevokeIfDone(tx, ap.credentialId, now, "end_enforced_by_lock");
     });
     swept++;
@@ -226,26 +313,59 @@ async function sweepStuck({ db, now }: TickDeps): Promise<number> {
   return swept;
 }
 
-type Row = { credential: typeof accessCredentials.$inferSelect; cabinCode: string | null; job: typeof providerJobs.$inferSelect };
+type Row = {
+  credential: typeof accessCredentials.$inferSelect;
+  cabinCode: string | null;
+  job: typeof providerJobs.$inferSelect;
+};
 
 /** Job 4 confirmed: the PIN is on the lock with the window the job carried. */
 async function wrote(tx: Db, ap: typeof accessPoints.$inferSelect, r: Row, now: Date) {
   await tx.update(pins).set({ createJobId: r.job.id }).where(eq(pins.id, ap.pinId)); // the staff vault shows it active
   // Read the credential again: the window may have changed while the job was in flight.
   const [credential] = await tx.select().from(accessCredentials).where(eq(accessCredentials.id, ap.credentialId));
-  const window = { from: ap.jobFrom ?? jobWindow(r.credential, r.job.createdAt).from, until: ap.jobUntil ?? r.credential.validUntil };
+  const window = {
+    from: ap.jobFrom ?? jobWindow(r.credential, r.job.createdAt).from,
+    until: ap.jobUntil ?? r.credential.validUntil,
+  };
   if (ap.status === "revoking") {
-    await tx.update(accessPoints).set({ nextAction: "delete", effectiveFrom: window.from, effectiveUntil: window.until, failures: 0, confirming: false }).where(eq(accessPoints.id, ap.id));
+    await tx
+      .update(accessPoints)
+      .set({
+        nextAction: "delete",
+        effectiveFrom: window.from,
+        effectiveUntil: window.until,
+        failures: 0,
+        confirming: false,
+      })
+      .where(eq(accessPoints.id, ap.id));
     return;
   }
   const stale = window.until.getTime() !== credential.validUntil.getTime();
   await tx
     .update(accessPoints)
-    .set({ status: stale ? "updating" : "installed", nextAction: stale ? "delete" : null, since: now, effectiveFrom: window.from, effectiveUntil: window.until, failures: 0, confirming: false })
+    .set({
+      status: stale ? "updating" : "installed",
+      nextAction: stale ? "delete" : null,
+      since: now,
+      effectiveFrom: window.from,
+      effectiveUntil: window.until,
+      failures: 0,
+      confirming: false,
+    })
     .where(eq(accessPoints.id, ap.id));
   if (ap.status === "pending") {
-    const data = { accessPoint: ap.accessPoint, method: ap.method, effectiveFrom: window.from.toISOString(), effectiveUntil: window.until.toISOString() };
-    await appendAccessEvents(tx, [{ type: "credential.installed", credentialId: ap.credentialId, cabinCode: r.cabinCode ?? undefined, data }], now);
+    const data = {
+      accessPoint: ap.accessPoint,
+      method: ap.method,
+      effectiveFrom: window.from.toISOString(),
+      effectiveUntil: window.until.toISOString(),
+    };
+    await appendAccessEvents(
+      tx,
+      [{ type: "credential.installed", credentialId: ap.credentialId, cabinCode: r.cabinCode ?? undefined, data }],
+      now,
+    );
   }
   if (!stale) await windowChangedIfDone(tx, ap.credentialId, now);
 }
@@ -253,11 +373,20 @@ async function wrote(tx: Db, ap: typeof accessPoints.$inferSelect, r: Row, now: 
 /** Job 5 confirmed: the PIN is off the lock. For a revoke that is the end; for a window change, write it again. */
 async function deleted(tx: Db, ap: typeof accessPoints.$inferSelect, jobId: number, now: Date) {
   if (ap.status === "updating") {
-    await tx.update(accessPoints).set({ nextAction: "create", failures: 0, confirming: false }).where(eq(accessPoints.id, ap.id));
+    await tx
+      .update(accessPoints)
+      .set({ nextAction: "create", failures: 0, confirming: false })
+      .where(eq(accessPoints.id, ap.id));
     return;
   }
-  await tx.update(accessPoints).set({ status: "revoked", since: now, failures: 0, confirming: false }).where(eq(accessPoints.id, ap.id));
-  await tx.update(pins).set({ revokeJobId: jobId, revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, ap.pinId)); // the value is free again
+  await tx
+    .update(accessPoints)
+    .set({ status: "revoked", since: now, failures: 0, confirming: false })
+    .where(eq(accessPoints.id, ap.id));
+  await tx
+    .update(pins)
+    .set({ revokeJobId: jobId, revokedAt: now, revokedBy: WORKER_ACTOR })
+    .where(eq(pins.id, ap.pinId)); // the value is free again
   await finishRevokeIfDone(tx, ap.credentialId, now, "removed");
 }
 
@@ -269,15 +398,27 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
     .from(accessPoints)
     .innerJoin(accessCredentials, eq(accessCredentials.id, accessPoints.credentialId))
     .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
-    .where(and(isNotNull(accessPoints.nextAction), or(isNull(accessPoints.nextTryAt), lte(accessPoints.nextTryAt, now))))
+    .where(
+      and(isNotNull(accessPoints.nextAction), or(isNull(accessPoints.nextTryAt), lte(accessPoints.nextTryAt, now))),
+    )
     // Urgent work first (decision X5): taking a PIN away, then changing it, then new PINs.
-    .orderBy(sql`case ${accessPoints.status} when 'revoking' then 0 when 'updating' then 1 else 2 end`, asc(accessPoints.since), asc(accessPoints.id));
+    .orderBy(
+      sql`case ${accessPoints.status} when 'revoking' then 0 when 'updating' then 1 else 2 end`,
+      asc(accessPoints.since),
+      asc(accessPoints.id),
+    );
   if (due.length === 0) return 0;
 
   const [caller, allowlist, jobs] = await Promise.all([machineCaller(db), managedAllowlist(db), recentJobs(db, now)]);
   // One open job per Bridge (decision X5), whoever sent it: staff forms included.
   const busy = new Set(
-    jobs.filter((j) => OPEN.includes(j.state) && now.getTime() < (j.expiresAt ? Date.parse(j.expiresAt) : Date.parse(j.createdAt) + DEFAULT_JOB_WINDOW_MS)).map((j) => j.bridgeId),
+    jobs
+      .filter(
+        (j) =>
+          OPEN.includes(j.state) &&
+          now.getTime() < (j.expiresAt ? Date.parse(j.expiresAt) : Date.parse(j.createdAt) + DEFAULT_JOB_WINDOW_MS),
+      )
+      .map((j) => j.bridgeId),
   );
   let sent = 0;
   for (const row of due) {
@@ -299,7 +440,10 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
     });
     if (!decision.allowed) {
       // Nothing was sent, so waiting is always safe. The reason is for the log; it never holds a device ID.
-      await db.update(accessPoints).set({ nextTryAt: decision.retryAt ? new Date(decision.retryAt) : new Date(now.getTime() + backoffMs(1)) }).where(eq(accessPoints.id, row.ap.id));
+      await db
+        .update(accessPoints)
+        .set({ nextTryAt: decision.retryAt ? new Date(decision.retryAt) : new Date(now.getTime() + backoffMs(1)) })
+        .where(eq(accessPoints.id, row.ap.id));
       console.warn(`[access] access point #${row.ap.id} not sent: ${decision.reason}`);
       continue;
     }
@@ -309,10 +453,25 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
     const tz = row.timeZone!; // required with a ref (cabins_ref_needs_time_zone)
     const jobData =
       kind === "pin_create"
-        ? { accessName: row.credential.label, pin, pinType: 4 as const, startDate: isoInZone(window.from.getTime(), tz), endDate: isoInZone(window.until.getTime(), tz) } // 4 = duration
+        ? {
+            accessName: row.credential.label,
+            pin,
+            pinType: 4 as const,
+            startDate: isoInZone(window.from.getTime(), tz),
+            endDate: isoInZone(window.until.getTime(), tz),
+          } // 4 = duration
         : { pin };
     busy.add(bridgeId);
-    const result = await submitPinJob({ kind, deviceId: row.ap.deviceId, decision, jobData, actor: WORKER_ACTOR, api, db, now });
+    const result = await submitPinJob({
+      kind,
+      deviceId: row.ap.deviceId,
+      decision,
+      jobData,
+      actor: WORKER_ACTOR,
+      api,
+      db,
+      now,
+    });
     const attempts = row.ap.attempts + 1;
     if (kind === "pin_create" && !result.ok && result.code === "pin_taken") {
       // The value is already there or was just sent (a check after an unanswered job, EXP-20260929-01), and sending it again cannot
@@ -354,7 +513,9 @@ async function bridgeOf(db: Db, cabinId: number): Promise<string | undefined> {
   const [row] = await db
     .select({ deviceId: managedDevices.deviceId })
     .from(managedDevices)
-    .where(and(eq(managedDevices.cabinId, cabinId), eq(managedDevices.role, "bridge"), eq(managedDevices.status, "enabled")))
+    .where(
+      and(eq(managedDevices.cabinId, cabinId), eq(managedDevices.role, "bridge"), eq(managedDevices.status, "enabled")),
+    )
     .orderBy(asc(managedDevices.id))
     .limit(1);
   return row?.deviceId;

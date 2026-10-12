@@ -21,7 +21,12 @@ const STATUS: Record<string, string> = {
   unknown: "Unknown",
 };
 const METHOD = { standard: "Custom PIN · Bridge", offline: "algoPIN · offline" } as const;
-const REASON: Record<string, string> = { checkout: "check-out", cancel: "cancelled", lost_pin: "lost PIN", other: "other" };
+const REASON: Record<string, string> = {
+  checkout: "check-out",
+  cancel: "cancelled",
+  lost_pin: "lost PIN",
+  other: "other",
+};
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 // R5 (the user, 2026-10-09): the PINs Bobobox PMS asked for, by cabin, then booking code. Read-only: removing a PIN is the
@@ -37,13 +42,17 @@ export default async function PinsPage({ searchParams }: { searchParams: Promise
           <LockKeyhole className="size-4" aria-hidden /> From Bobobox PMS
         </p>
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">PINs</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Each stay&apos;s PIN, by cabin and booking code: where it is, its window, and how often it opened the door.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Each stay&apos;s PIN, by cabin and booking code: where it is, its window, and how often it opened the door.
+        </p>
       </FadeIn>
 
       <FilterBar placeholder="Booking code or cabin code" selects={[]} />
 
       {cabins.length === 0 ? (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">{q ? "No PIN for this code." : "No PINs yet."}</p>
+        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+          {q ? "No PIN for this code." : "No PINs yet."}
+        </p>
       ) : (
         cabins.map((c) => (
           <section key={c.cabinCode} aria-labelledby={`cabin-${c.cabinCode}`} className="flex flex-col gap-3">
@@ -57,7 +66,10 @@ export default async function PinsPage({ searchParams }: { searchParams: Promise
                   <h3 className="flex flex-wrap items-center gap-2 font-mono font-semibold">
                     {b.bookingCode}
                     {b.pmsUrl && (
-                      <a href={b.pmsUrl} className="inline-flex items-center gap-1 font-sans text-sm font-normal text-primary underline-offset-4 hover:underline">
+                      <a
+                        href={b.pmsUrl}
+                        className="inline-flex items-center gap-1 font-sans text-sm font-normal text-primary underline-offset-4 hover:underline"
+                      >
                         In Bobobox PMS <ExternalLink className="size-3.5" aria-hidden />
                       </a>
                     )}
@@ -76,7 +88,14 @@ export default async function PinsPage({ searchParams }: { searchParams: Promise
 }
 
 function Pin({ pin, timeZone }: { pin: StayPin; timeZone: string }) {
-  const at = (iso: string) => new Date(iso).toLocaleString("en-AU", { timeZone, day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  const at = (iso: string) =>
+    new Date(iso).toLocaleString("en-AU", {
+      timeZone,
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    });
   return (
     <div className="mt-3 flex flex-col gap-1.5 border-t pt-3 text-sm first-of-type:border-t-0 first-of-type:pt-0">
       <p>
@@ -89,8 +108,8 @@ function Pin({ pin, timeZone }: { pin: StayPin; timeZone: string }) {
       <ul className="flex flex-col gap-1">
         {pin.accessPoints.map((a) => (
           <li key={a.accessPoint} className="text-muted-foreground">
-            <span className="font-medium text-foreground">{a.accessPoint === "door" ? "Door" : "Bed"}</span> · {METHOD[a.method]} · {STATUS[a.status] ?? a.status} ·{" "}
-            {plural(a.attempts, "attempt")}
+            <span className="font-medium text-foreground">{a.accessPoint === "door" ? "Door" : "Bed"}</span> ·{" "}
+            {METHOD[a.method]} · {STATUS[a.status] ?? a.status} · {plural(a.attempts, "attempt")}
             {a.failures > 0 && `, ${plural(a.failures, "failure")}`} · {plural(a.uses, "use")}
             {a.lastUsedAt && ` (last ${at(a.lastUsedAt)})`}
           </li>

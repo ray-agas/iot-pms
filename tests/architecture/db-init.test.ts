@@ -22,11 +22,17 @@ it("creates only the Access Platform's role and databases, with the password in 
 it("reads the password from the whole DATABASE_URL, and finds none in a URL it cannot read whole", async () => {
   const script = await Bun.file(join(ROOT, "db/init/10-access-platform.sh")).text();
   const line = script.split("\n").find((l) => l.startsWith("password=$("))!;
-  const passwordOf = (url: string) => Bun.spawnSync(["sh", "-c", `${line}; printf '%s' "$password"`], { env: { DATABASE_URL: url } }).stdout.toString();
+  const passwordOf = (url: string) =>
+    Bun.spawnSync(["sh", "-c", `${line}; printf '%s' "$password"`], { env: { DATABASE_URL: url } }).stdout.toString();
   expect(passwordOf("postgres://app_user:abc123XYZ@127.0.0.1:5433/app_db")).toBe("abc123XYZ");
   // the characters a URL never escapes (- . _ ~) are fine, and so are settings after a ?
   expect(passwordOf("postgres://app_user:a-b.c_d~9@127.0.0.1:5433/app_db?sslmode=disable")).toBe("a-b.c_d~9");
-  for (const bad of ["postgres://app_user:p@ss/word@127.0.0.1:5433/app_db", "postgres://app_user:p%40ss@127.0.0.1:5433/app_db", "postgres://app_user@127.0.0.1:5433/app_db", ""]) {
+  for (const bad of [
+    "postgres://app_user:p@ss/word@127.0.0.1:5433/app_db",
+    "postgres://app_user:p%40ss@127.0.0.1:5433/app_db",
+    "postgres://app_user@127.0.0.1:5433/app_db",
+    "",
+  ]) {
     expect(passwordOf(bad)).toBe("");
   }
 });

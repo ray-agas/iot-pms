@@ -6,7 +6,15 @@ import { motion, type Variants } from "motion/react";
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
-export function FadeIn({ children, delay = 0, className }: { children: React.ReactNode; delay?: number; className?: string }) {
+export function FadeIn({
+  children,
+  delay = 0,
+  className,
+}: {
+  children: React.ReactNode;
+  delay?: number;
+  className?: string;
+}) {
   return (
     <motion.div
       className={className}

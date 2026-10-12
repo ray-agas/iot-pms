@@ -11,7 +11,8 @@ export const KEY_VERSION = 1;
 export function parsePinKey(value: string | undefined): Buffer | undefined {
   if (!value) return undefined;
   const key = Buffer.from(value, "base64");
-  if (key.length !== 32) throw new Error("ACCESS_PLATFORM_PIN_KEY must be 32 bytes, base64-encoded (e.g. `openssl rand -base64 32`)");
+  if (key.length !== 32)
+    throw new Error("ACCESS_PLATFORM_PIN_KEY must be 32 bytes, base64-encoded (e.g. `openssl rand -base64 32`)");
   return key;
 }
 
@@ -20,7 +21,9 @@ export function encryptPin(pin: string, deviceId: string, key: Buffer): string {
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(deviceId));
   const ct = Buffer.concat([cipher.update(pin, "utf8"), cipher.final()]);
-  return [`v${KEY_VERSION}`, iv, cipher.getAuthTag(), ct].map((p) => (typeof p === "string" ? p : p.toString("base64url"))).join(".");
+  return [`v${KEY_VERSION}`, iv, cipher.getAuthTag(), ct]
+    .map((p) => (typeof p === "string" ? p : p.toString("base64url")))
+    .join(".");
 }
 
 /** Throws on a wrong key, a different device, or any tampering (GCM authentication). */

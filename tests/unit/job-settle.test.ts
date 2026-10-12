@@ -14,7 +14,16 @@ describe("jobs settle from webhooks", () => {
   test("queued + job-complete webhook → completed (stored too); no webhook → still queued", async () => {
     const db = await openTestDb();
     const now = new Date();
-    const job = (providerJobId: string) => ({ createdAt: now, actor: "root", kind: "remote_unlock", jobType: 2, deviceId: "IGB401lock01", bridgeId: "EB1X01bridge", state: "queued", providerJobId });
+    const job = (providerJobId: string) => ({
+      createdAt: now,
+      actor: "root",
+      kind: "remote_unlock",
+      jobType: 2,
+      deviceId: "IGB401lock01",
+      bridgeId: "EB1X01bridge",
+      state: "queued",
+      providerJobId,
+    });
     const [done] = await db.insert(providerJobs).values(job("job-done")).returning();
     const [open] = await db.insert(providerJobs).values(job("job-open")).returning();
     await db.insert(webhookEvents).values({
@@ -28,7 +37,10 @@ describe("jobs settle from webhooks", () => {
     const jobs = await recentJobs(db, now);
     expect(jobs.find((j) => j.state === "completed")).toBeDefined();
     expect(jobs.filter((j) => j.state === "queued")).toHaveLength(1);
-    expect((await db.select().from(providerJobs).where(eq(providerJobs.id, done.id)))[0]).toMatchObject({ state: "completed", completed: 1 });
+    expect((await db.select().from(providerJobs).where(eq(providerJobs.id, done.id)))[0]).toMatchObject({
+      state: "completed",
+      completed: 1,
+    });
     expect((await db.select().from(providerJobs).where(eq(providerJobs.id, open.id)))[0].state).toBe("queued");
   });
 });

@@ -47,11 +47,22 @@ describe("emergency guards", () => {
     expect(why({ device: { id: LOCK, kind: "keypad" } })).toContain("no motor");
     expect(why({ allowlist: [BRIDGE] })).toContain("not managed");
     expect(why({ grantedScopes: [LOCKS] })).toContain("unlock-bridge-proxied-job");
-    expect(why({ recentJobs: [{ deviceId: LOCK, bridgeId: BRIDGE, kind: "remote_lock", state: "queued", createdAt: NOW.toISOString() }] })).toContain("still waiting for the lock");
+    expect(
+      why({
+        recentJobs: [
+          { deviceId: LOCK, bridgeId: BRIDGE, kind: "remote_lock", state: "queued", createdAt: NOW.toISOString() },
+        ],
+      }),
+    ).toContain("still waiting for the lock");
   });
 
   test("at most 3 unlocks per lock in 10 minutes; rejected and older ones do not count", () => {
-    const at = (minAgo: number, state = "completed") => ({ deviceId: LOCK, kind: "remote_unlock", state, createdAt: new Date(NOW.getTime() - minAgo * 60_000).toISOString() });
+    const at = (minAgo: number, state = "completed") => ({
+      deviceId: LOCK,
+      kind: "remote_unlock",
+      state,
+      createdAt: new Date(NOW.getTime() - minAgo * 60_000).toISOString(),
+    });
     expect(unlockLimit([at(1), at(2)], LOCK, NOW)).toBeUndefined();
     expect(unlockLimit([at(1), at(2), at(3)], LOCK, NOW)).toContain("3 unlocks");
     expect(unlockLimit([at(1), at(2), at(3, "rejected"), at(11)], LOCK, NOW)).toBeUndefined();
@@ -61,7 +72,13 @@ describe("emergency guards", () => {
 
 describe("tokens and client", () => {
   test("physical scopes reach a token only when asked for; unused scopes never", () => {
-    const everything = [...READ_SCOPES, UNLOCK, LOCKS, "igloohomeapi/get-master-pin", "igloohomeapi/create-ekey-access"];
+    const everything = [
+      ...READ_SCOPES,
+      UNLOCK,
+      LOCKS,
+      "igloohomeapi/get-master-pin",
+      "igloohomeapi/create-ekey-access",
+    ];
     expect(tokenScopes(everything)).toEqual([...READ_SCOPES].sort());
     expect(tokenScopes([UNLOCK, "igloohomeapi/get-job-status"], true)).toEqual(["igloohomeapi/get-job-status", UNLOCK]);
     expect(tokenScopes(["igloohomeapi/get-master-pin"], true)).toEqual([]);
@@ -75,7 +92,10 @@ describe("tokens and client", () => {
       timeoutMs: 1000,
       fetchImpl: (async (url: string, init: RequestInit) => {
         calls.push(`${init.method} ${url} ${init.body}`);
-        return new Response(JSON.stringify({ jobId: "abc" }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return new Response(JSON.stringify({ jobId: "abc" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
       }) as never,
     });
     expect(() => api.createProxiedJob(LOCK, BRIDGE, 2 as never)).toThrow("not allowed");
@@ -91,7 +111,11 @@ describe("tokens and client", () => {
 describe("password re-entry", () => {
   test("only the signed-in person's current password passes", async () => {
     const db = await openTestDb();
-    const made = await createUser({ username: "boss", displayName: "", role: "super_admin", email: "boss@bobobox.com" }, "root", db);
+    const made = await createUser(
+      { username: "boss", displayName: "", role: "super_admin", email: "boss@bobobox.com" },
+      "root",
+      db,
+    );
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     expect(await confirmPassword(made.user.id, "correct horse battery", db)).toBe(true);
@@ -104,29 +128,45 @@ describe("step-up confirmation (G1)", () => {
   test("a missing or short reason is refused before the password is even checked", async () => {
     const { checkConfirmation } = await import("@/server/application/step-up");
     const db = await openTestDb();
-    const made = await createUser({ username: "boss2", displayName: "", role: "super_admin", email: "boss2@bobobox.com" }, "root", db);
+    const made = await createUser(
+      { username: "boss2", displayName: "", role: "super_admin", email: "boss2@bobobox.com" },
+      "root",
+      db,
+    );
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     const who = { uid: made.user.id, actor: "boss2" };
     const what = { action: "device.experiment_started" as const, deviceRef: "SW1X••••••30" };
     expect(await checkConfirmation(undefined, who, what)).toContain("Give a reason");
-    expect(await checkConfirmation({ reason: "short", password: "correct horse battery" }, who, what)).toContain("Give a reason");
+    expect(await checkConfirmation({ reason: "short", password: "correct horse battery" }, who, what)).toContain(
+      "Give a reason",
+    );
   });
 
   test("wrong passwords are limited: after 5 failures even the right one is refused for a while", async () => {
     const { checkConfirmation, stepUpLimiter } = await import("@/server/application/step-up");
     const { listAudit } = await import("@/server/users");
     const db = await openTestDb();
-    const made = await createUser({ username: "boss3", displayName: "", role: "super_admin", email: "boss3@bobobox.com" }, "root", db);
+    const made = await createUser(
+      { username: "boss3", displayName: "", role: "super_admin", email: "boss3@bobobox.com" },
+      "root",
+      db,
+    );
     if (!made.ok) throw new Error(made.reason);
     await changeOwnPassword(made.user.id, made.temporaryPassword!, "correct horse battery", db);
     const who = { uid: made.user.id, actor: "boss3" };
     const what = { action: "device.unlocked" as const, deviceRef: "IGB4••••••d0" };
     const reason = "E22 test of the limiter";
     expect(await checkConfirmation({ reason, password: "correct horse battery" }, who, what, db)).toBeUndefined();
-    for (let i = 0; i < 5; i++) expect(await checkConfirmation({ reason, password: "wrong" }, who, what, db)).toBe("Password is not correct");
-    expect(await checkConfirmation({ reason, password: "correct horse battery" }, who, what, db)).toContain("Too many wrong passwords");
-    expect((await listAudit(1, db))[0]).toMatchObject({ action: "device.unlock_refused", detail: "too many wrong passwords" });
+    for (let i = 0; i < 5; i++)
+      expect(await checkConfirmation({ reason, password: "wrong" }, who, what, db)).toBe("Password is not correct");
+    expect(await checkConfirmation({ reason, password: "correct horse battery" }, who, what, db)).toContain(
+      "Too many wrong passwords",
+    );
+    expect((await listAudit(1, db))[0]).toMatchObject({
+      action: "device.unlock_refused",
+      detail: "too many wrong passwords",
+    });
     stepUpLimiter.reset(`step-up|${made.user.id}`);
   });
 });

@@ -49,8 +49,16 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
   const canManage = atLeast(session?.user?.role, "super_admin");
   // Plan F4b: the Emergency panel exists only for super-admins, and only watched cabins show device details.
   const emergency =
-    canManage && watched.length ? { options: await remoteLockOptions(caller), run: remoteLockAction, findings: await experimentFindings() } : undefined;
-  const checks = { options, start: startHealthCheckAction, lastEvents: latest.events, emergency, revealId: canManage ? revealDeviceIdAction : undefined };
+    canManage && watched.length
+      ? { options: await remoteLockOptions(caller), run: remoteLockAction, findings: await experimentFindings() }
+      : undefined;
+  const checks = {
+    options,
+    start: startHealthCheckAction,
+    lastEvents: latest.events,
+    emergency,
+    revealId: canManage ? revealDeviceIdAction : undefined,
+  };
   // Earliest moment a temporarily disabled button becomes available again.
   const nextRetry = [
     ...Object.values(options).flatMap((list) => list.map((o) => o.retryAt)),
@@ -60,11 +68,18 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
     .sort()[0]; // only set while disabled, so it is in the future; RefreshAt ignores anything past
 
   const rows = (topology.data?.cabins ?? []).map((room) => summarize(room, latest.events));
-  const filtered = filterCabins(rows, { q: one(params.q), site: one(params.site), bridge: one(params.bridge), attention: one(params.attention) === "1" });
+  const filtered = filterCabins(rows, {
+    q: one(params.q),
+    site: one(params.site),
+    bridge: one(params.bridge),
+    attention: one(params.attention) === "1",
+  });
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(one(params.page)) || 1));
   const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const watchedRooms = (topology.data?.cabins ?? []).filter((r) => r.cabinId !== undefined && watched.includes(r.cabinId));
+  const watchedRooms = (topology.data?.cabins ?? []).filter(
+    (r) => r.cabinId !== undefined && watched.includes(r.cabinId),
+  );
   const watchRefs = watchedRooms.flatMap((r) => [...r.bridges, ...r.devices].map((d) => d.id));
 
   const href = (changes: Record<string, string | undefined>) => {
@@ -83,7 +98,11 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
 
   return (
     <div className="flex flex-col gap-6">
-      <LiveRefresh lastRowId={latest.lastRowId} names={topology.data ? namesOf(topology.data) : {}} watchRefs={watchRefs} />
+      <LiveRefresh
+        lastRowId={latest.lastRowId}
+        names={topology.data ? namesOf(topology.data) : {}}
+        watchRefs={watchRefs}
+      />
       <RefreshAt at={nextRetry} />
       <FadeIn className="flex flex-wrap items-end justify-between gap-3">
         <div>
@@ -101,12 +120,16 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
               </Link>
             </Button>
           )}
-          <Link href="/jobs" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+          <Link
+            href="/jobs"
+            className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+          >
             Health checks{jobs.length ? "" : " (none yet)"} <ArrowRight className="size-3.5" aria-hidden />
           </Link>
           {topology.data && (
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
-              Device list from <RelativeTime iso={topology.data.fetchedAt} /> (refreshed at most every minute) <EvidenceBadge level="API" />
+              Device list from <RelativeTime iso={topology.data.fetchedAt} /> (refreshed at most every minute){" "}
+              <EvidenceBadge level="API" />
             </p>
           )}
         </div>
@@ -147,11 +170,19 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                     {r.name} <X className="size-3" aria-label={`Stop watching ${r.name}`} />
                   </Link>
                 ))}
-                <span className="text-xs text-muted-foreground">Live detail from igloohome; refreshes when one of these devices sends an event.</span>
+                <span className="text-xs text-muted-foreground">
+                  Live detail from igloohome; refreshes when one of these devices sends an event.
+                </span>
               </div>
               <div className="grid gap-5 lg:grid-cols-2">
                 {watchedRooms.map((room, i) => (
-                  <DeviceGroupPanel key={room.id} room={room} names={namesOf(topology.data!)} checks={checks} index={i} />
+                  <DeviceGroupPanel
+                    key={room.id}
+                    room={room}
+                    names={namesOf(topology.data!)}
+                    checks={checks}
+                    index={i}
+                  />
                 ))}
               </div>
             </section>
@@ -186,7 +217,8 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
               <div className="flex flex-col items-start gap-3 rounded-2xl border border-dashed bg-card p-5">
                 <p className="font-medium">No cabins yet</p>
                 <p className="text-sm text-muted-foreground">
-                  Access Platform only runs jobs on devices it manages. A super-admin adds cabins and places the paired devices in them.
+                  Access Platform only runs jobs on devices it manages. A super-admin adds cabins and places the paired
+                  devices in them.
                 </p>
                 {canManage && (
                   <Button asChild size="sm">
@@ -197,7 +229,9 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
                 )}
               </div>
             ) : shown.length === 0 ? (
-              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">Nothing matches these filters.</p>
+              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                Nothing matches these filters.
+              </p>
             ) : (
               // R4: under each Bobobox PMS site, in the page's order.
               groupBySite(shown).map((g) => (
@@ -233,13 +267,21 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
           </section>
 
           {topology.data.unmanaged.length > 0 && (
-            <section aria-labelledby="unmanaged" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed p-4">
+            <section
+              aria-labelledby="unmanaged"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-dashed p-4"
+            >
               <p id="unmanaged" className="text-sm">
-                <span className="font-medium">{topology.data.unmanaged.length}</span> device{topology.data.unmanaged.length === 1 ? "" : "s"} on the igloohome
-                account {topology.data.unmanaged.length === 1 ? "is" : "are"} not managed by the Access Platform. No jobs run on them.
+                <span className="font-medium">{topology.data.unmanaged.length}</span> device
+                {topology.data.unmanaged.length === 1 ? "" : "s"} on the igloohome account{" "}
+                {topology.data.unmanaged.length === 1 ? "is" : "are"} not managed by the Access Platform. No jobs run on
+                them.
               </p>
               {canManage && (
-                <Link href="/devices/manage" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+                <Link
+                  href="/devices/manage"
+                  className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+                >
                   Add <ArrowRight className="size-3.5" aria-hidden />
                 </Link>
               )}

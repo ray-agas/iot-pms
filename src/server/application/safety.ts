@@ -53,12 +53,25 @@ export interface HealthCheckInput {
   ceiling?: string[]; // what igloohome grants our client, to explain a refusal
   /** Plan G1: super-admin with IGLOOHOME_ENABLE_EXPERIMENTS=true; allows supported jobs on undocumented device kinds. */
   experiments?: boolean;
-  recentJobs: { deviceId: string; bridgeId: string; kind: JobKind; state: string; createdAt: string; expiresAt?: string; retryAfterS?: number }[];
+  recentJobs: {
+    deviceId: string;
+    bridgeId: string;
+    kind: JobKind;
+    state: string;
+    createdAt: string;
+    expiresAt?: string;
+    retryAfterS?: number;
+  }[];
   now: Date;
 }
 
 export type HealthCheckDecision =
-  | { allowed: true; jobType: number; bridgeId: string; /** undocumented device/job combination (G1) */ experimental?: boolean }
+  | {
+      allowed: true;
+      jobType: number;
+      bridgeId: string;
+      /** undocumented device/job combination (G1) */ experimental?: boolean;
+    }
   | { allowed: false; reason: string; retryAt?: string };
 
 export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
@@ -68,13 +81,21 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
   if (!atLeast(input.role, "operator")) return deny("Operator role required");
   const isPinJob = input.kind === "pin_create" || input.kind === "pin_delete";
   const isLockCommand = input.kind === "remote_lock" || input.kind === "remote_unlock";
-  if ((isLockCommand || input.kind === "pull_logs") && !atLeast(input.role, "super_admin")) return deny("Super-admin role required");
+  if ((isLockCommand || input.kind === "pull_logs") && !atLeast(input.role, "super_admin"))
+    return deny("Super-admin role required");
   if (!input.enabled) {
     if (isLockCommand) return deny("Emergency lock/unlock is off (IGLOOHOME_ENABLE_REMOTE_LOCK is not true)");
-    return deny(isPinJob ? "PIN jobs are off (IGLOOHOME_ENABLE_PIN_JOBS is not true)" : "Health checks are off (IGLOOHOME_ENABLE_BRIDGE_JOBS is not true)");
+    return deny(
+      isPinJob
+        ? "PIN jobs are off (IGLOOHOME_ENABLE_PIN_JOBS is not true)"
+        : "Health checks are off (IGLOOHOME_ENABLE_BRIDGE_JOBS is not true)",
+    );
   }
   if (input.grantedScopes) {
-    const why = scopeDenial(input.scope ?? JOB_SCOPE[input.kind], { scopes: input.grantedScopes, ceiling: input.ceiling ?? input.grantedScopes });
+    const why = scopeDenial(input.scope ?? JOB_SCOPE[input.kind], {
+      scopes: input.grantedScopes,
+      ceiling: input.ceiling ?? input.grantedScopes,
+    });
     if (why) return deny(why);
   }
 
@@ -84,7 +105,8 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
   let experimental = false;
   // Hardware-proven combinations (G1, EXP-20260928-01) are regular features; failed ones are refused with the reason.
   const proven = isBridgeJob ? undefined : supportOf(input.device.kind, input.kind);
-  const canTry = input.experiments && atLeast(input.role, "super_admin") && EXPERIMENT_KINDS.includes(input.device.kind);
+  const canTry =
+    input.experiments && atLeast(input.role, "super_admin") && EXPERIMENT_KINDS.includes(input.device.kind);
   if (proven && proven.support !== "works" && !canTry) return deny(proven.note);
   if (!isBridgeJob && input.device.kind !== "lock" && proven?.support !== "works") {
     const what = isPinJob ? "PIN jobs" : isLockCommand ? "Lock/unlock" : "This Bridge job";
@@ -100,8 +122,10 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
 
   const bridgeId = isBridgeJob ? input.device.id : input.bridgeId;
   if (!bridgeId) return deny("No Bridge link reported by the API for this device");
-  if (!input.allowlist.includes(input.device.id)) return deny("Device is not managed by the Access Platform, or is disabled (Devices → Manage)");
-  if (!input.allowlist.includes(bridgeId)) return deny("Bridge is not managed by the Access Platform, or is disabled (Devices → Manage)");
+  if (!input.allowlist.includes(input.device.id))
+    return deny("Device is not managed by the Access Platform, or is disabled (Devices → Manage)");
+  if (!input.allowlist.includes(bridgeId))
+    return deny("Bridge is not managed by the Access Platform, or is disabled (Devices → Manage)");
 
   // One job at a time per device: a second request while one is queued only adds load on the lock.
   const inFlight = input.recentJobs.find(
@@ -112,7 +136,9 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
   );
   if (inFlight) {
     // retryAt lets the page re-enable the buttons by itself when the window ends.
-    const until = inFlight.expiresAt ? Date.parse(inFlight.expiresAt) : Date.parse(inFlight.createdAt) + DEFAULT_JOB_WINDOW_MS;
+    const until = inFlight.expiresAt
+      ? Date.parse(inFlight.expiresAt)
+      : Date.parse(inFlight.createdAt) + DEFAULT_JOB_WINDOW_MS;
     return deny("Another job for this device is still waiting for the lock", new Date(until).toISOString());
   }
 
@@ -131,17 +157,28 @@ export function checkHealthCheck(input: HealthCheckInput): HealthCheckDecision {
     .map((job) => Date.parse(job.createdAt))
     .sort((a, b) => b - a);
   if (lastMinute.length >= BRIDGE_JOBS_PER_MINUTE) {
-    return deny("This Bridge takes 2 jobs a minute; the next one can start in a moment", new Date(lastMinute[BRIDGE_JOBS_PER_MINUTE - 1] + 60_000).toISOString());
+    return deny(
+      "This Bridge takes 2 jobs a minute; the next one can start in a moment",
+      new Date(lastMinute[BRIDGE_JOBS_PER_MINUTE - 1] + 60_000).toISOString(),
+    );
   }
 
   if (isBridgeJob) {
     const last = input.recentJobs
       // E6 (EXP-20260926-01): igloohome's 429 counted a proxied lock-status job (also job 10) on the same Bridge.
-      .filter((job) => (job.kind === "bridge_diagnostics" || job.kind === "lock_status") && job.bridgeId === bridgeId && job.state !== "rejected")
+      .filter(
+        (job) =>
+          (job.kind === "bridge_diagnostics" || job.kind === "lock_status") &&
+          job.bridgeId === bridgeId &&
+          job.state !== "rejected",
+      )
       .map((job) => Date.parse(job.createdAt))
       .sort((a, b) => b - a)[0];
     if (last !== undefined && now < last + BRIDGE_TARGETED_WINDOW_MS) {
-      return deny("Bridge diagnostics: max 1 job-10 request per Bridge per 5 minutes", new Date(last + BRIDGE_TARGETED_WINDOW_MS).toISOString());
+      return deny(
+        "Bridge diagnostics: max 1 job-10 request per Bridge per 5 minutes",
+        new Date(last + BRIDGE_TARGETED_WINDOW_MS).toISOString(),
+      );
     }
   }
 
@@ -163,9 +200,15 @@ export interface AlgoPinIssueInput {
 
 export function checkAlgoPinIssue(input: AlgoPinIssueInput): { allowed: true } | { allowed: false; reason: string } {
   if (!atLeast(input.role, "operator")) return { allowed: false, reason: "Operator role required" };
-  if (!input.enabled) return { allowed: false, reason: "algoPIN creation is off (IGLOOHOME_ENABLE_ALGOPIN is not true)" };
-  if (!input.allowlist.includes(input.deviceId)) return { allowed: false, reason: "Device is not managed by the Access Platform, or is disabled (Devices → Manage)" };
-  if (!input.algoPinCapable) return { allowed: false, reason: "igloohome does not list this device as algoPIN-capable" };
+  if (!input.enabled)
+    return { allowed: false, reason: "algoPIN creation is off (IGLOOHOME_ENABLE_ALGOPIN is not true)" };
+  if (!input.allowlist.includes(input.deviceId))
+    return {
+      allowed: false,
+      reason: "Device is not managed by the Access Platform, or is disabled (Devices → Manage)",
+    };
+  if (!input.algoPinCapable)
+    return { allowed: false, reason: "igloohome does not list this device as algoPIN-capable" };
   const why = scopeDenial(input.scope, { scopes: input.grantedScopes, ceiling: input.ceiling ?? input.grantedScopes });
   if (why) return { allowed: false, reason: why };
   return { allowed: true };

@@ -16,7 +16,10 @@ describe("the ubiquitous language", () => {
     const say = Object.fromEntries(RULES.map((r) => [r.id, r.prefer]));
     const explain = (entry: string) => {
       const [rule, file] = [entry.split(" ")[0]!, entry.split(" ")[1]!.replace(/:$/, "")];
-      const lines = hits.filter((h) => h.rule === rule && h.file === file).slice(0, 3).map((h) => `      ${h.line}: ${h.text}`);
+      const lines = hits
+        .filter((h) => h.rule === rule && h.file === file)
+        .slice(0, 3)
+        .map((h) => `      ${h.line}: ${h.text}`);
       return `${entry} — say: ${say[rule]}\n${lines.join("\n")}`;
     };
     expect(worse.map(explain)).toEqual([]);

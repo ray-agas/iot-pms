@@ -42,7 +42,8 @@ export function CeilingCard({ ceiling, sync }: { ceiling: CeilingView; sync: () 
           <p className="text-xs text-muted-foreground">
             {ceiling.source === "sync" ? (
               <>
-                {ceiling.scopes.length} granted to our client · synced <RelativeTime iso={ceiling.syncedAt} /> by {ceiling.syncedBy}
+                {ceiling.scopes.length} granted to our client · synced <RelativeTime iso={ceiling.syncedAt} /> by{" "}
+                {ceiling.syncedBy}
               </>
             ) : (
               <>Not synced yet: using IGLOOHOME_SCOPES ({ceiling.scopes.length}).</>
@@ -65,7 +66,12 @@ export function CeilingCard({ ceiling, sync }: { ceiling: CeilingView; sync: () 
         </Button>
       </div>
       {result && (
-        <p className={cn("rounded-lg px-2 py-1.5 text-xs", result.ok ? "bg-success/8 text-success" : "bg-destructive/8 text-destructive")}>
+        <p
+          className={cn(
+            "rounded-lg px-2 py-1.5 text-xs",
+            result.ok ? "bg-success/8 text-success" : "bg-destructive/8 text-destructive",
+          )}
+        >
           {result.ok
             ? `${result.count} scopes granted${result.added.length ? ` · new: ${result.added.map(shortScope).join(", ")}` : ""}${result.removed.length ? ` · gone: ${result.removed.map(shortScope).join(", ")}` : ""}`
             : result.reason}
@@ -78,21 +84,28 @@ export function CeilingCard({ ceiling, sync }: { ceiling: CeilingView; sync: () 
             <span
               key={s.scope}
               title={`${s.scope}${granted ? "" : " (not granted to our client)"}`}
-              className={cn("rounded-full px-2 py-0.5 font-mono text-[10px]", granted ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground line-through")}
+              className={cn(
+                "rounded-full px-2 py-0.5 font-mono text-[10px]",
+                granted ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground line-through",
+              )}
             >
               {shortScope(s.scope)}
             </span>
           );
         })}
         {extra.map((s) => (
-          <span key={s} title="Granted, but not in our catalog" className="rounded-full bg-info/10 px-2 py-0.5 font-mono text-[10px] text-info">
+          <span
+            key={s}
+            title="Granted, but not in our catalog"
+            className="rounded-full bg-info/10 px-2 py-0.5 font-mono text-[10px] text-info"
+          >
             {shortScope(s)}
           </span>
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        Sync requests one token without a scope list (igloohome then grants everything our client may use), reads server-health with it, and discards
-        it. {known} of the {SCOPES.length} documented scopes are granted.
+        Sync requests one token without a scope list (igloohome then grants everything our client may use), reads
+        server-health with it, and discards it. {known} of the {SCOPES.length} documented scopes are granted.
       </p>
     </section>
   );
@@ -131,7 +144,8 @@ export function ScopeEditor({
           {GROUPS.map((group) => (
             <fieldset key={group} className="flex flex-col gap-1">
               <legend className="mb-1 flex items-center gap-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {group === "physical" && <TriangleAlert className="size-3 text-warning" aria-hidden />} {GROUP_LABEL[group]}
+                {group === "physical" && <TriangleAlert className="size-3 text-warning" aria-hidden />}{" "}
+                {GROUP_LABEL[group]}
               </legend>
               {SCOPES.filter((s) => s.group === group).map((s) => {
                 const read = READ_SCOPES.includes(s.scope);
@@ -141,7 +155,11 @@ export function ScopeEditor({
                   <label
                     key={s.scope}
                     title={s.scope}
-                    className={cn("flex items-start gap-2 rounded-md px-1 py-0.5 text-sm", (read || !granted) && "opacity-60", !read && granted && "cursor-pointer hover:bg-accent/50")}
+                    className={cn(
+                      "flex items-start gap-2 rounded-md px-1 py-0.5 text-sm",
+                      (read || !granted) && "opacity-60",
+                      !read && granted && "cursor-pointer hover:bg-accent/50",
+                    )}
                   >
                     <input
                       type="checkbox"
@@ -160,7 +178,11 @@ export function ScopeEditor({
                     <span className="min-w-0">
                       <span className="block leading-tight">{s.label}</span>
                       <span className="block text-[11px] leading-tight text-muted-foreground">
-                        {!granted ? "Not granted to our client" : read ? "Everyone has this" : (s.usedFor ?? "No Access Platform feature uses this yet")}
+                        {!granted
+                          ? "Not granted to our client"
+                          : read
+                            ? "Everyone has this"
+                            : (s.usedFor ?? "No Access Platform feature uses this yet")}
                       </span>
                     </span>
                   </label>
@@ -176,14 +198,20 @@ export function ScopeEditor({
             onClick={() =>
               start(async () => {
                 const r = await save(userId, [...picked]);
-                onDone(r.ok ? { tone: "ok", text: `Scopes saved for ${username} (${r.scopes.length} assigned)` } : { tone: "error", text: r.reason });
+                onDone(
+                  r.ok
+                    ? { tone: "ok", text: `Scopes saved for ${username} (${r.scopes.length} assigned)` }
+                    : { tone: "error", text: r.reason },
+                );
                 if (r.ok) router.refresh();
               })
             }
           >
             {pending ? <LoaderCircle className="animate-spin" /> : <Check />} Save scopes
           </Button>
-          <p className="text-xs text-muted-foreground">Takes effect on their next action; their igloohome token carries only these scopes.</p>
+          <p className="text-xs text-muted-foreground">
+            Takes effect on their next action; their igloohome token carries only these scopes.
+          </p>
         </div>
       </div>
     </motion.div>

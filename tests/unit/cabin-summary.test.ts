@@ -6,9 +6,27 @@ import type { DeviceGroupView } from "@/server/application/dashboard";
 // Compact Devices rows (plan F7b): summary, filters and the watch list.
 
 const bridge = (id: string, online?: boolean) =>
-  ({ id, name: `bridge-${id}`, kind: "bridge", linked: [], status: online === undefined ? undefined : { online, since: "2026-09-27T01:00:00Z" } }) as unknown as DeviceGroupView["bridges"][number];
-const lock = (id: string, battery?: number) => ({ id, name: `lock-${id}`, kind: "lock", batteryPercent: battery, managed: { status: "enabled" } }) as unknown as DeviceGroupView["devices"][number];
-const room = (id: number, name: string, bridges: DeviceGroupView["bridges"], devices: DeviceGroupView["devices"]): DeviceGroupView => ({
+  ({
+    id,
+    name: `bridge-${id}`,
+    kind: "bridge",
+    linked: [],
+    status: online === undefined ? undefined : { online, since: "2026-09-27T01:00:00Z" },
+  }) as unknown as DeviceGroupView["bridges"][number];
+const lock = (id: string, battery?: number) =>
+  ({
+    id,
+    name: `lock-${id}`,
+    kind: "lock",
+    batteryPercent: battery,
+    managed: { status: "enabled" },
+  }) as unknown as DeviceGroupView["devices"][number];
+const room = (
+  id: number,
+  name: string,
+  bridges: DeviceGroupView["bridges"],
+  devices: DeviceGroupView["devices"],
+): DeviceGroupView => ({
   id: `cabin-${id}`,
   cabinId: id,
   name,
@@ -18,13 +36,19 @@ const room = (id: number, name: string, bridges: DeviceGroupView["bridges"], dev
 
 describe("cabin summary", () => {
   const rows = [
-    summarize(room(1, "Cabin A-01", [bridge("b1", true)], [lock("l1", 80)]), { l1: { label: "Unlocked with PIN", tone: "access", occurredAt: "2026-09-27T02:00:00Z" } }),
+    summarize(room(1, "Cabin A-01", [bridge("b1", true)], [lock("l1", 80)]), {
+      l1: { label: "Unlocked with PIN", tone: "access", occurredAt: "2026-09-27T02:00:00Z" },
+    }),
     summarize(room(2, "Cabin A-02", [bridge("b2", false)], [lock("l2", 12)]), {}),
     summarize(room(3, "Cabin B-01", [], []), {}),
   ];
 
   test("rows carry the latest event and what needs attention", () => {
-    expect(rows[0]).toMatchObject({ devices: 1, lastEvent: { label: "Unlocked with PIN", device: "lock-l1" }, attention: [] });
+    expect(rows[0]).toMatchObject({
+      devices: 1,
+      lastEvent: { label: "Unlocked with PIN", device: "lock-l1" },
+      attention: [],
+    });
     expect(rows[1].attention).toEqual(["1 Bridge offline", "1 low battery"]);
     expect(rows[2].attention).toEqual(["No Bridge"]);
   });
@@ -49,7 +73,10 @@ describe("cabin summary", () => {
 // R4 (the user, 2026-10-09): cabins grouped by the Bobobox PMS site they belong to (the site name the PMS sends with each cabin,
 // contract §4.1a); the Access Platform keeps no sites of its own.
 describe("cabins by site", () => {
-  const at = (id: number, name: string, siteName?: string): DeviceGroupView => ({ ...room(id, name, [], []), siteName });
+  const at = (id: number, name: string, siteName?: string): DeviceGroupView => ({
+    ...room(id, name, [], []),
+    siteName,
+  });
   const rows = [
     summarize(at(1, "Cabin 01 · NAG01-C01", "Bobobox Nagambie"), {}),
     summarize(at(2, "Cabin 01 · MEL01-C01", "Bobobox Melbourne"), {}),

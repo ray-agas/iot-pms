@@ -23,7 +23,9 @@ export default async function JobPage({ params }: PageProps<"/jobs/[id]">) {
         <h1 className="text-2xl font-semibold tracking-tight md:text-3xl">{job.kindLabel}</h1>
       </FadeIn>
       <JobMonitor initial={job} names={names} refresh={refreshJobAction} />
-      <DevPanel operations={[job.kind === "bridge_diagnostics" ? "createBridgeDiagnosticsJob" : "createProxiedJob", "getJob"]} />
+      <DevPanel
+        operations={[job.kind === "bridge_diagnostics" ? "createBridgeDiagnosticsJob" : "createProxiedJob", "getJob"]}
+      />
     </div>
   );
 }

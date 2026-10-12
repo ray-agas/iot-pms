@@ -18,7 +18,9 @@ const read = (file: string) => readFileSync(join(ROOT, file), "utf8");
 
 function namesRead(): Set<string> {
   const names = new Set<string>();
-  const add = (text: string, pattern: RegExp) => { for (const m of text.matchAll(pattern)) names.add(m[1]); };
+  const add = (text: string, pattern: RegExp) => {
+    for (const m of text.matchAll(pattern)) names.add(m[1]);
+  };
   for (const file of tracked) {
     if (file === "tests/architecture/settings.test.ts") continue;
     // process.env.X, and env.X where an env record is passed in (src/server/config.ts, dev-reset.ts)

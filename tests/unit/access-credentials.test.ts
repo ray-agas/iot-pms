@@ -58,7 +58,10 @@ const errorCode = (reply: { body: unknown }) => (reply.body as { error?: { code:
 
 async function vaultValues(db: Db) {
   const key = getPinKey()!;
-  return (await db.select().from(pins).orderBy(pins.id)).map((p) => ({ deviceId: p.deviceId, pin: decryptPin(p.ciphertext, p.deviceId, key) }));
+  return (await db.select().from(pins).orderBy(pins.id)).map((p) => ({
+    deviceId: p.deviceId,
+    pin: decryptPin(p.ciphertext, p.deviceId, key),
+  }));
 }
 
 describe("PUT /credentials/{id} (§4.3)", () => {
@@ -109,10 +112,16 @@ describe("PUT /credentials/{id} (§4.3)", () => {
   test("one credential per cabin per time: an overlap is refused, back-to-back and another cabin are fine", async () => {
     const db = await cabins();
     await issue(db, stay());
-    const overlap = await issue(db, stay({ validFrom: "2026-10-04T10:00:00+10:00", validUntil: "2026-10-05T11:00:00+10:00" }));
+    const overlap = await issue(
+      db,
+      stay({ validFrom: "2026-10-04T10:00:00+10:00", validUntil: "2026-10-05T11:00:00+10:00" }),
+    );
     expect(overlap.status).toBe(409);
     expect(errorCode(overlap)).toBe("CABIN_HAS_ACTIVE_CREDENTIAL");
-    expect((await issue(db, stay({ validFrom: "2026-10-04T11:15:00+10:00", validUntil: "2026-10-05T11:00:00+10:00" }))).status).toBe(202);
+    expect(
+      (await issue(db, stay({ validFrom: "2026-10-04T11:15:00+10:00", validUntil: "2026-10-05T11:00:00+10:00" })))
+        .status,
+    ).toBe(202);
     expect((await issue(db, stay({ cabinCode: "SYD01-C02" }))).status).toBe(202);
   });
 
@@ -122,10 +131,17 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(await invalid({ validFrom: "2026-10-02T15:00:30+10:00" })).toBe("WINDOW_INVALID");
     expect(await invalid({ validUntil: "2026-10-02T15:00:00+10:00" })).toBe("WINDOW_INVALID");
     expect(await invalid({ validUntil: "2026-10-02T15:04:00+10:00" })).toBe("WINDOW_INVALID");
-    expect(await invalid({ validFrom: "2026-10-01T15:00:00+10:00", validUntil: "2026-10-02T12:00:00+10:00" })).toBe("WINDOW_INVALID"); // ended
+    expect(await invalid({ validFrom: "2026-10-01T15:00:00+10:00", validUntil: "2026-10-02T12:00:00+10:00" })).toBe(
+      "WINDOW_INVALID",
+    ); // ended
     // A past start means "from now" (the current minute, 14:00): 14:04 is too short, 14:05 is enough.
-    expect(await invalid({ validFrom: "2026-10-02T09:00:00+10:00", validUntil: "2026-10-02T14:04:00+10:00" })).toBe("WINDOW_INVALID");
-    expect((await issue(db, stay({ validFrom: "2026-10-02T09:00:00+10:00", validUntil: "2026-10-02T14:05:00+10:00" }))).status).toBe(202);
+    expect(await invalid({ validFrom: "2026-10-02T09:00:00+10:00", validUntil: "2026-10-02T14:04:00+10:00" })).toBe(
+      "WINDOW_INVALID",
+    );
+    expect(
+      (await issue(db, stay({ validFrom: "2026-10-02T09:00:00+10:00", validUntil: "2026-10-02T14:05:00+10:00" })))
+        .status,
+    ).toBe(202);
   });
 
   test("malformed requests are 400 VALIDATION; unknown cabin 404; a bed the cabin lacks 422", async () => {
@@ -143,7 +159,10 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     expect(await code(stay({ accessPoints: ["bed"] }))).toEqual([400, "VALIDATION"]); // the door comes first
     expect(await code(stay({ accessPoints: ["door", "window"] }))).toEqual([400, "VALIDATION"]);
     expect(await code(stay({ cabinCode: "SYD01-C99" }))).toEqual([404, "CABIN_NOT_FOUND"]);
-    expect(await code(stay({ cabinCode: "SYD01-C02", accessPoints: ["door", "bed"] }))).toEqual([422, "ACCESS_POINT_MISSING"]);
+    expect(await code(stay({ cabinCode: "SYD01-C02", accessPoints: ["door", "bed"] }))).toEqual([
+      422,
+      "ACCESS_POINT_MISSING",
+    ]);
   });
 
   test("a cabin taken off sale gets no new credential: 404 CABIN_NOT_FOUND (§4.1a)", async () => {
@@ -157,7 +176,10 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     const db = await cabins();
     const reply = await issue(db, stay({ accessPoints: ["door", "bed"] }));
     expect(reply.status).toBe(202);
-    expect((reply.body as { accessPoints: { accessPoint: string }[] }).accessPoints.map((a) => a.accessPoint)).toEqual(["door", "bed"]);
+    expect((reply.body as { accessPoints: { accessPoint: string }[] }).accessPoints.map((a) => a.accessPoint)).toEqual([
+      "door",
+      "bed",
+    ]);
     const [door, bed] = await vaultValues(db);
     expect([door.deviceId, bed.deviceId]).toEqual([DOOR, KEYPAD]);
     expect(bed.pin).toBe(door.pin);
@@ -168,7 +190,13 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     const first = ["482913"];
     await issue(db, stay({ validUntil: "2026-10-02T16:00:00+10:00" }), randomUUID(), NOW, () => first.shift()!);
     const next = ["482913", "111111", "123456", "739204"];
-    await issue(db, stay({ validFrom: "2026-10-03T15:00:00+10:00", validUntil: "2026-10-04T11:00:00+10:00" }), randomUUID(), NOW, () => next.shift()!);
+    await issue(
+      db,
+      stay({ validFrom: "2026-10-03T15:00:00+10:00", validUntil: "2026-10-04T11:00:00+10:00" }),
+      randomUUID(),
+      NOW,
+      () => next.shift()!,
+    );
     expect((await vaultValues(db)).map((v) => v.pin)).toEqual(["482913", "739204"]);
   });
 
@@ -190,7 +218,10 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     const db = await cabins();
     await issue(db, stay());
     const [c1] = await listCabins(db);
-    expect(await updateCabin(c1.id, { cabinCode: "SYD01-C77" }, "root", db)).toEqual({ ok: false, reason: "SYD01-C01 has live Access Platform credentials; its cabin code can't change" });
+    expect(await updateCabin(c1.id, { cabinCode: "SYD01-C77" }, "root", db)).toEqual({
+      ok: false,
+      reason: "SYD01-C01 has live Access Platform credentials; its cabin code can't change",
+    });
     expect(await updateCabin(c1.id, { cabinCode: null }, "root", db)).toMatchObject({ ok: false });
     expect(await updateCabin(c1.id, { timeZone: "Australia/Melbourne" }, "root", db)).toEqual({ ok: true }); // the name stays
   });
@@ -209,7 +240,10 @@ describe("GET /credentials/{id} (§4.8)", () => {
 });
 
 describe("GET /events (§5.1)", () => {
-  const append = (db: Db, type: string) => db.transaction((tx) => appendAccessEvents(tx as unknown as Db, [{ type, cabinCode: "SYD01-C01", data: { accessPoint: "door" } }], NOW));
+  const append = (db: Db, type: string) =>
+    db.transaction((tx) =>
+      appendAccessEvents(tx as unknown as Db, [{ type, cabinCode: "SYD01-C01", data: { accessPoint: "door" } }], NOW),
+    );
 
   test("ordered by seq, after a position, with next; ids are unique", async () => {
     const db = await openTestDb();
@@ -224,7 +258,15 @@ describe("GET /events (§5.1)", () => {
       [2, "credential.used"],
       [3, "credential.revoked"],
     ]);
-    expect(body.events[0]).toEqual({ seq: 1, id: expect.stringMatching(/^evt_[0-9a-f-]{36}$/), type: "credential.installed", occurredAt: NOW.toISOString(), credentialId: null, cabinCode: "SYD01-C01", data: { accessPoint: "door" } });
+    expect(body.events[0]).toEqual({
+      seq: 1,
+      id: expect.stringMatching(/^evt_[0-9a-f-]{36}$/),
+      type: "credential.installed",
+      occurredAt: NOW.toISOString(),
+      credentialId: null,
+      cabinCode: "SYD01-C01",
+      data: { accessPoint: "door" },
+    });
     expect(new Set(body.events.map((e) => e.id)).size).toBe(3);
     expect(body.next).toBe(3);
 
@@ -236,13 +278,16 @@ describe("GET /events (§5.1)", () => {
 
   test("after and limit are checked", async () => {
     const db = await openTestDb();
-    for (const q of ["after=-1", "after=x", "limit=0", "limit=501"]) expect(errorCode(await readAccessFeed(db, new URLSearchParams(q)))).toBe("VALIDATION");
+    for (const q of ["after=-1", "after=x", "limit=0", "limit=501"])
+      expect(errorCode(await readAccessFeed(db, new URLSearchParams(q)))).toBe("VALIDATION");
   });
 
   test("the journal is append-only", async () => {
     const db = await openTestDb();
     await append(db, "credential.installed");
-    await expect(db.update(accessEvents).set({ type: "x" }).where(eq(accessEvents.seq, 1)).execute()).rejects.toBeDefined();
+    await expect(
+      db.update(accessEvents).set({ type: "x" }).where(eq(accessEvents.seq, 1)).execute(),
+    ).rejects.toBeDefined();
     await expect(db.delete(accessEvents).execute()).rejects.toBeDefined();
     await expect((async () => db.execute(sql`TRUNCATE access_events`))()).rejects.toBeDefined();
     expect(await db.select().from(accessEvents)).toHaveLength(1);

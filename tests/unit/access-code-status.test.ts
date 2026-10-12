@@ -27,8 +27,22 @@ describe("algoPIN status", () => {
     expect(statusOf({ ...base, deletedBefore: "2026-09-28T00:18:00Z" }, NOW)).toBe("previously_deleted");
   });
   test("a delete after issue wins; a real first use clears the earlier-delete warning", () => {
-    expect(statusOf({ ...base, deletedBefore: "2026-09-28T00:18:00Z", deletion: { jobId: 1, state: "completed", jobStatus: 0 } }, NOW)).toBe("deleted");
-    expect(statusOf({ ...base, deletedBefore: "2026-09-28T00:18:00Z", firstUse: { at: "2026-09-28T00:30:00Z", logType: 22, receivedAt: "" } }, NOW)).toBe("active");
+    expect(
+      statusOf(
+        { ...base, deletedBefore: "2026-09-28T00:18:00Z", deletion: { jobId: 1, state: "completed", jobStatus: 0 } },
+        NOW,
+      ),
+    ).toBe("deleted");
+    expect(
+      statusOf(
+        {
+          ...base,
+          deletedBefore: "2026-09-28T00:18:00Z",
+          firstUse: { at: "2026-09-28T00:30:00Z", logType: 22, receivedAt: "" },
+        },
+        NOW,
+      ),
+    ).toBe("active");
   });
   test("no use yet → needs activation within 24 h", () => {
     expect(statusOf(base, NOW)).toBe("needs_activation");

@@ -52,7 +52,11 @@ export function DeviceGlyph({ kind, className }: { kind: string; className?: str
   return (
     <span
       aria-hidden
-      className={cn("inline-flex size-10 shrink-0 items-center justify-center rounded-xl", tint[kind] ?? "bg-muted text-muted-foreground", className)}
+      className={cn(
+        "inline-flex size-10 shrink-0 items-center justify-center rounded-xl",
+        tint[kind] ?? "bg-muted text-muted-foreground",
+        className,
+      )}
     >
       <Icon className="size-5" />
     </span>
@@ -80,7 +84,10 @@ export function EvidenceBadge({ level, className }: { level: string; className?:
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Badge variant="outline" className={cn("cursor-help font-mono text-[10px] tracking-wide", style[level], className)}>
+        <Badge
+          variant="outline"
+          className={cn("cursor-help font-mono text-[10px] tracking-wide", style[level], className)}
+        >
           {level}
         </Badge>
       </TooltipTrigger>
@@ -132,7 +139,9 @@ export function LiveDot({ online, label }: { online?: boolean; label?: string })
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
       <span className="relative flex size-2.5" aria-hidden>
-        {online && <span className="absolute inline-flex size-full animate-ping rounded-full bg-success/60 motion-reduce:animate-none" />}
+        {online && (
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-success/60 motion-reduce:animate-none" />
+        )}
         <span className={cn("relative inline-flex size-2.5 rounded-full", color)} />
       </span>
       {label ?? (online === undefined ? "Status unknown" : online ? "Online" : "Offline")}
@@ -169,10 +178,13 @@ export function RelativeTime({ iso, timeZone = "Asia/Jakarta" }: { iso?: string;
   const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
   const abs = Math.abs(seconds);
   const text =
-    abs < 60 ? rtf.format(seconds, "second")
-    : abs < 3600 ? rtf.format(Math.round(seconds / 60), "minute")
-    : abs < 86400 ? rtf.format(Math.round(seconds / 3600), "hour")
-    : rtf.format(Math.round(seconds / 86400), "day");
+    abs < 60
+      ? rtf.format(seconds, "second")
+      : abs < 3600
+        ? rtf.format(Math.round(seconds / 60), "minute")
+        : abs < 86400
+          ? rtf.format(Math.round(seconds / 3600), "hour")
+          : rtf.format(Math.round(seconds / 86400), "day");
   const full = date.toLocaleString("en-GB", { timeZone, dateStyle: "medium", timeStyle: "short" });
   return (
     <time dateTime={iso} title={full} suppressHydrationWarning>
@@ -215,7 +227,10 @@ const ERROR_HINT: Record<string, string> = {
 export function LoadError({ error }: { error: { code: string; message: string } }) {
   return (
     <div role="alert" className="flex items-start gap-4 rounded-2xl border border-destructive/30 bg-destructive/5 p-5">
-      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
+      <span
+        aria-hidden
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive"
+      >
         <CloudOff className="size-5" />
       </span>
       <div className="flex flex-col gap-1">
