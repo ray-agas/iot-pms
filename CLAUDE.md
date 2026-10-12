@@ -14,7 +14,7 @@ Next.js 16 rules for coding agents (read before writing Next.js code): @AGENTS.m
 - **Plans and progress:** [docs/plans/](docs/plans/).
 
 ## Commands
-- `bun install` · `bun run check` (typecheck + lint + unused code with knip + tests) · `bun run dev` (http://localhost:3000) · `bun run worker`
+- `bun install` · `bun run check` (typecheck + Prettier check + lint + unused code with knip + tests) · `bun run dev` (http://localhost:3000) · `bun run worker`
 - `bun run access:key` (a machine key for the PMS) · `bun run access:harness` (the real API for the PMS's contract suite) · `bun run db:studio` (Drizzle Studio on this database, port 4984) · `bun run dev:reset help`
 
 ## Rules
