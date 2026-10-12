@@ -4,15 +4,18 @@ import { randomBytes } from "node:crypto";
 
 import { asc, eq } from "drizzle-orm";
 
+import { getPinKey } from "@/server/config";
+import { decryptPin } from "@/server/crypto/pin-cipher";
 import { ProviderError } from "@/server/igloohome/errors";
 import type { Db } from "@/server/storage/db";
 import { pins, providerJobs, accessPoints } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
-import { getCredential, revokeCredential } from "@/server/access-platform/credentials";
+import { addAccessPoint, changeWindow, getCredential, revokeCredential } from "@/server/access-platform/credentials";
 
 import {
   DOOR,
   events,
+  KEYPAD,
   fakeIgloohome,
   installedDoor,
   issue,
@@ -221,5 +224,96 @@ describe("giving up", () => {
     expect([last.type, last.data]).toEqual(["credential.revoked", { reason: "lost_pin", how: "end_enforced_by_lock" }]);
     expect(await failed(db)).toEqual([]);
     expect((await db.select().from(accessPoints))[0].status).toBe("revoked");
+  });
+});
+
+// Code review 2 (2026-10-12, H2 and M1): igloohome's 406 "already taken" at the POST gets a new value only for a door that is still
+// being set up, and only while no other access point of the credential has been sent: the custom PIN is the same value on the door and
+// the bed at every moment (the user, 2026-10-12). In every other state the value is kept and the refusal is a counted, spaced-out try.
+// Each new value counts as a try, so a lock that keeps refusing ends in credential.failed instead of a POST every second for ever.
+/** The PIN value live on this device: the newest vault row that is not released (the shared vaultPin reads the first row). */
+async function live(db: Db, deviceId: string) {
+  const rows = (await db.select().from(pins).where(eq(pins.deviceId, deviceId)).orderBy(asc(pins.id))).filter(
+    (p) => p.revokedAt === null,
+  );
+  expect(rows).toHaveLength(1);
+  return decryptPin(rows[0].ciphertext, deviceId, getPinKey()!);
+}
+const taken = () =>
+  new ProviderError("pin_taken", "PIN (••••) is already taken. Please try a different pin", { status: 406 });
+
+describe("igloohome's 'already taken' at the POST, in every state", () => {
+  test("a bed refused as taken keeps the door's value: a counted try, not a new value", async () => {
+    const db = await accessCabin();
+    const { calls, api } = fakeIgloohome(async (n) => {
+      if (n === 2) throw taken(); // the bed's create
+      return { jobId: `job-${n}` };
+    });
+    const id = await installedDoor(db, api);
+    const door = await live(db, DOOR);
+    expect(
+      (await addAccessPoint(db, { id, accessPoint: "bed", actor: "client:pms/scheduler" }, { now: later(60) })).status,
+    ).toBe(202);
+    await tick(db, api, later(61)); // the bed's create: refused
+    expect(calls).toHaveLength(2);
+    expect(await live(db, KEYPAD)).toBe(door); // door = bed
+    expect(await live(db, DOOR)).toBe(door);
+    const bed = (await db.select().from(accessPoints)).find((a) => a.accessPoint === "bed")!;
+    expect(bed).toMatchObject({ failures: 1, nextAction: "create", status: "pending" });
+    expect((await events(db)).filter((e) => e.type === "credential.value_changed")).toEqual([]);
+  });
+
+  test("a window change whose create is refused as taken keeps the installed value", async () => {
+    const db = await accessCabin();
+    const { calls, api } = fakeIgloohome(async (n) => {
+      if (n === 3) throw taken(); // the create after the window change's delete
+      return { jobId: `job-${n}` };
+    });
+    const id = await installedDoor(db, api);
+    const value = await live(db, DOOR);
+    await changeWindow(
+      db,
+      { id, body: { validUntil: "2026-10-05T11:15:00+10:00" }, actor: "client:pms/scheduler" },
+      { now: later(60) },
+    );
+    await tick(db, api, later(61)); // the delete (job-2)
+    await lockAnswers(db, "job-2", 0);
+    await tick(db, api, later(90)); // deleted: the create goes, refused
+    expect(calls).toHaveLength(3);
+    expect(await live(db, DOOR)).toBe(value); // an installed value is final (contract §4.7)
+    const [door] = await db.select().from(accessPoints);
+    expect(door).toMatchObject({ failures: 1, nextAction: "create", status: "updating" });
+    expect((await events(db)).filter((e) => e.type === "credential.value_changed")).toEqual([]);
+  });
+
+  test("a door and a bed not sent yet both take the new value: door = bed", async () => {
+    const db = await accessCabin();
+    const { calls, api } = fakeIgloohome(async (n) => {
+      if (n === 1) throw taken();
+      return { jobId: `job-${n}` };
+    });
+    await issue(db, { accessPoints: ["door", "bed"] });
+    await tick(db, api); // the door's create: refused at once
+    const first = calls[0][2].jobData.pin;
+    expect(await live(db, DOOR)).not.toBe(first);
+    expect(await live(db, KEYPAD)).toBe(await live(db, DOOR));
+  });
+
+  test("a lock that keeps refusing: the first new values go at once, then they wait, and after MAX_FAILURES the access point fails", async () => {
+    const db = await accessCabin();
+    const { calls, api } = fakeIgloohome(async () => {
+      throw taken();
+    });
+    const id = await issue(db);
+    await tick(db, api); // try 1: refused, a new value at once
+    await tick(db, api, later(1)); // try 2: refused, a new value at once
+    await tick(db, api, later(2)); // try 3: refused; from here the new values wait
+    expect(calls).toHaveLength(3);
+    await tick(db, api, later(3)); // the pause is not over
+    expect(calls).toHaveLength(3);
+    for (let i = 1; i <= 20; i++) await tick(db, api, later(i * 400));
+    expect(calls).toHaveLength(6); // MAX_FAILURES tries, then nothing more is sent
+    expect(await status(db, id)).toBe("failed");
+    expect(await failed(db)).toHaveLength(1);
   });
 });
