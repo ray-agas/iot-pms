@@ -317,3 +317,46 @@ describe("igloohome's 'already taken' at the POST, in every state", () => {
     expect(await failed(db)).toHaveLength(1);
   });
 });
+
+// Code review 3 (2026-10-12, M4): a lock's answer 9 ("already on the lock") on a first write that does not get a new value (a bed, or a door whose
+// bed was sent first) is a counted try with the same value, never a delete: deleting a value that is not ours and marking the access point removed
+// would be worse than failing loudly after MAX_FAILURES.
+describe("the lock's answer 9 on a first write, when the value must not change", () => {
+  test("a door whose bed went first: counted, the same value again, nothing deleted, the door not removed", async () => {
+    const db = await accessCabin();
+    let doorWorks = false;
+    const f = fakeIgloohome(async (n) => {
+      const [deviceId] = f.calls[n - 1];
+      if (deviceId === DOOR && !doorWorks) throw new ProviderError("bridge_offline", "Bridge offline", { status: 406 });
+      return { jobId: `job-${n}` };
+    });
+    const { calls, api } = f;
+    await issue(db, { accessPoints: ["door", "bed"] });
+    await tick(db, api); // the door's create is refused: Bridge offline
+    await tick(db, api, later(1)); // the bed goes first (call 2)
+    expect(calls[1][0]).toBe(KEYPAD);
+    await lockAnswers(db, "job-2", 0);
+    doorWorks = true;
+    await tick(db, api, later(40)); // the bed is installed; the door's create goes (call 3)
+    expect(calls[2][0]).toBe(DOOR);
+    await lockAnswers(db, "job-3", 9); // the door's value is on the lock already
+    await tick(db, api, later(80));
+    const door = (await db.select().from(accessPoints)).find((a) => a.accessPoint === "door")!;
+    expect(door).toMatchObject({ status: "pending", nextAction: "create", failures: 1 });
+    expect(calls.every((c) => c[2].jobType === 4)).toBe(true); // creates only: no delete of a value that is not ours
+    expect(await live(db, DOOR)).toBe(await live(db, KEYPAD)); // door = bed
+  });
+
+  test("a bed: counted, the same value again, nothing deleted, the bed not removed", async () => {
+    const db = await accessCabin();
+    const { calls, api } = fakeIgloohome();
+    const id = await installedDoor(db, api);
+    await addAccessPoint(db, { id, accessPoint: "bed", actor: "client:pms/scheduler" }, { now: later(60) });
+    await tick(db, api, later(61)); // the bed's create (call 2)
+    await lockAnswers(db, "job-2", 9);
+    await tick(db, api, later(90));
+    const bed = (await db.select().from(accessPoints)).find((a) => a.accessPoint === "bed")!;
+    expect(bed).toMatchObject({ status: "pending", nextAction: "create", failures: 1 });
+    expect(calls.every((c) => c[2].jobType === 4)).toBe(true);
+  });
+});
