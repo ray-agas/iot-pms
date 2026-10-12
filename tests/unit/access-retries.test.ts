@@ -360,3 +360,34 @@ describe("the lock's answer 9 on a first write, when the value must not change",
     expect(calls.every((c) => c[2].jobType === 4)).toBe(true);
   });
 });
+
+// Step 14, LOW 26: a create the Bridge side refuses (a 406 that is not "already taken") behaves as before the backup ladder: tried again as a new
+// job after a pause; an offline Bridge is not counted as a failure, a lock not linked to the Bridge is.
+describe("a create refused by igloohome with 406", () => {
+  const refusedWith = (code: "bridge_offline" | "lock_not_linked") =>
+    fakeIgloohome(async () => {
+      throw new ProviderError(code, "refused", { status: 406 });
+    });
+
+  test("bridge_offline: not counted, still to create, tried again after a pause", async () => {
+    const db = await accessCabin();
+    const { calls, api } = refusedWith("bridge_offline");
+    await issue(db);
+    await tick(db, api);
+    const [point] = await db.select().from(accessPoints);
+    expect(point).toMatchObject({ failures: 0, nextAction: "create", status: "pending" });
+    expect(point.nextTryAt).not.toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+
+  test("lock_not_linked: a counted failure, still to create, tried again after a pause", async () => {
+    const db = await accessCabin();
+    const { calls, api } = refusedWith("lock_not_linked");
+    await issue(db);
+    await tick(db, api);
+    const [point] = await db.select().from(accessPoints);
+    expect(point).toMatchObject({ failures: 1, nextAction: "create", status: "pending" });
+    expect(point.nextTryAt).not.toBeNull();
+    expect(calls).toHaveLength(1);
+  });
+});

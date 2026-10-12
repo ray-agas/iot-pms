@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import { eq } from "drizzle-orm";
 
-import { pinsByCabin } from "@/server/application/stay-pins";
+import { cabinHeading, cutNote, pinsByCabin } from "@/server/application/stay-pins";
 import type { Db } from "@/server/storage/db";
 import { accessPoints, cabins } from "@/server/storage/schema";
 import { revokeCredential } from "@/server/access-platform/credentials";
@@ -165,6 +165,28 @@ describe("PINs by cabin, then booking code", () => {
     expect((await pinsByCabin(db, { q: "AAA111" })).cabins).toHaveLength(1);
   });
 
+  test("a % or _ in what is typed is no wildcard in the cabin code either, and the exact cabin code is found, in any case (step 14, LOW 27)", async () => {
+    const db = await world();
+    await issue(db, { label: "AAA111" }); // the API refuses a label holding % or _, so the cabin code column is where a wildcard could still bite
+    for (const q of ["SYD01-C%", "SYD01_C01", "%C01", "SYD01-C0_"])
+      expect((await pinsByCabin(db, { q })).cabins).toEqual([]);
+    expect((await pinsByCabin(db, { q: "SYD01-C01" })).cabins).toHaveLength(1);
+    expect((await pinsByCabin(db, { q: "syd01-c01" })).cabins).toHaveLength(1);
+  });
+
+  test("a NUL byte in what is typed finds nothing and is not an error (step 14, LOW 30)", async () => {
+    const db = await world();
+    await issue(db, { label: "AAA111" });
+    expect((await pinsByCabin(db, { q: "AAA\u0000111" })).cabins).toHaveLength(1); // the NUL is dropped
+    expect((await pinsByCabin(db, { q: "\u0000" })).cabins).toHaveLength(1); // nothing left to search: all
+  });
+
+  test("a limit of 0 still says there were PINs it did not show (step 14, LOW 29)", async () => {
+    const db = await world();
+    await issue(db, { label: "AAA111" });
+    expect(await pinsByCabin(db, { limit: 0 })).toEqual({ cabins: [], truncated: true });
+  });
+
   test("says when it shows only the newest PINs", async () => {
     const db = await world();
     await issue(db, { label: "AAA111", holderRef: "res_1" });
@@ -194,5 +216,19 @@ describe("PINs by cabin, then booking code", () => {
     const { cabins: shown } = await pinsByCabin(db);
     expect(shown).toHaveLength(2);
     expect(shown.flatMap((c) => c.bookings.map((b) => b.bookingCode)).sort()).toEqual(["AAA111", "CCC333"]);
+  });
+});
+
+describe("the PINs page's words (step 14, LOW 17, 28)", () => {
+  test("a cabin without a code is told apart by its number", () => {
+    expect(cabinHeading({ cabinId: 7, cabinName: "Cabin 01", cabinCode: "SYD01-C01" })).toBe("Cabin 01 · SYD01-C01");
+    expect(cabinHeading({ cabinId: 7, cabinName: "Cabin 01", cabinCode: "" })).toBe("Cabin 01 · no code (cabin #7)");
+  });
+
+  test("a cut list says to type more of the code while searching, and to search otherwise", () => {
+    expect(cutNote(undefined)).toBe(
+      "Showing the newest 200 PINs. Search by booking code or cabin code to find an older one.",
+    );
+    expect(cutNote("AAA")).toBe("Showing the newest 200 PINs. Type more of the code to narrow the search.");
   });
 });

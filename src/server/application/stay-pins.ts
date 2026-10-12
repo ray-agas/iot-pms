@@ -42,6 +42,14 @@ export interface CabinPins {
 
 const LIMIT = 200; // ponytail: the newest 200 PINs, and the page says so; page or filter by date once a site holds more
 
+/** A cabin's heading on the PINs page. */
+export const cabinHeading = (c: { cabinId: number; cabinName: string; cabinCode: string }) =>
+  `${c.cabinName} · ${c.cabinCode}`;
+
+/** What the PINs page says when the list was cut. */
+export const cutNote = (_q: string | undefined) =>
+  "Showing the newest 200 PINs. Search by booking code or cabin code to find an older one.";
+
 /** `s` as a LIKE pattern that matches exactly `s`: % and _ are not wildcards and a trailing backslash is not an error. */
 const exactly = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 

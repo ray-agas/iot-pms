@@ -31,7 +31,7 @@ describe("resetCabins", () => {
       credentials: 1,
       accessPoints: 1,
       pins: 1,
-      events: expect.any(Number),
+      eventsKept: expect.any(Number),
       devicesUnassigned: devices.filter((d) => d.cabinId !== null).length,
     });
     expect(await listCabins(db)).toEqual(cabinsBefore); // nothing changed yet
@@ -73,7 +73,7 @@ describe("resetCabins", () => {
 
     const plan = await resetCabins(db, "cli");
 
-    expect(plan.events).toBe(before.events.length); // said in the plan, not deleted
+    expect(plan.eventsKept).toBe(before.events.length); // said in the plan as kept, not deleted
     expect(await feed()).toEqual(before);
   });
 });

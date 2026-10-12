@@ -97,6 +97,13 @@ export function inSiteOrder(rows: CabinSummary[]): CabinSummary[] {
   return groupBySite(rows).flatMap((g) => g.rows);
 }
 
+/** One page of the rows (`page` as typed: 1-based), in site order. */
+export function pageOf(rows: CabinSummary[], page: number) {
+  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  const at = Math.min(pages, Math.max(1, page || 1));
+  return { page: at, pages, shown: inSiteOrder(rows).slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE) };
+}
+
 /** Watch list from the URL: known, numeric cabin ids, first `max` only, sorted (a stable cache key). */
 export function parseWatch(value: string | undefined, known: number[], max: number): number[] {
   const ids = (value ?? "")

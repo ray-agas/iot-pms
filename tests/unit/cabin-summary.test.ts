@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 
-import { filterCabins, groupBySite, inSiteOrder, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
+import {
+  type CabinSummary,
+  filterCabins,
+  groupBySite,
+  inSiteOrder,
+  PAGE_SIZE,
+  pageOf,
+  parseWatch,
+  sitesOf,
+  summarize,
+} from "@/lib/cabin-summary";
 import type { DeviceGroupView } from "@/server/application/dashboard";
 
 // Compact Devices rows (plan F7b): summary, filters and the watch list.
@@ -106,5 +116,21 @@ describe("cabins by site", () => {
   });
   test("in site order before it is cut into pages: each site's cabins together, the list's order kept inside a site (code review R1–R7)", () => {
     expect(inSiteOrder(rows).map((r) => r.id)).toEqual(["cabin-2", "cabin-1", "cabin-3", "no-cabin"]);
+  });
+});
+
+describe("pageOf (step 14, LOW 31, 32): the rows of one page, in site order", () => {
+  const many = Array.from({ length: PAGE_SIZE + 3 }, (_, i) => ({ id: `c${i}`, site: "S" }) as unknown as CabinSummary);
+  test("cuts the list into pages and says how many there are", () => {
+    expect(pageOf(many, 1)).toMatchObject({ page: 1, pages: 2 });
+    expect(pageOf(many, 1).shown).toHaveLength(PAGE_SIZE);
+    expect(pageOf(many, 2).shown).toHaveLength(3);
+  });
+  test("a page that is not a whole number in range is the nearest page: 1.5 is 1, 0 and NaN are 1, 99 is the last", () => {
+    expect(pageOf(many, 1.5).page).toBe(1);
+    expect(pageOf(many, 0).page).toBe(1);
+    expect(pageOf(many, Number.NaN).page).toBe(1);
+    expect(pageOf(many, 99).page).toBe(2);
+    expect(pageOf([], 3)).toMatchObject({ page: 1, pages: 1, shown: [] });
   });
 });
