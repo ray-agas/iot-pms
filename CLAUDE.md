@@ -30,6 +30,16 @@ Next.js 16 rules for coding agents (read before writing Next.js code): @AGENTS.m
 - **No new architecture pattern** (a broker, CQRS, microservices, another service) without an explicit request and a recorded reason.
 - **Commits:** `type(scope): what — why` (feat, fix, refactor, test, docs, chore); the wiki's changelog is built from them. Commit only when asked; never push unless asked. Change only this repo unless asked.
 
+## Design rules
+- **YAGNI decides whether to build.** No abstraction (an interface, a factory, a config option, a layer, a package) without a second user of it or an outside system that needs it. Write the plain version first; extract when the second case is real, and record why in `docs/ai-context.md`.
+- **SOLID shapes what is built.**
+  - **Single responsibility:** one reason to change per function and module. A route or page reads the request and calls one use case in `src/server/application/`.
+  - **Open/closed:** add a new case by adding code (a new consumer, job, event, stage), not by editing every caller.
+  - **Liskov:** a fake or an adapter behaves like the real thing, and the contract tests prove it. The fake igloohome used in tests is held to the recorded evidence (DOC, API, HW).
+  - **Interface segregation:** a module shows a small `index.ts`; a caller imports only what it uses.
+  - **Dependency inversion:** the domain imports nothing; use cases reach igloohome and the database through the adapter and storage layers, and vendor words stay in the igloohome adapter.
+- **Formatting is Prettier's** (`bun run format`; `bun run check` runs `prettier --check`). Never format by hand or argue about style. A formatting-only commit goes into `.git-blame-ignore-revs`. Prettier moves a trailing comment when it wraps a line: keep `language-allow(...)` and `@ts-expect-error` on the line they cover and run `bun run check`.
+
 ## Done means
 1. `bun run check` passes.
 2. `docs/ai-context.md` is updated in the same commit if a decision, an invariant or an open gap changed.
