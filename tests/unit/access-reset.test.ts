@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 
 import { listManaged, listCabins } from "@/server/application/device-registry";
 import { accessCredentials, accessEvents, accessKeys, accessPoints, pins, providerJobs } from "@/server/storage/schema";
+import { readAccessFeed } from "@/server/access-platform/journal";
 import { cabinResetPlan, resetCabins } from "@/server/access-platform/reset";
 import { createKey } from "@/server/access-platform/keys";
 
@@ -47,13 +48,29 @@ describe("resetCabins", () => {
     await resetCabins(db, "cli");
 
     expect(await listCabins(db)).toEqual([]);
-    for (const table of [accessCredentials, accessPoints, accessEvents, pins])
-      expect(await db.select().from(table)).toEqual([]);
+    for (const table of [accessCredentials, accessPoints, pins]) expect(await db.select().from(table)).toEqual([]);
     const devicesAfter = await listManaged(db);
     expect(devicesAfter.map((d) => [d.deviceId, d.kind, d.role, d.status, d.cabinId])).toEqual(
       devicesBefore.map((d) => [d.deviceId, d.kind, d.role, d.status, null]),
     );
     expect((await db.select().from(providerJobs)).length).toBe(jobsBefore);
     expect((await db.select().from(accessKeys)).length).toBe(1);
+  });
+
+  // The journal is never deleted (the user, 2026-10-12): the PMS holds a position in it and the epoch names it, so a reset that
+  // emptied it would make the PMS stop reading ("the journal started over") on the next poll.
+  test("keeps the event journal whole: the same events, the same numbers, the same epoch", async () => {
+    const db = await accessCabin();
+    const { api } = fakeIgloohome();
+    await installedDoor(db, api);
+    const feed = async () =>
+      (await readAccessFeed(db, new URLSearchParams())).body as { events: { seq: number; id: string }[]; epoch: string | null };
+    const before = await feed();
+    expect(before.events.length).toBeGreaterThan(0);
+
+    const plan = await resetCabins(db, "cli");
+
+    expect(plan.events).toBe(before.events.length); // said in the plan, not deleted
+    expect(await feed()).toEqual(before);
   });
 });
