@@ -1,0 +1,12 @@
+# Generated, vendored or prose: Prettier formats code only.
+node_modules
+.next
+dist
+coverage
+var
+db/migrations
+docs
+*.md
+bun.lock
+*.tsbuildinfo
+next-env.d.ts
