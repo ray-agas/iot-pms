@@ -196,9 +196,14 @@ async function settle({ db, now }: TickDeps): Promise<number> {
         await tx.update(pins).set({ revokedAt: now, revokedBy: WORKER_ACTOR }).where(eq(pins.id, current.pinId));
         await finishRevokeIfDone(tx, current.credentialId, now, "removed");
       } else {
-        // Again: the same action (a write, or a delete while revoking or after an unknown write under a revoke); a
-        // "taken" value on the bed or during a change is cleared by deleting it first.
-        const next = isWrite && current.status !== "revoking" && outcome !== "taken" ? "create" : "delete";
+        // Again: the same action (a write, or a delete while revoking or after an unknown write under a revoke). A "taken" value
+        // during a change is cleared by deleting it first (the access point is "updating": the delete is followed by the write). A
+        // "taken" value on a first write that must keep its value (a bed, a door whose bed went first) is tried again as it is, counted:
+        // a delete would remove a value that is not ours and `deleted()` would then mark the pending access point removed (review 3, M4).
+        const next =
+          isWrite && current.status !== "revoking" && (outcome !== "taken" || current.status === "pending")
+            ? "create"
+            : "delete";
         await again(
           tx,
           current,
@@ -238,12 +243,10 @@ async function again(
 }
 
 /**
- * A new value for a door still being set up, after the lock answered 9 on a first write (not a check: the value is on that lock already,
- * but not ours, a PIN made outside Access Platform) or igloohome refused the POST as 406 "already taken". Sibling access points not sent
- * yet take it too, so door and bed keep the same value. Callers use it only when `mayTakeNewValue`: the custom PIN is the same value on the
- * door and the bed at every moment (the user, 2026-10-12), so a value already on a lock is never changed here.
+ * True for a door still being set up whose siblings (the bed) have not been sent: only then may its value change without splitting door and
+ * bed. A sibling that is already sent, installed or failed (e.g. a bed whose lock storage is full) blocks it: the door then keeps its value
+ * and takes the counted retry, so it ends in credential.failed after MAX_FAILURES instead of getting a value the bed does not have.
  */
-/** True for a door still being set up whose siblings (the bed) have not been sent: only then may its value change without splitting door and bed. */
 async function mayTakeNewValue(tx: Db, ap: typeof accessPoints.$inferSelect): Promise<boolean> {
   if (ap.status !== "pending" || ap.accessPoint !== "door") return false;
   const siblings = await tx
@@ -259,6 +262,12 @@ async function mayTakeNewValue(tx: Db, ap: typeof accessPoints.$inferSelect): Pr
   return siblings.every((a) => a.status === "pending" && a.nextAction === "create" && a.lastJobId === null);
 }
 
+/**
+ * A new value for a door still being set up, after the lock answered 9 on a first write (not a check: the value is on that lock already,
+ * but not ours, a PIN made outside Access Platform) or igloohome refused the POST as 406 "already taken". Sibling access points not sent
+ * yet take it too, so door and bed keep the same value. Callers use it only when `mayTakeNewValue`: the custom PIN is the same value on the
+ * door and the bed at every moment (the user, 2026-10-12), so a value already on a lock is never changed here.
+ */
 async function newValue(tx: Db, ap: typeof accessPoints.$inferSelect, now: Date) {
   const key = getPinKey();
   const [credential] = await tx.select().from(accessCredentials).where(eq(accessCredentials.id, ap.credentialId));
