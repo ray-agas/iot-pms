@@ -111,7 +111,7 @@ Used at online check-in (FR-302 step 3). Creates the credential on the door.
 - **Same ID, same body:** `200` with the current state; nothing is repeated.
 - **Same ID, different body:** `409 CREDENTIAL_CONFLICT`.
 - **Access Platform generates the value** (D5): 6 random digits, not easy to guess, and not already taken on any access point of that cabin. It checks the bed lock too, so adding the bed later can't collide.
-- **Cabin offline:** Access Platform keeps retrying the standard PIN. If the cabin is still offline 30 minutes before `validFrom` (or already inside the window), it issues an offline PIN instead (§4.9).
+- **Lock not reachable:** Access Platform keeps retrying the standard PIN. From 30 minutes before `validFrom` (or inside the window), it issues an offline PIN instead (§4.9) when the standard PIN can't reach the lock through the cabin's gateway: the cabin has no gateway, its link is `offline`, its link is `unknown` and the window has begun, or the lock refused the standard PIN for good (retries used up, lock storage full, or the outcome never confirmed). Only if no offline PIN is possible either does `credential.failed` follow (§7.2).
 
 ### 4.4 `PUT /credentials/{credentialId}/access-points/{accessPoint}`: add the bed lock
 Used when the extra bed is bought (FR-702). No body. The **same value** goes onto the `bed` access point, valid **from now until the credential's `validUntil`**.
@@ -191,7 +191,8 @@ PMS reads it again only when the Access Platform emits `credential.value_changed
 **"Active" is not a status here.** Whether a PIN is live is PMS's rule (FR-502: installed, and `effectiveFrom` passed). PMS computes it and emits its own `PinActivated`. (The Access Platform's own staff screens show an "Active" label that they work out from the time window, for people to read; it is not a status in this API.)
 
 ### 4.9 Offline PIN (backup when the cabin is offline)
-- **When:** Access Platform uses it only when a standard PIN can't reach the lock in time (§4.3), or when the bed is bought while the cabin is offline. Never in advance, and never alongside a standard PIN on the same access point, so FR-504's "one valid door PIN" still holds.
+- **When:** Access Platform uses it only when a standard PIN can't reach the lock through the cabin's gateway in time (§4.3: no gateway, link offline, link unknown once the window has begun, or the lock refused the standard PIN for good), or when the bed is bought while the cabin is offline. Never in advance, and never alongside a standard PIN that the guest was given on the same access point, so FR-504's "one valid door PIN" still holds. If the standard PIN's outcome was never confirmed, its value may still sit on the lock until the window ends; the guest is given only the offline PIN.
+- **Only some locks:** door locks and the EK2X keypad (HW). A lock that refuses an offline PIN ends in `credential.failed` (§7.2).
 - **Limits PMS and the guest will see** (DOC, HW; shown on purpose in the showcase):
 
 | Limit | Effect |
@@ -297,11 +298,13 @@ New values may be added (§5.2 versioning); the PMS must treat an unknown one as
 
 | `reason` | Meaning | What the Access Platform already did |
 |---|---|---|
-| `LOCK_UNREACHABLE` | Offline, and no offline PIN was possible | Retried the standard PIN; tried an offline PIN |
-| `OFFLINE_WINDOW_TOO_SHORT` | Offline, and the window holds no whole hour (§4.9) | Retried the standard PIN until the window began |
-| `LOCK_STORAGE_FULL` | The lock has no room for another PIN | Nothing; needs a person |
-| `UNCONFIRMED` | The lock never confirmed; the outcome is unknown | Re-checked, then gave up and raised an internal alert |
-| `PROVIDER_ERROR` | Any other vendor failure | Retried a bounded number of times |
+| `LOCK_UNREACHABLE` | No gateway, link offline, or link never reported once the window began, and no offline PIN was possible | Retried the standard PIN; tried an offline PIN |
+| `OFFLINE_WINDOW_TOO_SHORT` | The standard PIN could not reach the lock (any cause), and the window holds no whole hour (§4.9) | Retried the standard PIN until the window began |
+| `LOCK_STORAGE_FULL` | The lock has no room for another PIN, and no offline PIN was possible | Tried an offline PIN (INF: it needs no room on the lock); needs a person if that failed too |
+| `UNCONFIRMED` | The lock never confirmed; the outcome is unknown, and no offline PIN was possible | Re-checked, tried an offline PIN, then gave up and raised an internal alert |
+| `PROVIDER_ERROR` | Any other vendor failure, and no offline PIN was possible | Retried a bounded number of times; tried an offline PIN |
+
+Each reason ends the ladder: the standard PIN first, then the offline PIN (§4.9), then `credential.failed`. The reason is the standard PIN's own, except `OFFLINE_WINDOW_TOO_SHORT`, which wins whenever the window is what rules the offline PIN out.
 
 PMS's reaction to `credential.failed` is the "PIN fails at the door" ladder (FR-505), which is out of the first slice. In the slice, PMS sends an ops alert email.
 
