@@ -14,6 +14,7 @@ export type ProviderErrorCode =
   | "not_found"
   | "bridge_offline"
   | "lock_not_linked"
+  | "pin_taken"
   | "not_acceptable"
   | "data_integrity"
   | "unsupported"
@@ -65,6 +66,8 @@ export function toProviderError(status: number, body: unknown, retryAfterHeader?
       return new ProviderError("not_found", withText("Not found"), { status });
     case 406:
       // Documented strings: "Unable to contact bridge as it appears to be offline", "Lock is not linked to bridge".
+      // A re-sent PIN: igloohome's cloud refuses it at the POST, the lock is not asked (EXP-20260926-03, EXP-20260929-01).
+      if (lower.includes("already taken")) return new ProviderError("pin_taken", text, { status });
       if (lower.includes("offline")) return new ProviderError("bridge_offline", text, { status });
       if (lower.includes("not linked")) return new ProviderError("lock_not_linked", text, { status });
       return new ProviderError("not_acceptable", withText("Not acceptable"), { status });

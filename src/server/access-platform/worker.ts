@@ -314,6 +314,17 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
     busy.add(bridgeId);
     const result = await submitPinJob({ kind, deviceId: row.ap.deviceId, decision, jobData, actor: WORKER_ACTOR, api, db, now });
     const attempts = row.ap.attempts + 1;
+    if (kind === "pin_create" && !result.ok && result.code === "pin_taken") {
+      // The value is already there or was just sent (a check after an unanswered job, EXP-20260929-01), and sending it again cannot
+      // be accepted: a new value, sent at once. Not a failure; a PIN that did land stays unknown to us and ends with its window.
+      await db.transaction(async (t) => {
+        const tx = t as unknown as Db;
+        await tx.update(accessPoints).set({ lastJobId: result.id, attempts }).where(eq(accessPoints.id, row.ap.id));
+        await newValue(tx, row.ap, now);
+      });
+      sent++;
+      continue;
+    }
     const refused = !result.ok && result.status !== undefined; // igloohome answered no: the job did not run
     // An offline Bridge is not counted: the offline PIN and sweepStuck handle it. Any other refusal is.
     const counted = refused && result.code !== "bridge_offline";

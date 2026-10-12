@@ -45,7 +45,7 @@ describe("an unknown outcome is checked, never guessed", () => {
   // The showcase, 9 Oct (SGAH2H): the Bridge dropped off Wi-Fi after the first send, so the lock's answer never came. The check re-sent the same
   // value and igloohome's cloud refused it at the POST with 406 "already taken" (EXP-20260929-01: it cannot prove "installed"). The worker
   // counted that as a failure and re-sent the same value every time, so the guest never had a PIN.
-  test("the check is refused at the POST as 'already taken': that is not a failure; the access point gets a new PIN at once", async () => {
+  test("the check is refused at the POST as 'already taken': the refusal is not counted; the access point gets a new PIN at once", async () => {
     const db = await accessCabin();
     const { calls, api } = fakeIgloohome(async (n) => {
       if (n === 2) throw new ProviderError("pin_taken", "PIN (••••) is already taken. Please try a different pin", { status: 406 });
@@ -56,7 +56,7 @@ describe("an unknown outcome is checked, never guessed", () => {
     await tick(db, api, later(130)); // the job window is over: the same value once more, refused
     expect(calls[1][2].jobData.pin).toBe(calls[0][2].jobData.pin);
     const [point] = await db.select().from(accessPoints);
-    expect(point).toMatchObject({ failures: 0, nextAction: "create", status: "pending" });
+    expect(point).toMatchObject({ failures: 1, nextAction: "create", status: "pending" }); // the one unconfirmed try; the refusal adds none
     await tick(db, api, later(131));
     expect(calls).toHaveLength(3);
     expect(calls[2][2].jobData.pin).not.toBe(calls[0][2].jobData.pin); // a new value
