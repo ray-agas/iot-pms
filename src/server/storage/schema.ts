@@ -413,15 +413,20 @@ export const accessPoints = pgTable(
  * The Access Platform journal (docs/contracts/access-platform-v1.md §5): events for Bobobox PMS, written in the same transaction as the change
  * and never changed or deleted (a trigger refuses it). Never holds a PIN value. PMS reads it with GET /events?after=.
  */
-export const accessEvents = pgTable("access_events", {
-  seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
-  id: text("id").notNull().unique("access_events_id_key"), // evt_<uuid>; PMS dedupes by it
-  type: text("type").notNull(),
-  credentialId: uuid("credential_id"),
-  cabinCode: text("cabin_code"),
-  data: jsonb("data").$type<Record<string, unknown>>().notNull(),
-  occurredAt: ts("occurred_at").notNull(),
-});
+export const accessEvents = pgTable(
+  "access_events",
+  {
+    seq: bigint("seq", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    id: text("id").notNull().unique("access_events_id_key"), // evt_<uuid>; PMS dedupes by it
+    type: text("type").notNull(),
+    credentialId: uuid("credential_id"),
+    cabinCode: text("cabin_code"),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    occurredAt: ts("occurred_at").notNull(),
+  },
+  // The journal only grows: the PINs page counts a credential's door uses by (credential_id, type).
+  (t) => [index("access_events_credential_type_idx").on(t.credentialId, t.type)],
+);
 
 /** Read positions of the Access Platform worker, e.g. "webhooks" = the last webhook_events id it has read (plan step 7). */
 export const accessCursors = pgTable("access_cursors", {

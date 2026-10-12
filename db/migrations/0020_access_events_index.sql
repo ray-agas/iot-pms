@@ -1,0 +1,1 @@
+CREATE INDEX "access_events_credential_type_idx" ON "access_events" USING btree ("credential_id","type");

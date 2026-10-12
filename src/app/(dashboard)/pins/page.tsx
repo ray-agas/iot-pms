@@ -33,7 +33,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 // PMS's (or, in an emergency, the PIN vault's on the Access page).
 export default async function PinsPage({ searchParams }: { searchParams: Promise<Params> }) {
   const q = one((await searchParams).q);
-  const cabins = await pinsByCabin(undefined, { q, pmsAdminUrl: getPmsAdminUrl() });
+  const { cabins, truncated } = await pinsByCabin(undefined, { q, pmsAdminUrl: getPmsAdminUrl() });
 
   return (
     <div className="flex flex-col gap-6">
@@ -49,14 +49,20 @@ export default async function PinsPage({ searchParams }: { searchParams: Promise
 
       <FilterBar placeholder="Booking code or cabin code" selects={[]} />
 
+      {truncated && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Showing the newest 200 PINs. Search by booking code or cabin code to find an older one.
+        </p>
+      )}
+
       {cabins.length === 0 ? (
         <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
           {q ? "No PIN for this code." : "No PINs yet."}
         </p>
       ) : (
         cabins.map((c) => (
-          <section key={c.cabinCode} aria-labelledby={`cabin-${c.cabinCode}`} className="flex flex-col gap-3">
-            <h2 id={`cabin-${c.cabinCode}`} className="font-semibold">
+          <section key={c.cabinId} aria-labelledby={`cabin-${c.cabinId}`} className="flex flex-col gap-3">
+            <h2 id={`cabin-${c.cabinId}`} className="font-semibold">
               {c.cabinName} · {c.cabinCode}
               {c.siteName && <span className="ml-2 text-sm font-normal text-muted-foreground">{c.siteName}</span>}
             </h2>

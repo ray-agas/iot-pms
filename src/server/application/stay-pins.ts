@@ -32,6 +32,7 @@ export interface StayPin {
 }
 
 export interface CabinPins {
+  cabinId: number; // a cabin has one group, even without a code
   cabinCode: string;
   cabinName: string;
   siteName?: string;
@@ -39,15 +40,26 @@ export interface CabinPins {
   bookings: { bookingCode: string; pmsUrl?: string; pins: StayPin[] }[];
 }
 
-const LIMIT = 200; // ponytail: the newest 200 PINs; page or filter by date once a site holds more
+const LIMIT = 200; // ponytail: the newest 200 PINs, and the page says so; page or filter by date once a site holds more
 
-/** The newest PINs, grouped by cabin (by site, then cabin code) and booking code (newest first). `q`: a booking or cabin code. */
-export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: string } = {}): Promise<CabinPins[]> {
+/** `s` as a LIKE pattern that matches exactly `s`: % and _ are not wildcards and a trailing backslash is not an error. */
+const exactly = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+
+/**
+ * The newest PINs, grouped by cabin (by site, then cabin code) and booking code (newest first). `q`: a booking or cabin code, as
+ * typed. At most `limit` PINs (200); `truncated` says there were more.
+ */
+export async function pinsByCabin(
+  db?: Db,
+  opts: { q?: string; pmsAdminUrl?: string; limit?: number } = {},
+): Promise<{ cabins: CabinPins[]; truncated: boolean }> {
+  const limit = opts.limit ?? LIMIT;
   const d = db ?? (await getDb());
   const q = opts.q?.trim();
   const rows = await d
     .select({
       c: accessCredentials,
+      cabinId: cabins.id,
       cabinCode: cabins.cabinCode,
       cabinName: cabins.name,
       siteName: cabins.siteName,
@@ -55,10 +67,12 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
     })
     .from(accessCredentials)
     .innerJoin(cabins, eq(cabins.id, accessCredentials.cabinId))
-    .where(q ? or(ilike(accessCredentials.label, q), ilike(cabins.cabinCode, q)) : undefined)
+    .where(q ? or(ilike(accessCredentials.label, exactly(q)), ilike(cabins.cabinCode, exactly(q))) : undefined)
     .orderBy(desc(accessCredentials.createdAt))
-    .limit(LIMIT);
-  if (rows.length === 0) return [];
+    .limit(limit + 1);
+  const truncated = rows.length > limit;
+  rows.length = Math.min(rows.length, limit);
+  if (rows.length === 0) return { cabins: [], truncated: false };
   const ids = rows.map((r) => r.c.id);
   const aps = await d
     .select()
@@ -73,17 +87,18 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
     .groupBy(accessEvents.credentialId, point);
   const usesOf = (id: string, ap: string) => uses.find((u) => u.credentialId === id && u.accessPoint === ap)?.n ?? 0;
 
-  const byCabin = new Map<string, CabinPins>();
+  const byCabin = new Map<number, CabinPins>();
   for (const r of rows) {
     const cabinCode = r.cabinCode ?? "";
-    const cabin = byCabin.get(cabinCode) ?? {
+    const cabin = byCabin.get(r.cabinId) ?? {
+      cabinId: r.cabinId,
       cabinCode,
       cabinName: r.cabinName,
       siteName: r.siteName ?? undefined,
       timeZone: r.timeZone ?? "UTC",
       bookings: [],
     };
-    byCabin.set(cabinCode, cabin);
+    byCabin.set(r.cabinId, cabin);
     let booking = cabin.bookings.find((b) => b.bookingCode === r.c.label);
     if (!booking)
       cabin.bookings.push(
@@ -112,9 +127,13 @@ export async function pinsByCabin(db?: Db, opts: { q?: string; pmsAdminUrl?: str
       })),
     });
   }
-  return [...byCabin.values()].sort(
-    (a, b) => (a.siteName ?? "~").localeCompare(b.siteName ?? "~") || a.cabinCode.localeCompare(b.cabinCode),
+  const cabinsShown = [...byCabin.values()].sort(
+    (a, b) =>
+      (a.siteName ?? "~").localeCompare(b.siteName ?? "~") ||
+      a.cabinCode.localeCompare(b.cabinCode) ||
+      a.cabinId - b.cabinId,
   );
+  return { cabins: cabinsShown, truncated };
 }
 
 /** The booking's reservations on the PMS admin website. The site code is the cabin code's start (glossary: SITE-C + number). */

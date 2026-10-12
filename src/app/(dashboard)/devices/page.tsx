@@ -12,7 +12,7 @@ import { CabinList } from "@/components/cabin-list";
 import { Button } from "@/components/ui/button";
 import { DeviceGlyph, EvidenceBadge, LoadError, RelativeTime } from "@/components/visuals";
 import { KIND_LABEL } from "@/lib/device-kinds";
-import { filterCabins, groupBySite, PAGE_SIZE, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
+import { filterCabins, groupBySite, inSiteOrder, PAGE_SIZE, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
 import { auth } from "@/auth";
 import { callerOf } from "@/server/application/scopes";
 import { getTopology, latestEventByDevice } from "@/server/application/dashboard";
@@ -76,7 +76,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
   });
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const page = Math.min(pages, Math.max(1, Number(one(params.page)) || 1));
-  const shown = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const shown = inSiteOrder(filtered).slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE); // site order first: a site's cabins are not scattered over the pages
   const watchedRooms = (topology.data?.cabins ?? []).filter(
     (r) => r.cabinId !== undefined && watched.includes(r.cabinId),
   );

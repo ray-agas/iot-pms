@@ -168,8 +168,17 @@ describe("PINs by cabin, then booking code", () => {
   test("says when it shows only the newest PINs", async () => {
     const db = await world();
     await issue(db, { label: "AAA111", holderRef: "res_1" });
-    await issue(db, { label: "BBB222", holderRef: "res_2" }, later(60));
-    await issue(db, { label: "CCC333", holderRef: "res_3" }, later(120));
+    await issue(db, { label: "BBB222", holderRef: "res_2", cabinCode: "SYD01-C02" }, later(60));
+    await issue(
+      db,
+      {
+        label: "CCC333",
+        holderRef: "res_3",
+        validFrom: "2026-10-05T15:00:00+10:00",
+        validUntil: "2026-10-06T11:15:00+10:00",
+      },
+      later(120),
+    );
     const two = await pinsByCabin(db, { limit: 2 });
     expect(two.truncated).toBe(true);
     expect(two.cabins.flatMap((c) => c.bookings.map((b) => b.bookingCode)).sort()).toEqual(["BBB222", "CCC333"]);

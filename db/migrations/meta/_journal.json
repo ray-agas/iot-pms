@@ -141,6 +141,13 @@
       "when": 1790980898400,
       "tag": "0019_users_password_moved",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1791792825838,
+      "tag": "0020_access_events_index",
+      "breakpoints": true
     }
   ]
 }

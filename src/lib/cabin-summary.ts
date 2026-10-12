@@ -92,6 +92,11 @@ export function groupBySite(rows: CabinSummary[]): { site: string; rows: CabinSu
   return sitesOf(rows).map((site) => ({ site, rows: rows.filter((r) => r.site === site) }));
 }
 
+/** The rows in site order (sitesOf's order; the list's order inside a site): cut into pages after this, a site's cabins stay together. */
+export function inSiteOrder(rows: CabinSummary[]): CabinSummary[] {
+  return groupBySite(rows).flatMap((g) => g.rows);
+}
+
 /** Watch list from the URL: known, numeric cabin ids, first `max` only, sorted (a stable cache key). */
 export function parseWatch(value: string | undefined, known: number[], max: number): number[] {
   const ids = (value ?? "")
