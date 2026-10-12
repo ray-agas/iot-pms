@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { randomBytes } from "node:crypto";
 
 import { listManaged, listCabins } from "@/server/application/device-registry";
-import { accessCredentials, accessEvents, accessKeys, accessPoints, pins, providerJobs } from "@/server/storage/schema";
+import { accessCredentials, accessKeys, accessPoints, pins, providerJobs } from "@/server/storage/schema";
 import { readAccessFeed } from "@/server/access-platform/journal";
 import { cabinResetPlan, resetCabins } from "@/server/access-platform/reset";
 import { createKey } from "@/server/access-platform/keys";
@@ -64,7 +64,10 @@ describe("resetCabins", () => {
     const { api } = fakeIgloohome();
     await installedDoor(db, api);
     const feed = async () =>
-      (await readAccessFeed(db, new URLSearchParams())).body as { events: { seq: number; id: string }[]; epoch: string | null };
+      (await readAccessFeed(db, new URLSearchParams())).body as {
+        events: { seq: number; id: string }[];
+        epoch: string | null;
+      };
     const before = await feed();
     expect(before.events.length).toBeGreaterThan(0);
 

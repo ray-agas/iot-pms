@@ -10,9 +10,9 @@ import { openPostgres, type Db } from "@/server/storage/db";
 const HELP = `bun run dev:reset <stage> [--yes]        Access Platform, development only
 
 Stages (all need --yes):
-  cabins   Deletes every cabin and every credential record (access points, vault PINs, the event journal, link
-           states). Keeps the devices (without a cabin), the igloohome account, job and webhook history, the machine
-           keys; event numbers carry on, so the PMS's feed position stays valid. Then, in bobobox-pms:
+  cabins   Deletes every cabin and every credential record (access points, vault PINs, link states). Keeps the
+           devices (without a cabin), the igloohome account, job and webhook history, the machine keys, and the event
+           journal (it is never deleted: the PMS's feed position and its epoch stay valid). Then, in bobobox-pms:
            bun run dev:reset replay access.platform-cabins --yes (the PMS sends its cabins again), and attach the
            devices again on Devices → Manage.
   db       Deletes everything in the Access Platform database (DATABASE_URL) and applies the migrations: staff users,
