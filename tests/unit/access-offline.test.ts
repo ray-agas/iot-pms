@@ -425,3 +425,110 @@ describe("the offline PIN's next part", () => {
     ]);
   });
 });
+
+// Step 11, the backup ladder (contract §4.3, §4.9, §7.2): the standard PIN first, then the offline PIN on ANY lasting failure of the
+// standard PIN (no gateway, link never reported, retries used up, lock storage full, outcome never confirmed), and only when no offline PIN
+// is possible does credential.failed follow. Evidence label: INF (the fakes; no bench run yet).
+describe("the backup ladder: the offline PIN for any lasting failure of the standard PIN", () => {
+  const refused = () => async () => {
+    throw new ProviderError("rate_limited", "Too many requests", { status: 429 });
+  };
+  const failedEvents = async (db: Db) => (await events(db)).filter((e) => e.type === "credential.failed");
+  const door = async (db: Db, id: string) => (await doorView(db, id)).accessPoints[0];
+
+  test("a cabin with no gateway: nothing can be sent, so the offline PIN comes 30 minutes before the stay", async () => {
+    const db = await accessCabin();
+    const { calls, algoCalls, api } = fakeIgloohome();
+    const id = await issue(db, { cabinCode: "SYD01-C02" }); // cabin 2 has a door lock and no Bridge
+    await tick(db, api);
+    await tick(db, api, T_MINUS_31);
+    expect(algoCalls).toEqual([]);
+    await tick(db, api, T_MINUS_30);
+    expect(calls).toEqual([]);
+    expect(algoCalls.map((c) => c[0])).toEqual(["IGB401door02"]);
+    expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
+  });
+
+  test("a link that was never reported: the standard PIN is tried until the stay starts, then the offline PIN", async () => {
+    const db = await accessCabin();
+    const { algoCalls, api } = fakeIgloohome(refused());
+    const id = await issue(db);
+    await tick(db, api);
+    await tick(db, api, T_MINUS_31);
+    await tick(db, api, T_MINUS_30);
+    expect(algoCalls).toEqual([]); // not offline, only unknown: not yet
+    await tick(db, api, later(3570)); // 15:00:00, the stay starts
+    expect(algoCalls).toHaveLength(1);
+    expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
+  });
+
+  test("the standard PIN's retries used up: handed over, not failed; the offline PIN follows at T-30", async () => {
+    const db = await accessCabin();
+    const { calls, algoCalls, api } = fakeIgloohome(refused());
+    const id = await issue(db);
+    for (let s = 0; s <= 1200; s += 30) await tick(db, api, later(s)); // 14:20:30, before T-30
+    expect(calls).toHaveLength(6); // MAX_FAILURES tries, then nothing more is sent
+    expect(await failedEvents(db)).toEqual([]);
+    expect((await doorView(db, id)).status).toBe("pending");
+    expect(algoCalls).toEqual([]);
+    await tick(db, api, T_MINUS_30);
+    expect(algoCalls).toHaveLength(1);
+    expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
+  });
+
+  test("lock storage full (12): handed over, not failed; the offline PIN follows at T-30", async () => {
+    const db = await accessCabin();
+    const { algoCalls, api } = fakeIgloohome();
+    const id = await issue(db);
+    await tick(db, api);
+    await lockAnswers(db, "job-1", 12);
+    await tick(db, api, later(10));
+    expect(await failedEvents(db)).toEqual([]);
+    expect((await doorView(db, id)).status).toBe("pending");
+    await tick(db, api, T_MINUS_30);
+    expect(algoCalls).toHaveLength(1);
+    expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
+  });
+
+  test("an outcome never confirmed (UNCONFIRMED): the offline PIN, and the standard value, which may be on the lock, is not released", async () => {
+    const db = await accessCabin();
+    const { api } = fakeIgloohome();
+    const id = await issue(db);
+    for (let s = 0; s <= 7200; s += 30) await tick(db, api, later(s));
+    expect(await failedEvents(db)).toEqual([]);
+    expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
+    const vault = await db.select().from(pins).orderBy(pins.id);
+    expect(vault.map((p) => [p.kind, p.revokedAt === null])).toEqual([
+      ["custom", true], // it ends with its window
+      ["algopin", true],
+    ]);
+  }, 20_000);
+
+  test("handed over, and the window holds no whole hour: OFFLINE_WINDOW_TOO_SHORT, not the standard PIN's reason", async () => {
+    const db = await accessCabin();
+    const { api } = fakeIgloohome(refused());
+    const id = await issue(db, { validFrom: "2026-10-02T15:10:00+10:00", validUntil: "2026-10-02T15:50:00+10:00" });
+    for (let s = 0; s <= 1200; s += 30) await tick(db, api, later(s)); // the standard PIN's retries are used up
+    expect((await doorView(db, id)).status).toBe("pending");
+    await tick(db, api, later(4170)); // 15:10: the window began
+    expect((await failedEvents(db)).map((e) => e.data)).toEqual([
+      { accessPoint: "door", reason: "OFFLINE_WINDOW_TOO_SHORT" },
+    ]);
+  });
+
+  test("the offline PIN is refused too: still tried after the stay began, and failed only after 6 refusals in a row", async () => {
+    const db = await accessCabin();
+    const { algoCalls, api } = fakeIgloohome(offline());
+    api.createAlgoPin = async (...args: Parameters<typeof api.createAlgoPin>) => {
+      algoCalls.push(args as never);
+      throw new ProviderError("rate_limited", "busy", { status: 429 });
+    };
+    const id = await issue(db, { validFrom: "2026-10-02T14:10:00+10:00", validUntil: "2026-10-02T17:30:00+10:00" });
+    for (let s = 0; s <= 750; s += 30) await tick(db, api, later(s)); // the stay began at 570 s; 5 refusals so far
+    expect(algoCalls).toHaveLength(5);
+    expect((await doorView(db, id)).status).toBe("pending");
+    await tick(db, api, later(780)); // the 6th
+    expect(algoCalls).toHaveLength(6);
+    expect((await failedEvents(db)).map((e) => e.data)).toEqual([{ accessPoint: "door", reason: "LOCK_UNREACHABLE" }]);
+  });
+});

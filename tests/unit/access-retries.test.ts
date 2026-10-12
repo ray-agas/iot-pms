@@ -140,8 +140,8 @@ describe("the lock's answers", () => {
     const id = await issue(db);
     await tick(db, api);
     await lockAnswers(db, "job-1", 12);
-    await tick(db, api, later(10));
-    await tick(db, api, later(600));
+    await tick(db, api, later(10), true, false); // algoPINs off
+    await tick(db, api, later(600), true, false);
     expect(calls).toHaveLength(1);
     expect(await status(db, id)).toBe("failed");
     expect(await failed(db)).toEqual([{ accessPoint: "door", reason: "LOCK_STORAGE_FULL" }]);
@@ -174,7 +174,7 @@ describe("giving up", () => {
       throw new ProviderError("rate_limited", "Too many requests", { status: 429 });
     });
     const id = await issue(db);
-    for (let s = 0; s <= 3600; s += 30) await tick(db, api, later(s));
+    for (let s = 0; s <= 3600; s += 30) await tick(db, api, later(s), true, false); // algoPINs off: no offline PIN can follow
     expect(calls).toHaveLength(6);
     expect(await status(db, id)).toBe("failed");
     expect(await failed(db)).toEqual([{ accessPoint: "door", reason: "PROVIDER_ERROR" }]);
@@ -184,7 +184,7 @@ describe("giving up", () => {
     const db = await accessCabin();
     const { calls, api } = fakeIgloohome();
     await issue(db);
-    for (let s = 0; s <= 7200; s += 30) await tick(db, api, later(s));
+    for (let s = 0; s <= 7200; s += 30) await tick(db, api, later(s), true, false); // algoPINs off
     expect(calls).toHaveLength(6);
     expect(await failed(db)).toEqual([{ accessPoint: "door", reason: "UNCONFIRMED" }]);
   }, 20_000); // 241 ticks on the in-memory database: past bun's 5 s default on a busy machine
@@ -311,7 +311,7 @@ describe("igloohome's 'already taken' at the POST, in every state", () => {
     expect(calls).toHaveLength(3);
     await tick(db, api, later(3)); // the pause is not over
     expect(calls).toHaveLength(3);
-    for (let i = 1; i <= 20; i++) await tick(db, api, later(i * 400));
+    for (let i = 1; i <= 20; i++) await tick(db, api, later(i * 400), true, false); // algoPINs off
     expect(calls).toHaveLength(6); // MAX_FAILURES tries, then nothing more is sent
     expect(await status(db, id)).toBe("failed");
     expect(await failed(db)).toHaveLength(1);
