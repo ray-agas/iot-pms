@@ -1,0 +1,1 @@
+ALTER TABLE "access_points" ADD COLUMN "fallback_reason" text;

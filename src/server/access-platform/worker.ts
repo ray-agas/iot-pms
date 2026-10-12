@@ -27,7 +27,14 @@ import {
 } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
 import { cabinDevices, freshPin } from "./credentials";
-import { backoffMs, failAccessPoint, finishRevokeIfDone, windowChangedIfDone, type FailReason } from "./lifecycle";
+import {
+  backoffMs,
+  failAccessPoint,
+  finishRevokeIfDone,
+  MAX_FAILURES,
+  windowChangedIfDone,
+  type FailReason,
+} from "./lifecycle";
 import { offlineFallback } from "./offline";
 import { checkConnectivity, readWebhooks } from "./reader";
 
@@ -36,8 +43,8 @@ import { checkConnectivity, readWebhooks } from "./reader";
 //   2. settle: a job the lock answered (type-3 webhook) moves its access point on: a write (job 4, result 0) installs
 //      it, a delete (job 5, result 0 or 3) removes it; events go to the journal in the same transaction;
 //   3. read: stored webhooks become credential.used, and Bridge signals cabin.connectivity_changed (reader.ts);
-//   4. offline: an access point still not written 30 min before the stay, with the cabin offline, gets an offline
-//      PIN (an hourly algoPIN, offline.ts);
+//   4. offline: an access point whose standard PIN can't reach the lock through a Bridge (no Bridge, link offline, or the standard PIN
+//      gave up for good) gets an offline PIN from 30 min before the stay (an hourly algoPIN, offline.ts; the backup ladder, step 11);
 //   5. send: every access point with a next action (create = job 4, delete = job 5) and nothing in flight becomes a job,
 //      through the same guard and core as the staff forms, as the machine caller, at most one open job per Bridge.
 // A window change is delete + write the same value (igloohome can't edit a PIN, HW EXP-20260929-01).
@@ -112,7 +119,18 @@ async function endAtEnd({ db, now }: TickDeps): Promise<number> {
   return ended.length;
 }
 
-const MAX_FAILURES = 6;
+/**
+ * The standard PIN will not get onto this lock (step 11, contract §4.3). A pending standard access point is handed over to the offline PIN
+ * (offline.ts), which fails it with `reason` only if that is impossible too; nothing more is sent for it. Any other access point (a window
+ * change, a revoke) fails as before: the lock already holds a PIN for it, and an offline PIN cannot change that.
+ */
+async function handOverOrFail(tx: Db, ap: typeof accessPoints.$inferSelect, reason: FailReason, now: Date) {
+  if (ap.status !== "pending" || ap.method !== "standard") return failAccessPoint(tx, ap, reason, now);
+  await tx
+    .update(accessPoints)
+    .set({ fallbackReason: reason, nextAction: null, nextTryAt: null, confirming: false })
+    .where(eq(accessPoints.id, ap.id));
+}
 
 type Outcome = "done" | "wait" | "retry" | "check" | "taken" | "full";
 
@@ -152,6 +170,7 @@ async function settle({ db, now }: TickDeps): Promise<number> {
     .where(
       and(
         isNull(accessPoints.nextAction),
+        isNull(accessPoints.fallbackReason), // handed over to the offline PIN: nothing more is waited for
         inArray(accessPoints.status, ["pending", "updating", "revoking"]),
         ne(providerJobs.state, "rejected"),
       ),
@@ -184,7 +203,7 @@ async function settle({ db, now }: TickDeps): Promise<number> {
         if (isWrite) await wrote(tx, current, r, now);
         else await deleted(tx, current, r.job.id, now);
       } else if (outcome === "full") {
-        await failAccessPoint(tx, current, "LOCK_STORAGE_FULL", now);
+        await handOverOrFail(tx, current, "LOCK_STORAGE_FULL", now);
       } else if (outcome === "taken" && (await mayTakeNewValue(tx, current))) {
         await newValue(tx, current, now);
       } else if (isWrite && outcome === "retry" && current.status === "revoking") {
@@ -234,7 +253,7 @@ async function again(
   now: Date,
 ) {
   const failures = ap.failures + 1;
-  if (failures >= MAX_FAILURES && ap.status !== "revoking") return failAccessPoint(tx, ap, reason, now);
+  if (failures >= MAX_FAILURES && ap.status !== "revoking") return handOverOrFail(tx, ap, reason, now);
   const wait = check ? 0 : backoffMs(failures);
   await tx
     .update(accessPoints)
@@ -308,11 +327,13 @@ async function newValue(tx: Db, ap: typeof accessPoints.$inferSelect, now: Date)
 
 /**
  * Access points the cabin's link can't serve any more (contract §7.2):
- *   - a PIN still not on the lock when the stay starts, with the cabin offline and no offline PIN: LOCK_UNREACHABLE;
+ *   - a PIN still not on the lock when the stay starts, with the cabin offline or with no Bridge, when no offline PIN can be issued at all
+ *     (algoPINs are off): LOCK_UNREACHABLE. When they are on, offline.ts owns that decision (step 11);
  *   - a window change still not done when the old end passes, offline: LOCK_UNREACHABLE;
  *   - a revoke still not done at the credential's end: the lock refuses the PIN on its own now (HW E-X6).
  */
-async function sweepStuck({ db, now }: TickDeps): Promise<number> {
+async function sweepStuck({ db, now, algoPin, api }: TickDeps): Promise<number> {
+  const offlinePinPossible = Boolean(algoPin && api?.createAlgoPin);
   const rows = await db
     .select({ ap: accessPoints, credential: accessCredentials, link: accessCabinLinks.state })
     .from(accessPoints)
@@ -321,10 +342,15 @@ async function sweepStuck({ db, now }: TickDeps): Promise<number> {
     .where(inArray(accessPoints.status, ["pending", "updating", "revoking"]));
   let swept = 0;
   for (const { ap, credential, link } of rows) {
+    const pendingAtStart =
+      !offlinePinPossible &&
+      ap.status === "pending" &&
+      ap.nextAction === "create" &&
+      now >= credential.validFrom &&
+      (link === "offline" || !(await bridgeOf(db, credential.cabinId)));
     const unreachable =
-      link === "offline" &&
-      ((ap.status === "pending" && ap.nextAction === "create" && now >= credential.validFrom) ||
-        (ap.status === "updating" && ap.effectiveUntil !== null && now >= ap.effectiveUntil));
+      pendingAtStart ||
+      (link === "offline" && ap.status === "updating" && ap.effectiveUntil !== null && now >= ap.effectiveUntil);
     const ended = ap.status === "revoking" && now >= credential.validUntil;
     if (!unreachable && !ended) continue;
     await db.transaction(async (t) => {
@@ -511,7 +537,7 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
       await db.transaction(async (t) => {
         const tx = t as unknown as Db;
         await tx.update(accessPoints).set({ lastJobId: result.id, attempts }).where(eq(accessPoints.id, row.ap.id));
-        if (failures >= MAX_FAILURES) return failAccessPoint(tx, row.ap, "PROVIDER_ERROR", now);
+        if (failures >= MAX_FAILURES) return handOverOrFail(tx, row.ap, "PROVIDER_ERROR", now);
         await newValue(tx, row.ap, now);
         await tx
           .update(accessPoints)
@@ -538,7 +564,7 @@ async function send({ db, now, enabled, api }: TickDeps): Promise<number> {
       .where(eq(accessPoints.id, row.ap.id));
     if (counted && failures >= MAX_FAILURES && row.ap.status !== "revoking") {
       const [ap] = await db.select().from(accessPoints).where(eq(accessPoints.id, row.ap.id));
-      await db.transaction((t) => failAccessPoint(t as unknown as Db, ap, "PROVIDER_ERROR", now));
+      await db.transaction((t) => handOverOrFail(t as unknown as Db, ap, "PROVIDER_ERROR", now));
     }
     sent++;
   }

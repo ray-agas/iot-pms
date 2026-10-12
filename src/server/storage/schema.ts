@@ -393,6 +393,9 @@ export const accessPoints = pgTable(
     attempts: integer("attempts").notNull().default(0),
     failures: integer("failures").notNull().default(0), // counted failures of the current action; 6 = give up (step 9)
     confirming: boolean("confirming").notNull().default(false), // the job in flight re-checks an unknown outcome: 9 / 3 = done
+    // Step 11: the standard PIN gave up for this reason (a FailReason) and the access point is handed to the offline PIN, which fails it
+    // with this reason only if it is impossible too. Null while the standard PIN is still tried.
+    fallbackReason: text("fallback_reason"),
     nextTryAt: ts("next_try_at"),
     lastJobId: integer("last_job_id").references(() => providerJobs.id),
   },

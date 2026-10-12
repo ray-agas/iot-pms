@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
 
 import { ALGOPIN_TYPES, checkAlgoPin, inwardHours, localHourStart, nowIn } from "@/lib/algopin-rules";
 
@@ -15,11 +15,16 @@ import { ProviderError } from "../igloohome/errors";
 import type { Db } from "../storage/db";
 import { algopinRequests, pins, cabins, accessPoints, accessCabinLinks, accessCredentials } from "../storage/schema";
 import { appendAccessEvents } from "./journal";
-import { backoffMs, failAccessPoint, windowChangedIfDone } from "./lifecycle";
+import { cabinDevices } from "./credentials";
+import { backoffMs, failAccessPoint, MAX_FAILURES, windowChangedIfDone, type FailReason } from "./lifecycle";
 
-// The offline PIN (docs/contracts/access-platform-v1.md §4.9, plan step 8): when the cabin is still offline 30 minutes before the
-// stay (or already inside it), Access Platform stops retrying the standard PIN and issues an hourly algoPIN instead. igloohome
-// computes it and the lock checks it on its own, so it works with the Bridge down; nothing has to reach the lock.
+// The offline PIN (docs/contracts/access-platform-v1.md §4.9, plan step 8; the backup ladder, step 11): from 30 minutes before the stay
+// (or inside it), when the standard PIN can't reach the lock through a Bridge, Access Platform stops retrying it and issues an hourly
+// algoPIN instead. That is: the cabin has no Bridge, its link is offline (or never reported once the stay has begun), or the standard
+// PIN gave up for good (`fallbackReason`: retries used up, lock storage full, outcome never confirmed). igloohome computes the algoPIN and
+// the lock checks it on its own, so it works with the Bridge down; nothing has to reach the lock. Only when that is impossible too does the
+// access point fail: window with no whole hour (OFFLINE_WINDOW_TOO_SHORT), algoPINs off, not allowed, or refused 6 times in a row once the
+// stay has begun; the reason is then the standard PIN's own (LOCK_UNREACHABLE when none).
 //   - Whole local hours inside the window (start up, end down): never valid outside what PMS asked for.
 //   - Never both methods on one access point: only an access point with nothing in flight (next action "create") and
 //     no unknown write being checked (`confirming`).
@@ -27,6 +32,7 @@ import { backoffMs, failAccessPoint, windowChangedIfDone } from "./lifecycle";
 //   - A deleted algoPIN is dead on that lock for good (EXP-20260928-01 K8): try the next variance.
 
 const LEAD_MS = 30 * 60_000;
+const GRACE_MS = 5 * 60_000;
 const VARIANCES = ALGOPIN_TYPES.hourly.variances; // 1–3
 const ACTOR = "access:worker";
 
@@ -54,17 +60,23 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
     .where(
       and(
         eq(accessPoints.status, "pending"),
-        eq(accessPoints.nextAction, "create"),
+        or(eq(accessPoints.nextAction, "create"), isNotNull(accessPoints.fallbackReason)), // still tried, or handed over
         eq(accessPoints.method, "standard"),
         eq(accessPoints.confirming, false), // an earlier write's outcome is still being checked: it may be on the lock
         isNull(accessCredentials.revokedAt),
         or(isNull(accessCredentials.revokeWhen), eq(accessCredentials.revokeWhen, "at_end")),
       ),
     );
+  const algoPossible = Boolean(deps.algoPin && deps.api?.createAlgoPin);
   let done = 0;
   for (const r of rows) {
+    if (r.ap.fallbackReason && !algoPossible) {
+      await fail(db, r, r.ap.fallbackReason as FailReason, now); // handed over, and no offline PIN can be issued at all
+      done++;
+      continue;
+    }
     const doorOffline = r.ap.accessPoint === "bed" && (await methodOf(db, r.ap.credentialId, "door")) === "offline";
-    if (!doorOffline && (r.link !== "offline" || now.getTime() < r.credential.validFrom.getTime() - LEAD_MS)) continue;
+    if (!doorOffline && !(await cannotReach(db, r, now))) continue;
     const tz = r.timeZone!; // required with a ref (cabins_ref_needs_time_zone)
     // From the stay's start, or from the current hour if it already began (an hourly algoPIN may start up to 1 h ago).
     const from = Math.max(r.credential.validFrom.getTime(), localHourStart(now.getTime(), tz));
@@ -77,10 +89,28 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
       }
       continue;
     }
-    if (!deps.algoPin || !deps.api?.createAlgoPin) continue;
-    if (await issue(deps, r, window, "first")) done++;
+    if (!algoPossible) continue;
+    const issued = await issue(deps, r, window, "first");
+    if (issued === true) done++;
+    else if (
+      now >= r.credential.validFrom &&
+      (issued === "impossible" || (await refusals(db, r.ap.deviceId, r.credential.label)).inARow >= MAX_FAILURES)
+    ) {
+      await fail(db, r, (r.ap.fallbackReason as FailReason | null) ?? "LOCK_UNREACHABLE", now); // the offline PIN failed too
+      done++;
+    }
   }
   return done + (await nextParts(deps));
+}
+
+/** The standard PIN can't reach this lock through a Bridge (contract §4.3), from 30 minutes before the stay. */
+async function cannotReach(db: Db, r: Row & { link: string | null }, now: Date): Promise<boolean> {
+  if (now.getTime() < r.credential.validFrom.getTime() - LEAD_MS) return false;
+  if (r.ap.fallbackReason || r.link === "offline") return true; // gave up for good, or the link is down
+  if (!(await cabinDevices(db, r.credential.cabinId)).bridge) return true; // nothing to send it through
+  // A link never reported, the stay has begun and the PIN is still not on the lock after a grace: a check-in after the stay began must
+  // first get its standard PIN (it takes seconds), so the offline PIN never comes in its place. ponytail: a fixed 5 minutes.
+  return r.link !== "online" && now >= r.credential.validFrom && now.getTime() - r.ap.since.getTime() >= GRACE_MS;
 }
 
 /**
@@ -113,13 +143,13 @@ async function nextParts(deps: OfflineDeps): Promise<number> {
     if (covered >= localHourStart(r.credential.validUntil.getTime(), tz)) continue; // it already covers every whole hour
     if (now.getTime() < covered - LEAD_MS) continue;
     const window = inwardHours(covered, r.credential.validUntil.getTime(), tz);
-    if (window && (await issue(deps, r, window, "next"))) done++;
+    if (window && (await issue(deps, r, window, "next")) === true) done++;
   }
   return done;
 }
 
-/** The last offline PINs asked for this lock and stay were refused: wait 30 s, 60 s … (backoffMs) before asking again. */
-async function refusedRecently(db: Db, deviceId: string, accessName: string, now: Date): Promise<boolean> {
+/** How many of the last offline PINs asked for this lock and stay were refused in a row, and when the newest was asked. */
+async function refusals(db: Db, deviceId: string, accessName: string) {
   const recent = await db
     .select({ state: algopinRequests.state, createdAt: algopinRequests.createdAt })
     .from(algopinRequests)
@@ -127,8 +157,13 @@ async function refusedRecently(db: Db, deviceId: string, accessName: string, now
     .orderBy(desc(algopinRequests.id))
     .limit(10);
   const failures = recent.findIndex((q) => q.state !== "rejected" && q.state !== "unknown");
-  const inARow = failures === -1 ? recent.length : failures;
-  return inARow > 0 && now.getTime() < recent[0].createdAt.getTime() + backoffMs(inARow);
+  return { inARow: failures === -1 ? recent.length : failures, newest: recent[0]?.createdAt };
+}
+
+/** The last ones were refused: wait 30 s, 60 s … (backoffMs) before asking again. */
+async function refusedRecently(db: Db, deviceId: string, accessName: string, now: Date): Promise<boolean> {
+  const { inARow, newest } = await refusals(db, deviceId, accessName);
+  return inARow > 0 && now.getTime() < newest!.getTime() + backoffMs(inARow);
 }
 
 type Row = {
@@ -151,7 +186,7 @@ async function issue(
   r: Row,
   window: { startMs: number; endMs: number },
   part: "first" | "next",
-): Promise<boolean> {
+): Promise<boolean | "impossible"> {
   const { db, now } = deps;
   const key = getPinKey();
   if (!key) return false;
@@ -168,7 +203,7 @@ async function issue(
   });
   if (!decision.allowed) {
     console.warn(`[access] access point #${r.ap.id}: no offline PIN: ${decision.reason}`);
-    return false;
+    return "impossible"; // not allowed for this lock or caller: asking again changes nothing
   }
   if (await refusedRecently(db, r.ap.deviceId, r.credential.label, now)) return false;
   const tz = r.timeZone!;
@@ -289,8 +324,10 @@ async function issue(
           now,
         );
       } else {
-        // The standard value never reached the lock (every write was refused, or none was sent): release it.
-        await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
+        // The standard value never reached the lock (every write was refused, or none was sent): release it. Not after an unconfirmed outcome:
+        // it may be on the lock, so it stays reserved and ends with its window; the guest is given only the offline PIN.
+        if (r.ap.fallbackReason !== "UNCONFIRMED")
+          await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
         const effectiveFrom = new Date(window.startMs);
         await tx
           .update(accessPoints)
@@ -326,6 +363,6 @@ async function issue(
   return true;
 }
 
-async function fail(db: Db, r: Row, reason: "OFFLINE_WINDOW_TOO_SHORT" | "PROVIDER_ERROR", now: Date) {
+async function fail(db: Db, r: Row, reason: FailReason, now: Date) {
   await db.transaction((t) => failAccessPoint(t as unknown as Db, r.ap, reason, now));
 }

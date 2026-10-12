@@ -27,6 +27,7 @@ import {
   fakeIgloohome,
   issue,
   later,
+  lockAnswers,
   tick,
   accessCabin,
 } from "../helpers/access-platform";
@@ -462,6 +463,15 @@ describe("the backup ladder: the offline PIN for any lasting failure of the stan
     expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
   });
 
+  test("a check-in after the stay began: the standard PIN goes first, the offline PIN never takes its place at once", async () => {
+    const db = await accessCabin();
+    const { calls, algoCalls, api } = fakeIgloohome();
+    await issue(db, { validFrom: "2026-10-02T14:00:00+10:00", validUntil: "2026-10-02T17:30:00+10:00" }); // began 30 s ago
+    await tick(db, api);
+    expect(calls).toHaveLength(1);
+    expect(algoCalls).toEqual([]);
+  });
+
   test("the standard PIN's retries used up: handed over, not failed; the offline PIN follows at T-30", async () => {
     const db = await accessCabin();
     const { calls, algoCalls, api } = fakeIgloohome(refused());
@@ -524,10 +534,10 @@ describe("the backup ladder: the offline PIN for any lasting failure of the stan
       throw new ProviderError("rate_limited", "busy", { status: 429 });
     };
     const id = await issue(db, { validFrom: "2026-10-02T14:10:00+10:00", validUntil: "2026-10-02T17:30:00+10:00" });
-    for (let s = 0; s <= 750; s += 30) await tick(db, api, later(s)); // the stay began at 570 s; 5 refusals so far
+    for (let s = 0; s <= 810; s += 30) await tick(db, api, later(s)); // the stay began at 570 s; 5 refusals so far (at 90, 120, 180, 300, 540 s)
     expect(algoCalls).toHaveLength(5);
     expect((await doorView(db, id)).status).toBe("pending");
-    await tick(db, api, later(780)); // the 6th
+    await tick(db, api, later(840)); // the 6th
     expect(algoCalls).toHaveLength(6);
     expect((await failedEvents(db)).map((e) => e.data)).toEqual([{ accessPoint: "door", reason: "LOCK_UNREACHABLE" }]);
   });

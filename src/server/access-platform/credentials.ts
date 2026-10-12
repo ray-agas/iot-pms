@@ -538,7 +538,7 @@ export async function cabinDevices(db: Db, cabinId: number) {
   const first = (role: string) => rows.find((r) => r.role === role)?.deviceId;
   const accessPoints: Partial<Record<AccessPointName, string>> = { door: first("door_lock") };
   if (first("switch")) accessPoints.bed = first("keypad");
-  return { all: rows.map((r) => r.deviceId), accessPoints };
+  return { all: rows.map((r) => r.deviceId), accessPoints, bridge: first("bridge") };
 }
 
 /**
