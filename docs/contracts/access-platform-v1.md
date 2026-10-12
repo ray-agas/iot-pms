@@ -229,7 +229,7 @@ PMS reads it again only when the Access Platform emits `credential.value_changed
     "data": { "accessPoint": "door", "method": "standard" } } ],
   "next": 1042, "epoch": "evt_01J…" }
 ```
-- **`epoch`** names the journal the numbers belong to: the `id` of its first event, or `null` while it has no events. The journal is never deleted from, so it stays the same for the journal's whole life, on every page. A journal that started over (a reset) has a different one. PMS keeps it next to its read position; if it changes, the numbers it holds no longer mean anything, so PMS stops reading and alerts operations instead of skipping events.
+- **`epoch`** names the journal the numbers belong to: the `id` of its first event, or `null` while it has no events. The journal is never deleted from, so it stays the same for the journal's whole life, on every page. A journal that started over (a reset) has a different one. A change from `null` to a first id is not a restart: the journal had no events, and now its first event exists. PMS keeps it next to its read position; if it changes, the numbers it holds no longer mean anything, so PMS stops reading and alerts operations instead of skipping events.
 - **Polling:** PMS polls every 2–5 s and stores `next` as its read position.
 - **Ordered by `seq`.** The feed never skips an event. Access Platform only returns events whose transaction has committed and that no earlier-numbered transaction can still overtake.
 - **Written in the same transaction as the change** (journal = outbox that is never deleted), and kept.

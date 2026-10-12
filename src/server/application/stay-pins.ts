@@ -44,11 +44,13 @@ const LIMIT = 200; // ponytail: the newest 200 PINs, and the page says so; page 
 
 /** A cabin's heading on the PINs page. */
 export const cabinHeading = (c: { cabinId: number; cabinName: string; cabinCode: string }) =>
-  `${c.cabinName} · ${c.cabinCode}`;
+  c.cabinCode ? `${c.cabinName} · ${c.cabinCode}` : `${c.cabinName} · no code (cabin #${c.cabinId})`;
 
 /** What the PINs page says when the list was cut. */
-export const cutNote = (_q: string | undefined) =>
-  "Showing the newest 200 PINs. Search by booking code or cabin code to find an older one.";
+export const cutNote = (q: string | undefined) =>
+  q
+    ? "Showing the newest 200 PINs. Type more of the code to narrow the search."
+    : "Showing the newest 200 PINs. Search by booking code or cabin code to find an older one.";
 
 /** `s` as a LIKE pattern that matches exactly `s`: % and _ are not wildcards and a trailing backslash is not an error. */
 const exactly = (s: string) => s.replace(/[\\%_]/g, "\\$&");
@@ -63,8 +65,8 @@ export async function pinsByCabin(
 ): Promise<{ cabins: CabinPins[]; truncated: boolean }> {
   const limit = opts.limit ?? LIMIT;
   const d = db ?? (await getDb());
-  const q = opts.q?.trim();
-  const rows = await d
+  const q = opts.q?.replaceAll("\0", "").trim() || undefined; // Postgres refuses a NUL in a parameter
+  const found = await d
     .select({
       c: accessCredentials,
       cabinId: cabins.id,
@@ -78,9 +80,9 @@ export async function pinsByCabin(
     .where(q ? or(ilike(accessCredentials.label, exactly(q)), ilike(cabins.cabinCode, exactly(q))) : undefined)
     .orderBy(desc(accessCredentials.createdAt))
     .limit(limit + 1);
-  const truncated = rows.length > limit;
-  rows.length = Math.min(rows.length, limit);
-  if (rows.length === 0) return { cabins: [], truncated: false };
+  const truncated = found.length > limit;
+  const rows = found.slice(0, limit);
+  if (rows.length === 0) return { cabins: [], truncated };
   const ids = rows.map((r) => r.c.id);
   const aps = await d
     .select()

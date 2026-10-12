@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 import { FilterBar } from "@/components/filter-bar";
 import { FadeIn } from "@/components/motion";
-import { pinsByCabin, type StayPin } from "@/server/application/stay-pins";
+import { cabinHeading, cutNote, pinsByCabin, type StayPin } from "@/server/application/stay-pins";
 import { getPmsAdminUrl } from "@/server/config";
 
 export const metadata: Metadata = { title: "PINs · Access Platform" };
@@ -51,7 +51,7 @@ export default async function PinsPage({ searchParams }: { searchParams: Promise
 
       {truncated && (
         <p role="status" className="text-sm text-muted-foreground">
-          Showing the newest 200 PINs. Search by booking code or cabin code to find an older one.
+          {cutNote(q)}
         </p>
       )}
 
@@ -63,7 +63,7 @@ export default async function PinsPage({ searchParams }: { searchParams: Promise
         cabins.map((c) => (
           <section key={c.cabinId} aria-labelledby={`cabin-${c.cabinId}`} className="flex flex-col gap-3">
             <h2 id={`cabin-${c.cabinId}`} className="font-semibold">
-              {c.cabinName} · {c.cabinCode}
+              {cabinHeading(c)}
               {c.siteName && <span className="ml-2 text-sm font-normal text-muted-foreground">{c.siteName}</span>}
             </h2>
             <ul className="flex flex-col gap-3">

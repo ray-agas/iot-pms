@@ -54,6 +54,7 @@ const OUTCOME: Record<string, string> = {
   subscription: "Subscription or trial ended (402)",
   scope: "Forbidden: missing scope or not allowed (403)",
   not_found: "Not found (404)",
+  pin_taken: "PIN already taken on that lock (406); a new value is tried",
   bridge_offline: "Bridge offline (406)",
   lock_not_linked: "Lock is not linked to this Bridge (406)",
   not_acceptable: "Rejected by igloohome (406), see the message",

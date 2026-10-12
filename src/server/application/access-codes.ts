@@ -20,7 +20,7 @@ import { checkAlgoPinIssue } from "./safety";
 import type { Caller } from "./scopes";
 
 // M5: algoPIN issue (E10) and activation tracking (E11). A 200 means igloohome computed a PIN; the lock only learns
-// about it when someone types it (algoPINs are offline). The PIN is returned to the operator once and never stored.
+// about it when someone types it (algoPINs are offline). The PIN is returned to the operator once; it is kept only encrypted in the vault.
 
 const FALLBACK_TZ = "Asia/Jakarta"; // both test properties (EXP-20260925-01); used only if a property has none
 

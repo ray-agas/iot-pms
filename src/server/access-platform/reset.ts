@@ -25,7 +25,7 @@ export async function cabinResetPlan(db: Db) {
     credentials: await n(db.select({ n: count() }).from(accessCredentials)),
     accessPoints: await n(db.select({ n: count() }).from(accessPoints)),
     pins: await n(db.select({ n: count(sql`distinct ${accessPoints.pinId}`) }).from(accessPoints)),
-    events: await n(db.select({ n: count() }).from(accessEvents)),
+    eventsKept: await n(db.select({ n: count() }).from(accessEvents)),
     devicesUnassigned: await n(db.select({ n: count() }).from(managedDevices).where(isNotNull(managedDevices.cabinId))),
   };
 }

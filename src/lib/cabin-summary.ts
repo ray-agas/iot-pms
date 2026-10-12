@@ -100,7 +100,7 @@ export function inSiteOrder(rows: CabinSummary[]): CabinSummary[] {
 /** One page of the rows (`page` as typed: 1-based), in site order. */
 export function pageOf(rows: CabinSummary[], page: number) {
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const at = Math.min(pages, Math.max(1, page || 1));
+  const at = Math.min(pages, Math.max(1, Math.trunc(page) || 1));
   return { page: at, pages, shown: inSiteOrder(rows).slice((at - 1) * PAGE_SIZE, at * PAGE_SIZE) };
 }
 
