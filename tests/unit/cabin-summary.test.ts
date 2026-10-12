@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { filterCabins, groupBySite, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
+import { filterCabins, groupBySite, inSiteOrder, parseWatch, sitesOf, summarize } from "@/lib/cabin-summary";
 import type { DeviceGroupView } from "@/server/application/dashboard";
 
 // Compact Devices rows (plan F7b): summary, filters and the watch list.
@@ -103,5 +103,8 @@ describe("cabins by site", () => {
       ["Bobobox Nagambie", ["cabin-1", "cabin-3"]],
       ["No site", ["no-cabin"]],
     ]);
+  });
+  test("in site order before it is cut into pages: each site's cabins together, the list's order kept inside a site (code review R1–R7)", () => {
+    expect(inSiteOrder(rows).map((r) => r.id)).toEqual(["cabin-2", "cabin-1", "cabin-3", "no-cabin"]);
   });
 });

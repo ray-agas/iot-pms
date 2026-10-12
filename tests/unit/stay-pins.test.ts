@@ -58,7 +58,7 @@ describe("PINs by cabin, then booking code", () => {
     );
     await issue(db, { label: "CCC333", holderRef: "res_3", cabinCode: "SYD01-C02" });
 
-    const shown = await pinsByCabin(db);
+    const { cabins: shown } = await pinsByCabin(db);
     expect(shown.map((c) => [c.cabinCode, c.siteName, c.bookings.map((b) => b.bookingCode)])).toEqual([
       ["SYD01-C01", "Bobobox Sydney", ["BBB222", "AAA111"]],
       ["SYD01-C02", "Bobobox Sydney", ["CCC333"]],
@@ -90,7 +90,7 @@ describe("PINs by cabin, then booking code", () => {
     await used(db, id, "door", 100);
     await used(db, id, "door", 200);
 
-    const [door] = (await pinsByCabin(db))[0].bookings[0].pins[0].accessPoints;
+    const [door] = (await pinsByCabin(db)).cabins[0].bookings[0].pins[0].accessPoints;
     expect(door).toMatchObject({
       status: "installed",
       attempts: 1,
@@ -125,7 +125,7 @@ describe("PINs by cabin, then booking code", () => {
       { now: later(120) },
     );
 
-    const bookings = (await pinsByCabin(db))[0].bookings;
+    const bookings = (await pinsByCabin(db)).cabins[0].bookings;
     expect(bookings.find((b) => b.bookingCode === "AAA111")!.pins[0]).toMatchObject({
       revokeAt: "2026-10-04T01:15:00.000Z",
       revokedAt: null,
@@ -143,7 +143,7 @@ describe("PINs by cabin, then booking code", () => {
     await issue(db, { label: "AAA111" });
     await issue(db, { label: "BBB222", holderRef: "res_2", cabinCode: "SYD01-C02" });
     const codes = async (q: string) =>
-      (await pinsByCabin(db, { q })).flatMap((c) => c.bookings.map((b) => b.bookingCode));
+      (await pinsByCabin(db, { q })).cabins.flatMap((c) => c.bookings.map((b) => b.bookingCode));
     expect(await codes("bbb222")).toEqual(["BBB222"]);
     expect(await codes(" syd01-c01 ")).toEqual(["AAA111"]);
     expect(await codes("ZZZ999")).toEqual([]);
@@ -152,9 +152,38 @@ describe("PINs by cabin, then booking code", () => {
   test("each booking links to its reservations on the PMS admin website, when that address is set", async () => {
     const db = await world();
     await issue(db, { label: "AAA111" });
-    expect((await pinsByCabin(db, { pmsAdminUrl: "https://admin.pms.test/" }))[0].bookings[0].pmsUrl).toBe(
+    expect((await pinsByCabin(db, { pmsAdminUrl: "https://admin.pms.test/" })).cabins[0].bookings[0].pmsUrl).toBe(
       "https://admin.pms.test/sites/SYD01/reservations?q=AAA111",
     );
-    expect((await pinsByCabin(db))[0].bookings[0].pmsUrl).toBeUndefined();
+    expect((await pinsByCabin(db)).cabins[0].bookings[0].pmsUrl).toBeUndefined();
+  });
+  test("what is typed is searched as typed: % and _ are not wildcards, and a trailing backslash is not an error (code review R1–R7)", async () => {
+    const db = await world();
+    await issue(db, { label: "AAA111" });
+    for (const q of ["%", "AAA_11", "AAA11_", "A%1", "AAA111\\", "\\"])
+      expect((await pinsByCabin(db, { q })).cabins).toEqual([]);
+    expect((await pinsByCabin(db, { q: "AAA111" })).cabins).toHaveLength(1);
+  });
+
+  test("says when it shows only the newest PINs", async () => {
+    const db = await world();
+    await issue(db, { label: "AAA111", holderRef: "res_1" });
+    await issue(db, { label: "BBB222", holderRef: "res_2" }, later(60));
+    await issue(db, { label: "CCC333", holderRef: "res_3" }, later(120));
+    const two = await pinsByCabin(db, { limit: 2 });
+    expect(two.truncated).toBe(true);
+    expect(two.cabins.flatMap((c) => c.bookings.map((b) => b.bookingCode)).sort()).toEqual(["BBB222", "CCC333"]);
+    expect((await pinsByCabin(db, { limit: 3 })).truncated).toBe(false);
+    expect((await pinsByCabin(db)).truncated).toBe(false);
+  });
+
+  test("cabins that have no code each keep their own group", async () => {
+    const db = await world();
+    await issue(db, { label: "AAA111", holderRef: "res_1" });
+    await issue(db, { label: "CCC333", holderRef: "res_3", cabinCode: "SYD01-C02" });
+    await db.update(cabins).set({ cabinCode: null });
+    const { cabins: shown } = await pinsByCabin(db);
+    expect(shown).toHaveLength(2);
+    expect(shown.flatMap((c) => c.bookings.map((b) => b.bookingCode)).sort()).toEqual(["AAA111", "CCC333"]);
   });
 });
