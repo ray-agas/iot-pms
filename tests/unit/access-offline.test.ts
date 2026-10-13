@@ -541,4 +541,24 @@ describe("the backup ladder: the offline PIN for any lasting failure of the stan
     expect(algoCalls).toHaveLength(6);
     expect((await failedEvents(db)).map((e) => e.data)).toEqual([{ accessPoint: "door", reason: "LOCK_UNREACHABLE" }]);
   });
+
+  test("a revoke now on a handed-over access point ends at once: the standard PIN is not on the lock, and the cabin is free again", async () => {
+    const db = await accessCabin();
+    const { algoCalls, api } = fakeIgloohome();
+    const id = await issue(db);
+    await tick(db, api);
+    await lockAnswers(db, "job-1", 12); // storage full: handed over
+    await tick(db, api, later(10));
+    await revokeCredential(
+      db,
+      { id, body: { reason: "cancel", when: "now" }, actor: "client:pms" },
+      { now: later(20) },
+    );
+    expect((await doorView(db, id)).status).toBe("revoked");
+    const last = (await events(db)).at(-1)!;
+    expect([last.type, last.data]).toEqual(["credential.revoked", { reason: "cancel", how: "removed" }]);
+    await tick(db, api, T_MINUS_30);
+    expect(algoCalls).toEqual([]); // no offline PIN for a revoked stay
+    await issue(db, {}, later(30)); // the same cabin and window: 202, not CABIN_HAS_ACTIVE_CREDENTIAL
+  });
 });
