@@ -388,8 +388,9 @@ export async function revokeCredential(
     }
     for (const ap of await tx.select().from(accessPoints).where(eq(accessPoints.credentialId, credential.id))) {
       if (ap.status === "revoked") continue;
-      // Next action "create" = the PIN is not on the lock (never sent, refused, or deleted for a window change).
-      if (ap.nextAction === "create" || ap.status === "failed") {
+      // Next action "create" = the PIN is not on the lock (never sent, refused, or deleted for a window change). A pending access point
+      // handed over to the offline PIN is ended like a failed one: nothing more is sent for it, and the offline PIN is not issued yet.
+      if (ap.nextAction === "create" || ap.status === "failed" || (ap.status === "pending" && ap.fallbackReason)) {
         await tx
           .update(accessPoints)
           .set({ status: "revoked", nextAction: null, since: deps.now })
