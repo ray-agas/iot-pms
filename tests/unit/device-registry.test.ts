@@ -13,13 +13,14 @@ import {
   listManaged,
   listCabins,
   managedAllowlist,
+  moveBridge,
   removeManaged,
   updateManaged,
   updateCabin,
 } from "@/server/application/device-registry";
 import { checkAlgoPinIssue, checkHealthCheck } from "@/server/application/safety";
 import type { VendorDevice } from "@/server/igloohome/schemas";
-import { cabins } from "@/server/storage/schema";
+import { cabins, managedDevices } from "@/server/storage/schema";
 import { listAudit } from "@/server/users";
 
 import { openTestDb } from "../helpers/db";
@@ -214,7 +215,7 @@ describe("device registry", () => {
     expect(bundleOf("missing", devices)).toEqual([]);
   });
 
-  test("adopting a Bridge bundle adds new devices, moves managed ones, and warns on a second Bridge", async () => {
+  test("adopting a Bridge bundle adds new devices, moves managed ones, and refuses a second Bridge in the cabin", async () => {
     const db = await openTestDb();
     await createCabin({ name: "Cabin A" }, "root", db);
     await createCabin({ name: "Cabin B" }, "root", db);
@@ -226,29 +227,91 @@ describe("device registry", () => {
       { deviceId: LOCK, kind: "lock" as const, role: "door_lock" as const },
       { deviceId: "EK2X01keypad", kind: "keypad" as const, role: "keypad" as const },
     ];
-    expect(await adoptBundle(bridge, linked, a.id, "root", db)).toEqual({
-      ok: true,
-      added: 2,
-      moved: 1,
-      warning: undefined,
-    });
+    expect(await adoptBundle(bridge, linked, a.id, "root", db)).toEqual({ ok: true, added: 2, moved: 1 });
     const rows = await listManaged(db);
     expect(rows.every((r) => r.cabinId === a.id)).toBe(true);
     expect(rows).toHaveLength(3);
-    expect(await adoptBundle(bridge, linked, a.id, "root", db)).toMatchObject({ ok: true, added: 0, moved: 0 }); // idempotent
+    expect(await adoptBundle(bridge, linked, a.id, "root", db)).toEqual({ ok: true, added: 0, moved: 0 }); // idempotent
 
-    const second = await adoptBundle({ ...bridge, deviceId: "EB1X02bridge" }, [], a.id, "root", db);
-    expect(second).toMatchObject({ ok: true, added: 1, warning: "Cabin A now has 2 Bridges" });
-    expect(await adoptDevice({ deviceId: "EB1X03bridge", kind: "bridge", cabinId: a.id }, "root", db)).toMatchObject({
-      ok: true,
-      warning: expect.stringContaining("3 Bridges"),
-    });
+    // One Bridge per cabin (user, 2026-10-13: a Bridge's range is one cabin).
+    const TAKEN = { ok: false, reason: "Cabin A already has a Bridge" };
+    expect(await adoptBundle({ ...bridge, deviceId: "EB1X02bridge" }, [], a.id, "root", db)).toEqual(TAKEN);
+    expect(await adoptDevice({ deviceId: "EB1X03bridge", kind: "bridge", cabinId: a.id }, "root", db)).toEqual(TAKEN);
+    expect(await listManaged(db)).toHaveLength(3); // nothing was added
     expect(await adoptBundle({ ...linked[0] }, [], a.id, "root", db)).toEqual({
       ok: false,
       reason: "Start from a Bridge",
     });
 
     const actions = (await listAudit(50, db)).map((e) => e.action);
-    expect(actions.filter((x) => x === "cabin.bridge_adopted")).toHaveLength(3);
+    expect(actions.filter((x) => x === "cabin.bridge_adopted")).toHaveLength(2);
+  });
+
+  test("a Bridge can't be moved into a cabin that already has one", async () => {
+    const db = await openTestDb();
+    await createCabin({ name: "Cabin A" }, "root", db);
+    await createCabin({ name: "Cabin B" }, "root", db);
+    const [a, b] = await listCabins(db);
+    await adoptDevice({ deviceId: BRIDGE, kind: "bridge", cabinId: a.id }, "root", db);
+    await adoptDevice({ deviceId: "EB1X02bridge", kind: "bridge", cabinId: b.id }, "root", db);
+    const second = (await listManaged(db)).find((m) => m.deviceId === "EB1X02bridge")!;
+
+    const TAKEN = { ok: false, reason: "Cabin A already has a Bridge" };
+    expect(await updateManaged(second.id, { cabinId: a.id }, "root", db)).toEqual(TAKEN);
+    expect(await moveBridge(second.id, a.id, [], "root", db)).toEqual(TAKEN);
+    expect((await listManaged(db)).find((m) => m.id === second.id)?.cabinId).toBe(b.id);
+    expect(await moveBridge(second.id, b.id, [], "root", db)).toEqual({ ok: true, moved: 0 }); // its own cabin is fine
+  });
+
+  test("the database also refuses a second Bridge in one cabin", async () => {
+    const db = await openTestDb();
+    await createCabin({ name: "Cabin A" }, "root", db);
+    const [a] = await listCabins(db);
+    const row = (deviceId: string, cabinId: number | null) => ({ deviceId, kind: "bridge", cabinId, addedBy: "root" });
+    await db.insert(managedDevices).values(row(BRIDGE, a.id));
+    await expect(db.insert(managedDevices).values(row("EB1X02bridge", a.id)).execute()).rejects.toBeDefined();
+    await db.insert(managedDevices).values([row("EB1X03bridge", null), row("EB1X04bridge", null)]); // no cabin: any number
+  });
+
+  test("moving a Bridge takes the managed devices linked to it along, and only those", async () => {
+    const db = await openTestDb();
+    await createCabin({ name: "Cabin A" }, "root", db);
+    await createCabin({ name: "Cabin B" }, "root", db);
+    const [a, b] = await listCabins(db);
+    const KEYPAD = "EK2X01keypad";
+    const OTHER = "IGB401other";
+    for (const [deviceId, kind] of [
+      [BRIDGE, "bridge"],
+      [LOCK, "lock"],
+      [KEYPAD, "keypad"],
+      [OTHER, "lock"],
+    ] as const)
+      await adoptDevice({ deviceId, kind, cabinId: a.id }, "root", db);
+    const d = (deviceId: string, type: string, links: string[] = []) =>
+      ({ deviceId, type, linkedDevices: links.map((id) => ({ deviceId: id })) }) as unknown as VendorDevice;
+    const live = [
+      d(BRIDGE, "Bridge", [KEYPAD]),
+      d(KEYPAD, "Keypad", [LOCK, BRIDGE]),
+      d(LOCK, "Lock"),
+      d(OTHER, "Lock"),
+    ];
+    const cabinOf = async () => Object.fromEntries((await listManaged(db)).map((m) => [m.deviceId, m.cabinId]));
+    const bridge = (await listManaged(db)).find((m) => m.deviceId === BRIDGE)!;
+
+    expect(await moveBridge(bridge.id, b.id, live, "root", db)).toEqual({ ok: true, moved: 2 });
+    expect(await cabinOf()).toEqual({ [BRIDGE]: b.id, [LOCK]: b.id, [KEYPAD]: b.id, [OTHER]: a.id });
+
+    expect(await moveBridge(bridge.id, null, live, "root", db)).toEqual({ ok: true, moved: 2 });
+    expect(await cabinOf()).toEqual({ [BRIDGE]: null, [LOCK]: null, [KEYPAD]: null, [OTHER]: a.id });
+
+    const events = (await listAudit(20, db)).filter((e) => e.action === "device.updated");
+    expect(events.map((e) => e.detail)).toContain("moved to cabin Cabin B (with its Bridge)");
+    expect(JSON.stringify(events)).not.toContain(LOCK); // display IDs only
+    expect(
+      await moveBridge((await listManaged(db)).find((m) => m.deviceId === LOCK)!.id, b.id, live, "root", db),
+    ).toEqual({
+      ok: false,
+      reason: "Not a Bridge",
+    });
   });
 });
