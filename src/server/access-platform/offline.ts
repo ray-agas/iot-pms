@@ -30,7 +30,7 @@ import { backoffMs, failAccessPoint, MAX_FAILURES, windowChangedIfDone, type Fai
 //     stay, no unknown write being checked (`confirming`). From the stay's start a check that can't reach the lock gives way to the
 //     offline PIN (the user, 2026-10-13, step 16): the guest gets in; the standard value, which may be on the lock, stays reserved and
 //     ends with its window.
-//   - The bed of an offline door is offline too: an algoPIN (7+ digits) can't be written as a 6-digit custom PIN.
+//   - The bed of an offline door is offline too: an algoPIN (7+ digits) can't be written as a 4-digit custom PIN.
 //   - A deleted algoPIN is dead on that lock for good (EXP-20260928-01 K8): try the next variance.
 
 const LEAD_MS = 30 * 60_000;

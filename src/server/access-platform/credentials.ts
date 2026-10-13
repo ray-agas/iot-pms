@@ -542,14 +542,17 @@ export async function cabinDevices(db: Db, cabinId: number) {
   return { all: rows.map((r) => r.deviceId), accessPoints, bridge: first("bridge") };
 }
 
+/** The standard PIN's length (CEO decision, 2026-10-13); igloohome's Bridge job takes 4–6 digits (DOC, research D7). */
+const STANDARD_PIN_DIGITS = 4;
+
 /**
- * D5: The Access Platform picks the value. 6 random digits, not easy to guess, and held by no device of the cabin (vault rows not
- * revoked), so adding the bed later can't collide with a value already on the keypad.
+ * D5: The Access Platform picks the value. STANDARD_PIN_DIGITS random digits, not easy to guess, and held by no device of the cabin
+ * (vault rows not revoked), so adding the bed later can't collide with a value already on the keypad.
  */
 export async function freshPin(
   tx: Db,
   deviceIds: string[],
-  random = () => String(randomInt(0, 1_000_000)).padStart(6, "0"),
+  random = () => String(randomInt(0, 10 ** STANDARD_PIN_DIGITS)).padStart(STANDARD_PIN_DIGITS, "0"),
 ): Promise<string> {
   for (let i = 0; i < 20; i++) {
     const pin = random();

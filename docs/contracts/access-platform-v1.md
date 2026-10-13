@@ -14,7 +14,7 @@
 | **Cabin** | A Bobobox cabin. PMS and the Access Platform name it with the same `cabinCode` (for example `SYD01-C07`). |
 | **Access point** | A lockable thing in a cabin that accepts a PIN: `door`, or `bed` (the extra-bed lock). PMS never sees device IDs, models or Bridges. |
 | **Credential** | One stay's access: normally **one PIN value**, valid in one time window, on one or more access points of one cabin. |
-| **Standard PIN** | A 6-digit PIN that the Access Platform generates and writes to the lock through the cabin's link. The normal case. |
+| **Standard PIN** | A 4-digit PIN that the Access Platform generates and writes to the lock through the cabin's link. The normal case. |
 | **Offline PIN** | A backup PIN the vendor computes without reaching the lock, used only when the cabin is offline (§4.9). It is longer, works in whole hours only, and its value can't be chosen. |
 | **Holder** | PMS's reference for who the credential is for (a reservation ID). It is opaque to the Access Platform. |
 | **Journal** | Access Platform's append-only event table. PMS reads it as a feed. |
@@ -197,7 +197,7 @@ PMS reads it again only when the Access Platform emits `credential.value_changed
 
 | Limit | Effect |
 |---|---|
-| **Different value** | Computed by the vendor, longer than 6 digits. It can't be the door's value, so the door and bed values differ. |
+| **Different value** | Computed by the vendor, longer than the standard PIN (7+ digits). It can't be the door's value, so the door and bed values differ. |
 | **Whole hours** | The start rounds **up** and the end rounds **down** to the hour, so the PIN is never valid outside the window PMS asked for. Example: 15:20–11:40 becomes 16:00–11:00. A window that contains no whole hour fails with `OFFLINE_WINDOW_TOO_SHORT`. |
 | **Must be used within 24 h** | If a PIN valid for more than 24 h is not typed within 24 h of its start, it stops working (DOC). |
 | **Max 672 h (28 days)** | A longer stay is covered in parts (DOC). |
