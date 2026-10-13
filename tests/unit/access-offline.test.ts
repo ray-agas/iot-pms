@@ -542,6 +542,29 @@ describe("the backup ladder: the offline PIN for any lasting failure of the stan
     expect((await failedEvents(db)).map((e) => e.data)).toEqual([{ accessPoint: "door", reason: "LOCK_UNREACHABLE" }]);
   });
 
+  test("an unanswered write, then the Bridge drops: from the stay's start the offline PIN, and the standard value stays reserved", async () => {
+    const db = await accessCabin();
+    const { calls, algoCalls, api } = fakeIgloohome(async (n) => {
+      if (n === 1) return { jobId: "job-1" }; // sent, never answered: its outcome is checked by sending it again
+      throw new ProviderError("bridge_offline", "Bridge offline", { status: 406 }); // every check is refused, uncounted
+    });
+    const id = await issue(db);
+    for (let s = 0; s < 3570; s += 60) await tick(db, api, later(s));
+    expect(algoCalls).toEqual([]); // still being checked before the stay: it may be on the lock
+    for (let s = 3570; s <= 3570 + 600; s += 60) await tick(db, api, later(s));
+    expect(algoCalls).toHaveLength(1);
+    expect(await door(db, id)).toMatchObject({ status: "installed", method: "offline" });
+    expect(await failedEvents(db)).toEqual([]);
+    const sent = calls.length;
+    await tick(db, api, later(4500));
+    expect(calls).toHaveLength(sent); // the check stops
+    const vault = await db.select().from(pins).orderBy(pins.id);
+    expect(vault.map((p) => [p.kind, p.revokedAt === null])).toEqual([
+      ["custom", true], // may be on the lock: it ends with its window
+      ["algopin", true],
+    ]);
+  });
+
   test("a revoke now on a handed-over access point ends at once: the standard PIN is not on the lock, and the cabin is free again", async () => {
     const db = await accessCabin();
     const { algoCalls, api } = fakeIgloohome();
