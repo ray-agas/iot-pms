@@ -65,7 +65,7 @@ async function vaultValues(db: Db) {
 }
 
 describe("PUT /credentials/{id} (§4.3)", () => {
-  test("accepted as pending on the door; the PIN is 6 digits, hard to guess, and only in the vault", async () => {
+  test("accepted as pending on the door; the PIN is 4 digits, hard to guess, and only in the vault", async () => {
     const db = await cabins();
     const id = randomUUID();
     const reply = await issue(db, stay(), id);
@@ -83,7 +83,7 @@ describe("PUT /credentials/{id} (§4.3)", () => {
     });
     const [vault] = await vaultValues(db);
     expect(vault.deviceId).toBe(DOOR);
-    expect(vault.pin).toMatch(/^\d{6}$/);
+    expect(vault.pin).toMatch(/^\d{4}$/); // the standard PIN is 4 digits (CEO decision, 2026-10-13)
     expect(vault.pin).not.toMatch(/^(\d)\1+$/);
     expect(JSON.stringify(reply.body)).not.toContain(vault.pin);
   });
