@@ -1,6 +1,6 @@
 import "server-only";
 
-import { and, desc, eq, isNotNull, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, lte, or } from "drizzle-orm";
 
 import { ALGOPIN_TYPES, checkAlgoPin, inwardHours, localHourStart, nowIn } from "@/lib/algopin-rules";
 
@@ -26,8 +26,10 @@ import { backoffMs, failAccessPoint, MAX_FAILURES, windowChangedIfDone, type Fai
 // access point fail: window with no whole hour (OFFLINE_WINDOW_TOO_SHORT), algoPINs off, not allowed, or refused 6 times in a row once the
 // stay has begun; the reason is then the standard PIN's own (LOCK_UNREACHABLE when none).
 //   - Whole local hours inside the window (start up, end down): never valid outside what PMS asked for.
-//   - Never both methods on one access point: only an access point with nothing in flight (next action "create") and
-//     no unknown write being checked (`confirming`).
+//   - Never both methods on one access point: only an access point with nothing in flight (next action "create") and, before the
+//     stay, no unknown write being checked (`confirming`). From the stay's start a check that can't reach the lock gives way to the
+//     offline PIN (the user, 2026-10-13, step 16): the guest gets in; the standard value, which may be on the lock, stays reserved and
+//     ends with its window.
 //   - The bed of an offline door is offline too: an algoPIN (7+ digits) can't be written as a 6-digit custom PIN.
 //   - A deleted algoPIN is dead on that lock for good (EXP-20260928-01 K8): try the next variance.
 
@@ -62,7 +64,8 @@ export async function offlineFallback(deps: OfflineDeps): Promise<number> {
         eq(accessPoints.status, "pending"),
         or(eq(accessPoints.nextAction, "create"), isNotNull(accessPoints.fallbackReason)), // still tried, or handed over
         eq(accessPoints.method, "standard"),
-        eq(accessPoints.confirming, false), // an earlier write's outcome is still being checked: it may be on the lock
+        // An earlier write's outcome still being checked may be on the lock: only from the stay's start (cannotReach decides).
+        or(eq(accessPoints.confirming, false), lte(accessCredentials.validFrom, now)),
         isNull(accessCredentials.revokedAt),
         or(isNull(accessCredentials.revokeWhen), eq(accessCredentials.revokeWhen, "at_end")),
       ),
@@ -324,9 +327,9 @@ async function issue(
           now,
         );
       } else {
-        // The standard value never reached the lock (every write was refused, or none was sent): release it. Not after an unconfirmed outcome:
-        // it may be on the lock, so it stays reserved and ends with its window; the guest is given only the offline PIN.
-        if (r.ap.fallbackReason !== "UNCONFIRMED")
+        // The standard value never reached the lock (every write was refused, or none was sent): release it. Not after an unconfirmed outcome,
+        // nor while one is being checked: it may be on the lock, so it stays reserved and ends with its window; the guest gets only the offline PIN.
+        if (r.ap.fallbackReason !== "UNCONFIRMED" && !r.ap.confirming)
           await tx.update(pins).set({ revokedAt: now, revokedBy: ACTOR }).where(eq(pins.id, r.ap.pinId));
         const effectiveFrom = new Date(window.startMs);
         await tx
@@ -340,6 +343,7 @@ async function issue(
             effectiveUntil,
             nextAction: null,
             nextTryAt: null,
+            confirming: false,
           })
           .where(eq(accessPoints.id, r.ap.id));
         const data = {
