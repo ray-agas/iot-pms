@@ -2,6 +2,7 @@ import "server-only";
 
 import { and, asc, count, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 
+import { linkedTo } from "@/lib/bridge-links";
 import { DEVICE_ROLES, defaultRole, type DeviceRole } from "@/lib/device-roles";
 
 import type { DeviceKind } from "../domain/models";
@@ -19,7 +20,7 @@ import { audit } from "../users";
 export type ManagedRow = typeof managedDevices.$inferSelect;
 export type { DeviceRole };
 
-export type RegistryResult = { ok: true; warning?: string } | { ok: false; reason: string };
+export type RegistryResult = { ok: true } | { ok: false; reason: string };
 
 /** Full IDs of enabled managed devices: the allowlist for health checks, PIN jobs and algoPINs. */
 export async function managedAllowlist(db?: Db): Promise<string[]> {
@@ -264,8 +265,10 @@ export async function adoptDevice(
 ): Promise<RegistryResult> {
   const d = db ?? (await getDb());
   if (input.role && !(input.role in DEVICE_ROLES)) return { ok: false, reason: "Unknown device role" };
-  if (input.cabinId !== undefined && !(await cabinExists(d, input.cabinId)))
-    return { ok: false, reason: "No such cabin" };
+  if (input.cabinId !== undefined) {
+    const refused = await refuseCabin(d, input.cabinId, input.kind === "bridge" ? input.deviceId : undefined);
+    if (refused) return refused;
+  }
   try {
     await d.insert(managedDevices).values({
       deviceId: input.deviceId,
@@ -281,16 +284,16 @@ export async function adoptDevice(
     throw error;
   }
   await audit(actor, "device.added", redactDeviceId(input.deviceId), await placeOf(d, input.cabinId), d);
-  return { ok: true, warning: await bridgeWarning(d, input.kind, input.cabinId, input.deviceId) };
+  return { ok: true };
 }
 
 export type BundleItem = { deviceId: string; name?: string; kind: DeviceKind; model?: string; role: DeviceRole };
-export type BundleResult = { ok: true; added: number; moved: number; warning?: string } | { ok: false; reason: string };
+export type BundleResult = { ok: true; added: number; moved: number } | { ok: false; reason: string };
 
 /**
  * Adds a Bridge and the devices linked to it to one cabin, in one transaction (plan F7b).
  * Devices already managed are moved here; nothing is duplicated. A cabin that already has another Bridge is
- * allowed, with a warning (a cabin may get several Bridges later).
+ * refused: one Bridge per cabin (user, 2026-10-13).
  */
 export async function adoptBundle(
   bridge: BundleItem,
@@ -304,8 +307,9 @@ export async function adoptBundle(
   if (![bridge, ...linked].every((i) => i.role in DEVICE_ROLES)) return { ok: false, reason: "Unknown device role" };
   const [cabin] = await d.select().from(cabins).where(eq(cabins.id, cabinId));
   if (!cabin) return { ok: false, reason: "No such cabin" };
+  const refused = await refuseCabin(d, cabinId, bridge.deviceId);
+  if (refused) return refused;
 
-  const others = await otherBridgesIn(d, cabinId, bridge.deviceId);
   let added = 0;
   let moved = 0;
   await d.transaction(async (tx) => {
@@ -353,46 +357,91 @@ export async function adoptBundle(
       tx as unknown as Db,
     );
   });
-  return { ok: true, added, moved, warning: others ? `${cabin.name} now has ${others + 1} Bridges` : undefined };
+  return { ok: true, added, moved };
 }
 
-async function bridgeWarning(d: Db, kind: string | null | undefined, cabinId: number | undefined, deviceId: string) {
-  if (kind !== "bridge" || cabinId === undefined) return undefined;
-  const others = await otherBridgesIn(d, cabinId, deviceId);
-  return others ? `This cabin now has ${others + 1} Bridges` : undefined;
+/** What a Bridge brings along (see `linkedTo`), from the live igloohome device list. */
+export function bundleOf(bridgeId: string, devices: VendorDevice[]): VendorDevice[] {
+  const byId = new Map(devices.map((d) => [d.deviceId, d]));
+  if (!byId.has(bridgeId)) return [];
+  const links = Object.fromEntries(
+    devices.map((d) => [d.deviceId, d.linkedDevices.flatMap((l) => (l.deviceId ? [l.deviceId] : []))]),
+  );
+  return linkedTo(bridgeId, links).flatMap((id) => byId.get(id) ?? []);
 }
 
 /**
- * What a Bridge brings along: its linked devices, plus devices linked to those (a keypad reports its lock), one
- * level deep. Links are reported on Bridge and keypad records, not on locks (EXP-20260925-01).
+ * Why a cabin can't take this device, or undefined if it can: the cabin must exist, and a Bridge (`bridgeId`) only
+ * goes where no other Bridge is (one Bridge per cabin, user 2026-10-13: a Bridge reaches one cabin). The database
+ * enforces the same with `managed_devices_one_bridge_per_cabin`.
  */
-export function bundleOf(bridgeId: string, devices: VendorDevice[]): VendorDevice[] {
-  const byId = new Map(devices.map((d) => [d.deviceId, d]));
-  const bridge = byId.get(bridgeId);
-  if (!bridge) return [];
-  const ids = new Set<string>();
-  for (const link of bridge.linkedDevices) {
-    if (!link.deviceId) continue;
-    ids.add(link.deviceId);
-    for (const next of byId.get(link.deviceId)?.linkedDevices ?? []) if (next.deviceId) ids.add(next.deviceId);
-  }
-  ids.delete(bridgeId);
-  return [...ids].flatMap((id) => byId.get(id) ?? []);
-}
-
-/** Enabled or disabled Bridges already placed in the cabin, other than `exceptDeviceId`. */
-async function otherBridgesIn(d: Db, cabinId: number, exceptDeviceId?: string) {
-  const [{ n }] = await d
-    .select({ n: count() })
+async function refuseCabin(
+  d: Db,
+  cabinId: number,
+  bridgeId?: string,
+): Promise<{ ok: false; reason: string } | undefined> {
+  const [cabin] = await d.select({ name: cabins.name }).from(cabins).where(eq(cabins.id, cabinId));
+  if (!cabin) return { ok: false, reason: "No such cabin" };
+  if (!bridgeId) return undefined;
+  const [other] = await d
+    .select({ id: managedDevices.id })
     .from(managedDevices)
     .where(
       and(
         eq(managedDevices.cabinId, cabinId),
         eq(managedDevices.kind, "bridge"),
-        exceptDeviceId ? sql`${managedDevices.deviceId} <> ${exceptDeviceId}` : undefined,
+        sql`${managedDevices.deviceId} <> ${bridgeId}`,
       ),
-    );
-  return n;
+    )
+    .limit(1);
+  return other ? { ok: false, reason: `${cabin.name} already has a Bridge` } : undefined;
+}
+
+/**
+ * Moves a managed Bridge to another cabin (null = none) and, in the same transaction, the managed devices linked to it
+ * as the live igloohome list (`devices`) reports them. Other devices stay where they are.
+ */
+export async function moveBridge(
+  id: number,
+  cabinId: number | null,
+  devices: VendorDevice[],
+  actor: string,
+  db?: Db,
+): Promise<{ ok: true; moved: number } | { ok: false; reason: string }> {
+  const d = db ?? (await getDb());
+  const [bridge] = await d.select().from(managedDevices).where(eq(managedDevices.id, id));
+  if (!bridge) return { ok: false, reason: "No such managed device" };
+  if (bridge.kind !== "bridge") return { ok: false, reason: "Not a Bridge" };
+  if (cabinId !== null) {
+    const refused = await refuseCabin(d, cabinId, bridge.deviceId);
+    if (refused) return refused;
+  }
+  const place = await placeOf(d, cabinId ?? undefined);
+  const linkedIds = bundleOf(bridge.deviceId, devices).map((x) => x.deviceId);
+  let moved = 0;
+  await d.transaction(async (t) => {
+    const tx = t as unknown as Db;
+    if (bridge.cabinId !== cabinId) {
+      await tx
+        .update(managedDevices)
+        .set({ cabinId, updatedAt: sql`now()` })
+        .where(eq(managedDevices.id, id));
+      await audit(actor, "device.updated", redactDeviceId(bridge.deviceId), `moved to ${place}`, tx);
+    }
+    const linked = linkedIds.length
+      ? await tx.select().from(managedDevices).where(inArray(managedDevices.deviceId, linkedIds))
+      : [];
+    for (const row of linked) {
+      if (row.kind === "bridge" || row.cabinId === cabinId) continue;
+      await tx
+        .update(managedDevices)
+        .set({ cabinId, updatedAt: sql`now()` })
+        .where(eq(managedDevices.id, row.id));
+      await audit(actor, "device.updated", redactDeviceId(row.deviceId), `moved to ${place} (with its Bridge)`, tx);
+      moved++;
+    }
+  });
+  return { ok: true, moved };
 }
 
 /** Move to another cabin (null = none), change the role, enable or disable. */
@@ -408,8 +457,10 @@ export async function updateManaged(
   if (change.role && !(change.role in DEVICE_ROLES)) return { ok: false, reason: "Unknown device role" };
   if (change.status && change.status !== "enabled" && change.status !== "disabled")
     return { ok: false, reason: "Unknown status" };
-  if (typeof change.cabinId === "number" && !(await cabinExists(d, change.cabinId)))
-    return { ok: false, reason: "No such cabin" };
+  if (typeof change.cabinId === "number") {
+    const refused = await refuseCabin(d, change.cabinId, row.kind === "bridge" ? row.deviceId : undefined);
+    if (refused) return refused;
+  }
   await d
     .update(managedDevices)
     .set({ cabinId: change.cabinId, role: change.role, status: change.status, updatedAt: sql`now()` }) // undefined = unchanged
@@ -422,11 +473,7 @@ export async function updateManaged(
     .filter(Boolean)
     .join(", ");
   await audit(actor, "device.updated", redactDeviceId(row.deviceId), what, d);
-  return {
-    ok: true,
-    warning:
-      typeof change.cabinId === "number" ? await bridgeWarning(d, row.kind, change.cabinId, row.deviceId) : undefined,
-  };
+  return { ok: true };
 }
 
 /** Stops managing a device. Nothing changes on igloohome; guards refuse it from now on. */
@@ -484,11 +531,6 @@ export async function backfillFromAccount(devices: VendorDevice[], db?: Db) {
       })
       .where(and(eq(managedDevices.id, row.id), sql`${managedDevices.kind} IS NULL`));
   }
-}
-
-async function cabinExists(d: Db, id: number) {
-  const [row] = await d.select({ id: cabins.id }).from(cabins).where(eq(cabins.id, id));
-  return Boolean(row);
 }
 
 async function placeOf(d: Db, cabinId?: number) {

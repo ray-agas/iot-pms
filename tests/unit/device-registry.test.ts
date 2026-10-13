@@ -234,7 +234,7 @@ describe("device registry", () => {
     expect(await adoptBundle(bridge, linked, a.id, "root", db)).toEqual({ ok: true, added: 0, moved: 0 }); // idempotent
 
     // One Bridge per cabin (user, 2026-10-13: a Bridge's range is one cabin).
-    const TAKEN = { ok: false, reason: "Cabin A already has a Bridge" };
+    const TAKEN = { ok: false as const, reason: "Cabin A already has a Bridge" };
     expect(await adoptBundle({ ...bridge, deviceId: "EB1X02bridge" }, [], a.id, "root", db)).toEqual(TAKEN);
     expect(await adoptDevice({ deviceId: "EB1X03bridge", kind: "bridge", cabinId: a.id }, "root", db)).toEqual(TAKEN);
     expect(await listManaged(db)).toHaveLength(3); // nothing was added
@@ -256,7 +256,7 @@ describe("device registry", () => {
     await adoptDevice({ deviceId: "EB1X02bridge", kind: "bridge", cabinId: b.id }, "root", db);
     const second = (await listManaged(db)).find((m) => m.deviceId === "EB1X02bridge")!;
 
-    const TAKEN = { ok: false, reason: "Cabin A already has a Bridge" };
+    const TAKEN = { ok: false as const, reason: "Cabin A already has a Bridge" };
     expect(await updateManaged(second.id, { cabinId: a.id }, "root", db)).toEqual(TAKEN);
     expect(await moveBridge(second.id, a.id, [], "root", db)).toEqual(TAKEN);
     expect((await listManaged(db)).find((m) => m.id === second.id)?.cabinId).toBe(b.id);

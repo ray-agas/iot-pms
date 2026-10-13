@@ -7,10 +7,10 @@ import { DEVICE_ROLES, defaultRole, type DeviceRole } from "@/lib/device-roles";
 import { igloohome, listAllDevicesOnce } from "@/server/application/dashboard";
 import {
   adoptBundle,
-  adoptDevice,
   bundleOf,
   listManaged,
   listCabins,
+  moveBridge,
   removeManaged,
   updateManaged,
   type BundleItem,
@@ -40,35 +40,6 @@ function done(result: RegistryResult) {
   return result;
 }
 
-/** Adopts a device from the live igloohome list by its display ID; the full ID is resolved here, on the server. */
-export async function adoptDeviceAction(input: {
-  ref: string;
-  cabinId?: number;
-  role?: DeviceRole;
-}): Promise<RegistryResult> {
-  const session = await superAdmin();
-  if (!session) return DENIED;
-  const api = igloohome();
-  if (!api) return { ok: false, reason: "igloohome credentials are not set" };
-  const device = byDisplayId(await api.listAllDevices(), str(input?.ref), (d) => redactDeviceId(d.deviceId));
-  if (device === "ambiguous") return { ok: false, reason: AMBIGUOUS_DISPLAY_ID };
-  if (!device) return { ok: false, reason: "Not on the igloohome account (pair it in the igloohome app first)" };
-  const s = toDeviceSnapshot(device, new Date().toISOString());
-  return done(
-    await adoptDevice(
-      {
-        deviceId: device.deviceId,
-        name: s.name,
-        kind: s.kind,
-        model: s.modelName ?? s.modelPrefix,
-        cabinId: cabinId(input?.cabinId),
-        role: role(input?.role),
-      },
-      actorOf(session),
-    ),
-  );
-}
-
 export async function updateManagedAction(
   id: number,
   change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" },
@@ -81,6 +52,28 @@ export async function updateManagedAction(
     status: change?.status === "enabled" || change?.status === "disabled" ? change.status : undefined,
   };
   return done(await updateManaged(Number(id), safe, actorOf(session)));
+}
+
+/**
+ * Moves a managed Bridge to a cabin (null = none) with the managed devices igloohome links to it. The links come from the
+ * live device list, so without it nothing moves.
+ */
+export async function moveBridgeAction(
+  id: number,
+  cabin: number | null,
+): Promise<{ ok: true; moved: number } | { ok: false; reason: string }> {
+  const session = await superAdmin();
+  if (!session) return DENIED;
+  const target = cabin === null ? null : cabinId(cabin);
+  if (target === undefined) return { ok: false, reason: "Choose a cabin" };
+  const api = igloohome();
+  if (!api) return { ok: false, reason: "igloohome credentials are not set" };
+  const devices = await api.listAllDevices().catch(() => undefined);
+  if (!devices)
+    return { ok: false, reason: "Live device list unavailable: the Bridge's links can't be read, so nothing moved" };
+  const result = await moveBridge(Number(id), target, devices, actorOf(session));
+  if (result.ok) revalidatePath("/devices");
+  return result;
 }
 
 export async function removeManagedAction(id: number): Promise<RegistryResult> {

@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "managed_devices_one_bridge_per_cabin" ON "managed_devices" USING btree ("cabin_id") WHERE "managed_devices"."kind" = 'bridge' AND "managed_devices"."cabin_id" IS NOT NULL;

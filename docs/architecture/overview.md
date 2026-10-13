@@ -160,9 +160,9 @@ The PIN is shown once to the creator. Status comes from logs: first use (log 19â
 
 ### 5.6 Registry and scopes admin (super-admin)
 - **Devices â†’ Manage:**
-  - cabins; add a device, or **add a Bridge with its linked devices** (preview, single transaction);
+  - cabins; **add a Bridge with its linked devices** (preview, single transaction);
   - move, role, disable, remove;
-  - Reveal ID (audited). A second Bridge in a cabin is allowed, with a warning.
+  - Reveal ID (audited). One Bridge per cabin (user, 2026-10-13): a second is refused, also by the database. The page lists Bridges only; moving a Bridge moves its linked devices.
 - **People:**
   - accounts (temporary password shown once; the last active super-admin cannot be removed; nobody changes their own role or status);
   - per-user scopes;

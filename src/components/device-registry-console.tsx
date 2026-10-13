@@ -5,12 +5,10 @@ import {
   ChevronDown,
   LoaderCircle,
   PackagePlus,
-  Plus,
   Power,
   RadioTower,
   Search,
   ShieldCheck,
-  TriangleAlert,
   Unplug,
   X,
 } from "lucide-react";
@@ -28,15 +26,18 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { CabinCombobox } from "@/components/cabin-combobox";
 import { RevealId, type RevealIdAction } from "@/components/reveal-id";
 import { DeviceGlyph, RelativeTime } from "@/components/visuals";
-import { DEVICE_ROLES, defaultRole, type DeviceRole } from "@/lib/device-roles";
+import { groupByBridge } from "@/lib/bridge-links";
+import { DEVICE_ROLES, type DeviceRole } from "@/lib/device-roles";
 import { KIND_LABEL } from "@/lib/device-kinds";
 import { cn } from "@/lib/utils";
 import type { DeviceKind } from "@/server/domain/models";
 
 // Devices → Manage (plans F7, F7b): cabins; adding a Bridge together with everything linked to it; moving,
-// disabling and removing devices. Built for hundreds of devices: collapsed groups, search and filters, "show more".
+// disabling and removing devices. Lists Bridges only (user, 2026-10-13): one Bridge per cabin, and the devices linked
+// to a Bridge follow it. Built for hundreds of devices: search, filters, "show more".
 // Everything here arrives as display IDs; the server resolves full IDs.
 
 interface CabinItem {
@@ -79,18 +80,21 @@ interface PreviewItem {
   managed: boolean;
   managedIn?: string;
 }
-type Result = { ok: true; warning?: string } | { ok: false; reason: string };
-type BundleResult = { ok: true; added: number; moved: number; warning?: string } | { ok: false; reason: string };
+type Refused = { ok: false; reason: string };
+type Result = { ok: true } | Refused;
+type BundleResult = { ok: true; added: number; moved: number } | Refused;
+type MoveResult = { ok: true; moved: number } | Refused;
 type Preview = { ok: true; bridge: PreviewItem; items: PreviewItem[] } | { ok: false; reason: string };
 
 interface Props {
   cabins: CabinItem[];
   managed: ManagedItem[];
-  candidates: CandidateItem[];
+  candidates: CandidateItem[]; // Bridges only: everything else comes along with its Bridge
+  /** igloohome's links by display ID: what each Bridge and keypad reports (live list). */
+  links: Record<string, string[]>;
   properties: { id: string; name: string; timezone?: string }[];
   events: { id: number; at: string; actor: string; action: string; target?: string; detail?: string }[];
   liveError?: string;
-  adopt: (input: { ref: string; cabinId?: number; role?: DeviceRole }) => Promise<Result>;
   preview: (ref: string) => Promise<Preview>;
   adoptBridge: (input: {
     ref: string;
@@ -102,11 +106,13 @@ interface Props {
     id: number,
     change: { cabinId?: number | null; role?: DeviceRole; status?: "enabled" | "disabled" },
   ) => Promise<Result>;
+  /** Moves a managed Bridge (null = no cabin) together with the managed devices linked to it. */
+  moveBridge: (id: number, cabinId: number | null) => Promise<MoveResult>;
   remove: (id: number) => Promise<Result>;
   revealId: RevealIdAction;
 }
 
-type Message = { tone: "ok" | "warn" | "error"; text: string };
+type Message = { tone: "ok" | "error"; text: string };
 
 const ROLES = Object.entries(DEVICE_ROLES) as [DeviceRole, string][];
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -140,12 +146,8 @@ export function DeviceRegistryConsole(props: Props) {
   const run: Run = (fn, success, after) =>
     startTransition(async () => {
       const r = await fn();
-      if (!r.ok) return setMessage({ tone: "error", text: r.reason });
-      setMessage(
-        r.warning
-          ? { tone: "warn", text: `${success(r as never)}. ${r.warning}.` }
-          : { tone: "ok", text: success(r as never) },
-      );
+      if (!r.ok) return setMessage({ tone: "error", text: (r as Refused).reason });
+      setMessage({ tone: "ok", text: success(r) });
       after?.();
       router.refresh();
     });
@@ -177,14 +179,10 @@ export function DeviceRegistryConsole(props: Props) {
               className={cn(
                 "flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-sm font-medium",
                 message.tone === "ok" && "border-success/40 bg-success/5 text-success",
-                message.tone === "warn" && "border-warning/40 bg-warning/5 text-warning",
                 message.tone === "error" && "border-destructive/30 bg-destructive/5 text-destructive",
               )}
             >
-              <span className="flex items-center gap-2">
-                {message.tone === "warn" && <TriangleAlert className="size-4 shrink-0" aria-hidden />}
-                {message.text}
-              </span>
+              <span>{message.text}</span>
               <button
                 type="button"
                 aria-label="Dismiss"
@@ -200,7 +198,7 @@ export function DeviceRegistryConsole(props: Props) {
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="flex min-w-0 flex-col gap-5">
-          <Candidates {...props} pending={pending} onBundle={openBundle} run={run} />
+          <Candidates {...props} pending={pending} onBundle={openBundle} />
           <Managed {...props} pending={pending} run={run} onRemove={setRemoving} />
         </div>
 
@@ -248,8 +246,7 @@ export function DeviceRegistryConsole(props: Props) {
         onConfirm={(input, name) =>
           run(
             () => props.adoptBridge(input),
-            (r) =>
-              `${name}: ${(r as { added: number }).added} added${(r as { moved: number }).moved ? `, ${(r as { moved: number }).moved} moved` : ""}`,
+            (r) => `${name}: ${r.added} added${r.moved ? `, ${r.moved} moved` : ""}`,
             () => setBundleFor(undefined),
           )
         }
@@ -287,9 +284,9 @@ export function DeviceRegistryConsole(props: Props) {
   );
 }
 
-type Run = (
-  fn: () => Promise<Result | BundleResult>,
-  success: (r: Extract<Result | BundleResult, { ok: true }>) => string,
+type Run = <R extends { ok: true }>(
+  fn: () => Promise<R | Refused>,
+  success: (r: R) => string,
   after?: () => void,
 ) => void;
 
@@ -343,21 +340,13 @@ const matches = (q: string, ...parts: (string | undefined)[]) =>
 
 function Candidates({
   candidates,
-  cabins,
   liveError,
-  adopt,
   pending,
-  run,
   onBundle,
-}: Props & { pending: boolean; run: Run; onBundle: (c: CandidateItem) => void }) {
+}: Props & { pending: boolean; onBundle: (c: CandidateItem) => void }) {
   const [q, setQ] = useState("");
   const [all, setAll] = useState(false);
-  // Bridges first: adding a Bridge brings the whole cabin along.
-  const sorted = useMemo(
-    () => [...candidates].sort((a, b) => Number(b.kind === "bridge") - Number(a.kind === "bridge")),
-    [candidates],
-  );
-  const found = sorted.filter((c) => matches(q, c.name, c.ref, c.model, KIND_LABEL[c.kind]));
+  const found = candidates.filter((c) => matches(q, c.name, c.ref, c.model));
   const shown = all ? found : found.slice(0, CANDIDATES_SHOWN);
 
   return (
@@ -369,15 +358,16 @@ function Candidates({
             <span className="text-sm font-normal text-muted-foreground">({candidates.length})</span>
           </h2>
           <p className="text-sm text-muted-foreground">
-            Add a cabin&apos;s Bridge to bring everything linked to it. Pair new hardware in the igloohome app first.
+            Add a cabin&apos;s Bridge to bring everything linked to it. Pair new hardware and link it to its Bridge in
+            the igloohome app first.
           </p>
         </div>
-        {candidates.length > CANDIDATES_SHOWN && <SearchInput value={q} onChange={setQ} placeholder="Search devices" />}
+        {candidates.length > CANDIDATES_SHOWN && <SearchInput value={q} onChange={setQ} placeholder="Search Bridges" />}
       </div>
       {liveError && <p className="text-sm text-destructive">Live device list unavailable: {liveError}</p>}
       {candidates.length === 0 && !liveError ? (
         <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
-          Every device on the account is managed.
+          Every Bridge on the account is managed.
         </p>
       ) : (
         <ul className="flex flex-col gap-2">
@@ -390,21 +380,7 @@ function Candidates({
                 animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 8) * 0.04, duration: 0.35, ease } }}
                 exit={{ opacity: 0, x: 24, transition: { duration: 0.2 } }}
               >
-                {c.kind === "bridge" ? (
-                  <BridgeCandidate candidate={c} pending={pending} onBundle={() => onBundle(c)} />
-                ) : (
-                  <CandidateRow
-                    candidate={c}
-                    cabins={cabins}
-                    pending={pending}
-                    onAdd={(cabinId, role) =>
-                      run(
-                        () => adopt({ ref: c.ref, cabinId, role }),
-                        () => `${label(c)} is now managed`,
-                      )
-                    }
-                  />
-                )}
+                <BridgeCandidate candidate={c} pending={pending} onBundle={() => onBundle(c)} />
               </motion.li>
             ))}
           </AnimatePresence>
@@ -447,64 +423,6 @@ function BridgeCandidate({
   );
 }
 
-function CandidateRow({
-  candidate,
-  cabins,
-  pending,
-  onAdd,
-}: {
-  candidate: CandidateItem;
-  cabins: CabinItem[];
-  pending: boolean;
-  onAdd: (cabinId: number | undefined, role: DeviceRole) => void;
-}) {
-  const [cabinId, setCabinId] = useState<string>("");
-  const [role, setRole] = useState<DeviceRole>(defaultRole(candidate.kind));
-  return (
-    <div className="flex flex-col gap-3 rounded-xl border bg-background/60 p-3 transition-colors hover:border-primary/30 lg:flex-row lg:items-center">
-      <div className="flex min-w-0 flex-1 items-center gap-3">
-        <DeviceGlyph kind={candidate.kind} />
-        <div className="min-w-0">
-          <p className="truncate font-medium">{label(candidate)}</p>
-          <p className="truncate text-xs text-muted-foreground">
-            {KIND_LABEL[candidate.kind]} · <span className="font-mono">{candidate.ref}</span>
-            {candidate.model ? ` · ${candidate.model}` : ""}
-          </p>
-        </div>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <CabinSelect
-          cabins={cabins}
-          value={cabinId}
-          onChange={setCabinId}
-          aria-label={`Cabin for ${label(candidate)}`}
-          empty="No cabin yet"
-        />
-        <select
-          aria-label={`Role of ${label(candidate)}`}
-          value={role}
-          onChange={(e) => setRole(e.target.value as DeviceRole)}
-          className={cn(field, "w-auto")}
-        >
-          {ROLES.map(([value, text]) => (
-            <option key={value} value={value}>
-              {text}
-            </option>
-          ))}
-        </select>
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={pending}
-          onClick={() => onAdd(cabinId ? Number(cabinId) : undefined, role)}
-        >
-          {pending ? <LoaderCircle className="animate-spin" /> : <Plus />} Add
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 function CabinSelect({
   cabins,
   value,
@@ -529,7 +447,8 @@ function CabinSelect({
       className={cn(field, "w-auto max-w-56")}
     >
       <option value="">{empty}</option>
-      {/* Only cabins from Bobobox PMS that are on; a device's current place stays listed so the choice is not lost. */}
+      {/* Only cabins from Bobobox PMS that are on; a device's current place stays listed so the choice is not lost.
+          Used for devices linked to no managed Bridge; a Bridge's cabin is picked with CabinCombobox. */}
       {cabins
         .filter((s) => (s.cabinCode && s.onSale !== false) || String(s.id) === value)
         .map((s) => (
@@ -561,7 +480,7 @@ function BundleDialog({
     name: string,
   ) => void;
 }) {
-  const [cabinId, setCabinId] = useState("");
+  const [cabinId, setCabinId] = useState<number | undefined>();
   // Devices already placed in another cabin start unticked.
   const [include, setInclude] = useState<Set<string>>(
     () => new Set(data?.ok ? data.items.filter((i) => !i.managed).map((i) => i.ref) : []),
@@ -570,7 +489,7 @@ function BundleDialog({
     data?.ok ? Object.fromEntries(data.items.map((i) => [i.ref, i.role])) : {},
   );
 
-  const target = cabins.find((s) => String(s.id) === cabinId);
+  const target = cabins.find((s) => s.id === cabinId);
   const toggle = (ref: string) =>
     setInclude((prev) => {
       const next = new Set(prev);
@@ -590,24 +509,17 @@ function BundleDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
 
-        <CabinSelect
+        <CabinCombobox
           cabins={cabins}
           value={cabinId}
-          onChange={setCabinId}
+          onChange={(id) => setCabinId(id ?? undefined)}
           disabled={!data}
-          aria-label="Cabin"
-          empty="Choose a cabin…"
+          label="Cabin for this Bridge"
         />
-        {cabins.length === 0 && (
-          <p className="text-sm text-muted-foreground">Create a cabin first (right-hand panel).</p>
-        )}
-        {target && target.bridges > 0 && (
-          <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-2 text-sm text-warning">
-            <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {target.name} already has {target.bridges} Bridge{target.bridges === 1 ? "" : "s"}. You can continue; it
-            will then have {target.bridges + 1}.
-          </p>
-        )}
+        <p className="text-xs text-muted-foreground">
+          One Bridge per cabin: only cabins without a Bridge are offered.
+          {cabins.length === 0 && " No cabins yet: they come from Bobobox PMS."}
+        </p>
 
         {!data ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -678,7 +590,10 @@ function BundleDialog({
 function Managed({
   managed,
   cabins,
+  links,
+  liveError,
   update,
+  moveBridge,
   revealId,
   pending,
   run,
@@ -686,38 +601,27 @@ function Managed({
 }: Props & { pending: boolean; run: Run; onRemove: (m: ManagedItem) => void }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
-  const [kind, setKind] = useState("");
-  const [open, setOpen] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
 
-  const filtering = Boolean(q || status || kind);
-  const groups = [
-    ...cabins.map((s) => ({ key: `s${s.id}`, cabin: s as CabinItem | undefined })),
-    { key: "none", cabin: undefined as CabinItem | undefined },
-  ]
-    .map((g) => {
-      const members = managed.filter((m) => m.cabinId === g.cabin?.id);
-      const items = members.filter(
-        (m) =>
-          (!status || m.status === status || (status === "missing" && !m.onAccount)) &&
-          (!kind || m.kind === kind) &&
-          matches(q, m.name, m.ref, m.model, g.cabin?.name),
-      );
-      return { ...g, members, items };
-    })
-    .filter((g) => g.items.length > 0);
-  const shown = all ? groups : groups.slice(0, GROUPS_SHOWN);
-  const kinds = [...new Set(managed.map((m) => m.kind))];
+  const { bridges, unlinked } = useMemo(() => groupByBridge(managed, links), [managed, links]);
+  const cabinName = (id?: number) => cabins.find((s) => s.id === id)?.name;
+  const found = bridges.filter(
+    ({ bridge: b }) =>
+      (!status || b.status === status || (status === "missing" && !b.onAccount)) &&
+      matches(q, b.name, b.ref, b.model, cabinName(b.cabinId)),
+  );
+  const shown = all ? found : found.slice(0, GROUPS_SHOWN);
+  const row = { cabins, pending, run, update, onRemove, revealId };
 
   return (
     <section aria-labelledby="managed" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="managed" className="font-semibold">
-          Managed devices <span className="text-sm font-normal text-muted-foreground">({managed.length})</span>
+          Managed Bridges <span className="text-sm font-normal text-muted-foreground">({bridges.length})</span>
         </h2>
-        {managed.length > 0 && (
+        {bridges.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <SearchInput value={q} onChange={setQ} placeholder="Search managed" />
+            <SearchInput value={q} onChange={setQ} placeholder="Search Bridges or cabins" />
             <select
               aria-label="Status"
               value={status}
@@ -729,115 +633,195 @@ function Managed({
               <option value="disabled">Disabled</option>
               <option value="missing">Not on the account</option>
             </select>
-            <select
-              aria-label="Kind"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-              className={cn(field, "w-auto")}
-            >
-              <option value="">Kind: all</option>
-              {kinds.map((k) => (
-                <option key={k} value={k}>
-                  {KIND_LABEL[k] ?? k}
-                </option>
-              ))}
-            </select>
           </div>
         )}
       </div>
-      {managed.length === 0 && (
+      {bridges.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          None yet. Add devices above; only managed, enabled devices can receive jobs.
+          None yet. Add a Bridge above; its linked devices come with it. Only managed, enabled devices can receive jobs.
         </p>
       )}
-      {managed.length > 0 && groups.length === 0 && (
+      {bridges.length > 0 && found.length === 0 && (
         <p className="rounded-xl border border-dashed p-3 text-sm text-muted-foreground">
           Nothing matches these filters.
         </p>
       )}
 
       <ul className="flex flex-col gap-2">
-        {shown.map((g) => {
-          const Icon = g.cabin ? BedSingle : Unplug;
-          const expanded = filtering || open.has(g.key);
-          const bridges = g.members.filter((m) => m.kind === "bridge");
-          const disabled = g.members.filter((m) => m.status === "disabled").length;
-          return (
-            <li key={g.key} className="overflow-hidden rounded-xl border bg-card">
-              <button
-                type="button"
-                aria-expanded={expanded}
-                onClick={() =>
-                  setOpen((prev) => {
-                    const next = new Set(prev);
-                    if (next.has(g.key)) next.delete(g.key);
-                    else next.add(g.key);
-                    return next;
-                  })
-                }
-                className="flex w-full items-center gap-3 px-3 py-2.5 text-left outline-none hover:bg-accent/40 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-              >
-                <span
-                  aria-hidden
-                  className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"
-                >
-                  <Icon className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{g.cabin ? g.cabin.name : "No cabin yet"}</span>
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {bridges.length ? bridges.map((b) => label(b)).join(", ") : "No Bridge"} · {g.members.length} device
-                    {g.members.length === 1 ? "" : "s"}
-                    {disabled ? ` · ${disabled} disabled` : ""}
-                  </span>
-                </span>
-                {bridges.length > 1 && (
-                  <span className="hidden items-center gap-1 rounded-full bg-warning/12 px-2 py-0.5 text-[11px] font-medium text-warning sm:inline-flex">
-                    <TriangleAlert className="size-3" aria-hidden /> {bridges.length} Bridges
-                  </span>
-                )}
-                <ChevronDown
-                  className={cn("size-4 shrink-0 text-muted-foreground transition-transform", expanded && "rotate-180")}
-                  aria-hidden
-                />
-              </button>
-              <AnimatePresence initial={false}>
-                {expanded && (
-                  <motion.ul
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.25, ease }}
-                    className="flex flex-col divide-y border-t"
-                  >
-                    {g.items.map((m) => (
-                      <ManagedRow
-                        key={m.id}
-                        m={m}
-                        cabins={cabins}
-                        pending={pending}
-                        run={run}
-                        update={update}
-                        onRemove={onRemove}
-                        revealId={revealId}
-                      />
-                    ))}
-                  </motion.ul>
-                )}
-              </AnimatePresence>
-            </li>
-          );
-        })}
+        {shown.map((g) => (
+          <BridgeRow
+            key={g.bridge.id}
+            bridge={g.bridge}
+            linked={g.linked}
+            liveError={liveError}
+            moveBridge={moveBridge}
+            cabinName={cabinName}
+            {...row}
+          />
+        ))}
       </ul>
-      {groups.length > shown.length && (
+      {found.length > shown.length && (
         <Button variant="ghost" size="sm" className="self-start" onClick={() => setAll(true)}>
-          Show {groups.length - shown.length} more
+          Show {found.length - shown.length} more
         </Button>
+      )}
+
+      {unlinked.length > 0 && (
+        <section aria-labelledby="unlinked" className="mt-2 flex flex-col gap-2">
+          <h3 id="unlinked" className="flex items-center gap-2 text-sm font-semibold">
+            <Unplug className="size-4 text-muted-foreground" aria-hidden /> Not linked to a Bridge ({unlinked.length})
+          </h3>
+          <p className="text-xs text-muted-foreground">
+            {liveError
+              ? "The live device list is down, so links are unknown."
+              : "Managed devices that igloohome links to no managed Bridge. Link them in the igloohome app, or remove them."}
+          </p>
+          <ul className="flex flex-col divide-y overflow-hidden rounded-xl border bg-card">
+            {unlinked.map((m) => (
+              <ManagedRow key={m.id} m={m} cabinPicker {...row} />
+            ))}
+          </ul>
+        </section>
       )}
     </section>
   );
 }
 
+function BridgeRow({
+  bridge: b,
+  linked,
+  liveError,
+  moveBridge,
+  cabinName,
+  ...row
+}: {
+  bridge: ManagedItem;
+  linked: ManagedItem[];
+  liveError?: string;
+  moveBridge: Props["moveBridge"];
+  cabinName: (id?: number) => string | undefined;
+} & Omit<Parameters<typeof ManagedRow>[0], "m" | "cabinPicker" | "note">) {
+  const { cabins, pending, run, update, onRemove, revealId } = row;
+  const [open, setOpen] = useState(false);
+  const panel = `bridge-${b.id}-linked`;
+  return (
+    <li className={cn("overflow-hidden rounded-xl border bg-card", b.status === "disabled" && "bg-muted/40")}>
+      <div className="flex flex-col gap-2.5 px-3 py-2.5 xl:flex-row xl:items-center">
+        <div className={cn("flex min-w-0 flex-1 items-center gap-3", b.status === "disabled" && "opacity-60")}>
+          <DeviceGlyph kind="bridge" className="size-8 [&_svg]:size-4" />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              {label(b)}
+              <StatusBadges m={b} />
+            </p>
+            <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
+              <span className="font-mono">{b.ref}</span>
+              {b.onAccount && <RevealId deviceRef={b.ref} reveal={revealId} />}
+              {b.model && <span className="truncate">· {b.model}</span>}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="ghost" size="sm" aria-expanded={open} aria-controls={panel} onClick={() => setOpen(!open)}>
+            {liveError ? "Links" : `${linked.length} linked`}
+            <ChevronDown className={cn("transition-transform", open && "rotate-180")} aria-hidden />
+          </Button>
+          <CabinCombobox
+            cabins={cabins}
+            value={b.cabinId}
+            disabled={pending}
+            label={`Cabin of ${label(b)}`}
+            none="No cabin"
+            onChange={(cabinId) =>
+              run(
+                () => moveBridge(b.id, cabinId),
+                (r) =>
+                  `${label(b)} moved to ${cabinId === null ? "no cabin" : (cabinName(cabinId) ?? "its cabin")}${r.moved ? ` with ${r.moved} linked device${r.moved === 1 ? "" : "s"}` : ""}`,
+              )
+            }
+          />
+          <StatusButtons m={b} pending={pending} run={run} update={update} onRemove={onRemove} />
+        </div>
+      </div>
+      <ul id={panel} hidden={!open} className="flex flex-col divide-y border-t bg-background/40">
+        {liveError ? (
+          <li className="px-3 py-2.5 text-sm text-muted-foreground">
+            Links unavailable: the live device list is down ({liveError}).
+          </li>
+        ) : linked.length === 0 ? (
+          <li className="px-3 py-2.5 text-sm text-muted-foreground">
+            No linked devices yet; link them in the igloohome app.
+          </li>
+        ) : (
+          linked.map((m) => (
+            <ManagedRow
+              key={m.id}
+              m={m}
+              note={m.cabinId === b.cabinId ? undefined : `in ${cabinName(m.cabinId) ?? "no cabin"}, not the Bridge's`}
+              {...row}
+            />
+          ))
+        )}
+      </ul>
+    </li>
+  );
+}
+
+function StatusBadges({ m }: { m: ManagedItem }) {
+  return (
+    <>
+      {m.status === "disabled" && (
+        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled</span>
+      )}
+      {!m.onAccount && (
+        <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning">Not on the account</span>
+      )}
+    </>
+  );
+}
+
+function StatusButtons({
+  m,
+  pending,
+  run,
+  update,
+  onRemove,
+}: {
+  m: ManagedItem;
+  pending: boolean;
+  run: Run;
+  update: Props["update"];
+  onRemove: (m: ManagedItem) => void;
+}) {
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          run(
+            () => update(m.id, { status: m.status === "enabled" ? "disabled" : "enabled" }),
+            () => `${label(m)} ${m.status === "enabled" ? "disabled: guards refuse it now" : "enabled"}`,
+          )
+        }
+      >
+        <Power /> {m.status === "enabled" ? "Disable" : "Enable"}
+      </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+        disabled={pending}
+        onClick={() => onRemove(m)}
+      >
+        <X /> Remove
+      </Button>
+    </>
+  );
+}
+
+/** A managed device other than a Bridge: under its Bridge (cabin follows the Bridge), or not linked to one. */
 function ManagedRow({
   m,
   cabins,
@@ -846,6 +830,8 @@ function ManagedRow({
   update,
   onRemove,
   revealId,
+  cabinPicker,
+  note,
 }: {
   m: ManagedItem;
   cabins: CabinItem[];
@@ -854,6 +840,8 @@ function ManagedRow({
   update: Props["update"];
   onRemove: (m: ManagedItem) => void;
   revealId: RevealIdAction;
+  cabinPicker?: boolean;
+  note?: string;
 }) {
   return (
     <li
@@ -867,14 +855,8 @@ function ManagedRow({
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
             {label(m)}
-            {m.status === "disabled" && (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">Disabled</span>
-            )}
-            {!m.onAccount && (
-              <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning">
-                Not on the account
-              </span>
-            )}
+            <StatusBadges m={m} />
+            {note && <span className="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] text-warning">{note}</span>}
           </p>
           <p className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
             <span className="font-mono">{m.ref}</span>
@@ -886,19 +868,21 @@ function ManagedRow({
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <CabinSelect
-          cabins={cabins}
-          value={m.cabinId ? String(m.cabinId) : ""}
-          disabled={pending}
-          aria-label={`Cabin of ${label(m)}`}
-          empty="No cabin"
-          onChange={(v) =>
-            run(
-              () => update(m.id, { cabinId: v ? Number(v) : null }),
-              () => `${label(m)} moved`,
-            )
-          }
-        />
+        {cabinPicker && (
+          <CabinSelect
+            cabins={cabins}
+            value={m.cabinId ? String(m.cabinId) : ""}
+            disabled={pending}
+            aria-label={`Cabin of ${label(m)}`}
+            empty="No cabin"
+            onChange={(v) =>
+              run(
+                () => update(m.id, { cabinId: v ? Number(v) : null }),
+                () => `${label(m)} moved`,
+              )
+            }
+          />
+        )}
         <select
           aria-label={`Role of ${label(m)}`}
           value={m.role ?? ""}
@@ -918,28 +902,7 @@ function ManagedRow({
             </option>
           ))}
         </select>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={pending}
-          onClick={() =>
-            run(
-              () => update(m.id, { status: m.status === "enabled" ? "disabled" : "enabled" }),
-              () => `${label(m)} ${m.status === "enabled" ? "disabled: guards refuse it now" : "enabled"}`,
-            )
-          }
-        >
-          <Power /> {m.status === "enabled" ? "Disable" : "Enable"}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-          disabled={pending}
-          onClick={() => onRemove(m)}
-        >
-          <X /> Remove
-        </Button>
+        <StatusButtons m={m} pending={pending} run={run} update={update} onRemove={onRemove} />
       </div>
     </li>
   );
@@ -985,7 +948,7 @@ function CabinsPanel({ cabins }: Props) {
                           <span className="block truncate font-medium">{s.name}</span>
                           <span className="block truncate text-xs text-muted-foreground">
                             {s.devices} device{s.devices === 1 ? "" : "s"}
-                            {s.bridges > 1 ? ` · ${s.bridges} Bridges` : ""}
+                            {s.bridges ? "" : " · no Bridge"}
                             {s.timeZone ? ` · ${s.timeZone}` : ""}
                           </span>
                         </span>

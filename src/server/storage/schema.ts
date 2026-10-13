@@ -243,6 +243,10 @@ export const managedDevices = pgTable(
   (t) => [
     check("managed_devices_status_check", sql`${t.status} IN ('enabled', 'disabled')`),
     check("managed_devices_role_check", sql`${t.role} IN ('door_lock', 'keypad', 'switch', 'bridge')`),
+    // One Bridge per cabin (user, 2026-10-13): a Bridge reaches one cabin. Bridges without a cabin: any number.
+    uniqueIndex("managed_devices_one_bridge_per_cabin")
+      .on(t.cabinId)
+      .where(sql`${t.kind} = 'bridge' AND ${t.cabinId} IS NOT NULL`),
   ],
 );
 

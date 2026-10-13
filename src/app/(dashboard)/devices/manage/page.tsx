@@ -15,7 +15,7 @@ import { listAudit } from "@/server/users";
 
 import {
   adoptBridgeAction,
-  adoptDeviceAction,
+  moveBridgeAction,
   previewBridgeAction,
   revealDeviceIdAction,
   removeManagedAction,
@@ -53,13 +53,17 @@ export default async function ManageDevicesPage() {
       addedAt: m.addedAt.toISOString(),
     };
   });
-  const candidates = (topology.data?.unmanaged ?? []).map((d) => ({
-    ref: d.id,
-    name: d.name,
-    kind: d.kind,
-    model: d.modelName ?? d.modelPrefix,
-    linked: d.linked.length,
-  }));
+  // Bridges only (user, 2026-10-13): the other devices come along with their Bridge.
+  const candidates = (topology.data?.unmanaged ?? [])
+    .filter((d) => d.kind === "bridge")
+    .map((d) => ({
+      ref: d.id,
+      name: d.name,
+      kind: d.kind,
+      model: d.modelName ?? d.modelPrefix,
+      linked: d.linked.length,
+    }));
+  const links = Object.fromEntries([...live.values()].map((d) => [d.id, d.linked]));
   const cabins = cabinRows.map((s) => ({
     id: s.id,
     name: s.name,
@@ -92,13 +96,14 @@ export default async function ManageDevicesPage() {
         cabins={cabins}
         managed={managed}
         candidates={candidates}
+        links={links}
         properties={properties}
         events={events}
         liveError={topology.error?.message}
-        adopt={adoptDeviceAction}
         preview={previewBridgeAction}
         adoptBridge={adoptBridgeAction}
         update={updateManagedAction}
+        moveBridge={moveBridgeAction}
         remove={removeManagedAction}
         revealId={revealDeviceIdAction}
       />
