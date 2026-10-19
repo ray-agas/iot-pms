@@ -136,7 +136,7 @@ Each job family has its own method, so no path reaches a job type it was not bui
 | Network error / timeout | `ProviderUnavailable` | "igloohome unreachable" | GET: up to 2 retries, exponential backoff + jitter. Job POST: none |
 | 401 | `ProviderAuthError` | "Credentials rejected" | Re-fetch token once, then fail |
 | 400 | `ProviderValidationError` | Message (redacted) | None |
-| 402 | `ProviderSubscriptionError` | Account banner ("trial ended / payment") | None |
+| 402 | `ProviderSubscriptionError` | In-page notice (`LoadError`: "subscription does not cover this call (trial ended?)"); the rest of the page still loads. Starting a job shows the refusal as its error | None |
 | 403 | `ProviderScopeError` | Missing scope | None |
 | 404 | `ProviderNotFound` | "Not found" | None |
 | 406 + "offline" | `BridgeUnavailable` | "Bridge offline" | None |

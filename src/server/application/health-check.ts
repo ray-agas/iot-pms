@@ -23,7 +23,7 @@ import { listManaged, managedAllowlist } from "./device-registry";
 import { supportOf } from "@/lib/device-support";
 import type { Caller } from "./scopes";
 import { providerJobs } from "../storage/schema";
-import { igloohome, igloohomeAs, listAllDevicesOnce } from "./dashboard";
+import { igloohome, igloohomeAs, listAllDevicesOnce, toLoadError, type LoadError } from "./dashboard";
 import { checkHealthCheck, CONFIRM_KINDS, DEFAULT_JOB_WINDOW_MS, type HealthCheckInput } from "./safety";
 import { checkConfirmation, type Confirmation } from "./step-up";
 import { audit } from "../users";
@@ -133,16 +133,20 @@ export interface HealthCheckOption {
 }
 
 /** Per display ID, the health checks the UI may offer and why any is disabled. Server decides; UI only shows. */
-export async function healthCheckOptions(caller: Caller): Promise<Record<string, HealthCheckOption[]>> {
+export async function healthCheckOptions(
+  caller: Caller,
+): Promise<{ data: Record<string, HealthCheckOption[]>; error?: LoadError }> {
   const api = igloohome();
   const config = getIgloohomeConfig();
-  if (!api || !config) return {};
+  if (!api || !config) return { data: {} };
   const now = new Date();
-  const [targets, jobs, allowlist] = await Promise.all([
-    loadTargets(),
-    getDb().then((db) => recentJobs(db, now)),
-    managedAllowlist(),
-  ]);
+  let loaded;
+  try {
+    loaded = await Promise.all([loadTargets(), getDb().then((db) => recentJobs(db, now)), managedAllowlist()]);
+  } catch (error) {
+    return { data: {}, error: toLoadError(error) }; // a refusal while a page renders shows in place; the start actions still throw
+  }
+  const [targets, jobs, allowlist] = loaded;
   const out: Record<string, HealthCheckOption[]> = {};
   for (const t of targets) {
     const deviceRef = redactDeviceId(t.device.deviceId);
@@ -177,7 +181,7 @@ export async function healthCheckOptions(caller: Caller): Promise<Record<string,
       };
     });
   }
-  return out;
+  return { data: out };
 }
 
 // --- Start ----------------------------------------------------------------------------
