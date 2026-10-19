@@ -10,7 +10,7 @@ import { auditEvents, deviceState, managedDevices, providerJobs, cabins, webhook
 import { eventOf } from "../igloohome/webhooks";
 import { LOG_TYPES } from "../igloohome/codes";
 import { audit } from "../users";
-import { igloohomeAs } from "./dashboard";
+import { igloohomeAs, toLoadError, type LoadError } from "./dashboard";
 import { managedAllowlist } from "./device-registry";
 import { loadTargets, recentJobs, type StartResult } from "./health-check";
 import { provenUnsupported } from "@/lib/device-support";
@@ -38,15 +38,19 @@ export interface LockOption {
 }
 
 /** Per lock display ID: may this caller lock / unlock it now, and if not, why. */
-export async function remoteLockOptions(caller: Caller): Promise<Record<string, Record<LockAction, LockOption>>> {
+export async function remoteLockOptions(
+  caller: Caller,
+): Promise<{ data: Record<string, Record<LockAction, LockOption>>; error?: LoadError }> {
   const config = getIgloohomeConfig();
-  if (!config) return {};
+  if (!config) return { data: {} };
   const now = new Date();
-  const [targets, jobs, allowlist] = await Promise.all([
-    loadTargets(),
-    getDb().then((db) => recentJobs(db, now)),
-    managedAllowlist(),
-  ]);
+  let loaded;
+  try {
+    loaded = await Promise.all([loadTargets(), getDb().then((db) => recentJobs(db, now)), managedAllowlist()]);
+  } catch (error) {
+    return { data: {}, error: toLoadError(error) }; // a refusal while a page renders shows in place; the start actions still throw
+  }
+  const [targets, jobs, allowlist] = loaded;
   const out: Record<string, Record<LockAction, LockOption>> = {};
   // Locks and the switch (proven, G1). The keypad is left out: it has no motor, lock/unlock does nothing there.
   for (const t of targets.filter(
@@ -74,7 +78,7 @@ export async function remoteLockOptions(caller: Caller): Promise<Record<string, 
     };
     out[redactDeviceId(t.device.deviceId)] = { lock: decide("lock"), unlock: decide("unlock") };
   }
-  return out;
+  return { data: out };
 }
 
 export function unlockLimit(

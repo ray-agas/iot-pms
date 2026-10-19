@@ -9,7 +9,7 @@ import { PinJobForm } from "@/components/pin-job-form";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DevPanel } from "@/components/developer/dev-panel";
 import { FadeIn } from "@/components/motion";
-import { EvidenceBadge } from "@/components/visuals";
+import { EvidenceBadge, LoadError } from "@/components/visuals";
 import { algoPinTargets, listAccessCodes } from "@/server/application/access-codes";
 import { pinJobTargets } from "@/server/application/pin-jobs";
 import { listVault, vaultEnabled } from "@/server/application/pin-vault";
@@ -32,13 +32,16 @@ export const metadata: Metadata = { title: "Access · Access Platform" };
 export default async function AccessPage() {
   const session = await auth();
   const caller = await callerOf(session?.user?.role, session?.user?.uid);
-  const [targets, pinTargets, codes, names, vault] = await Promise.all([
+  const [algoPins, pinJobs, codes, names, vault] = await Promise.all([
     algoPinTargets(caller),
     pinJobTargets(caller),
     listAccessCodes(100), // filtered in the browser; ponytail: per-code log lookups, move filters server-side past a few hundred
     deviceNames(),
     listVault(),
   ]);
+  const targets = algoPins.data;
+  const pinTargets = pinJobs.data;
+  const loadError = algoPins.error ?? pinJobs.error;
   const enabled = getIgloohomeConfig()?.enableAlgoPin;
   // Switches are left out of PIN jobs (they cannot hold PINs, EXP-20260928-01); say so when the account has one.
   const switchNote = Object.values(names).some((n) => n.kind === "switch")
@@ -57,6 +60,8 @@ export default async function AccessPage() {
           <EvidenceBadge level="DOC" />
         </p>
       </FadeIn>
+
+      {loadError && <LoadError error={loadError} />}
 
       {!enabled && (
         <div

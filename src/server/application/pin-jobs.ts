@@ -14,7 +14,7 @@ import { AMBIGUOUS_DISPLAY_ID, byDisplayId, redactDeviceId } from "../igloohome/
 import { pinFingerprint } from "../igloohome/webhooks";
 import { getDb, type Db } from "../storage/db";
 import { providerJobs } from "../storage/schema";
-import { getTopology, igloohomeAs, placesOf } from "./dashboard";
+import { getTopology, igloohomeAs, placesOf, toLoadError, type LoadError } from "./dashboard";
 import { managedAllowlist } from "./device-registry";
 import { loadTargets, recentJobs } from "./health-check";
 import { markRevoking, storePin } from "./pin-vault";
@@ -103,10 +103,16 @@ async function decide(kind: PinKind, caller: Caller) {
   );
 }
 
-export async function pinJobTargets(caller: Caller): Promise<PinJobTarget[]> {
-  const [create, remove] = await Promise.all([decide("pin_create", caller), decide("pin_delete", caller)]);
-  if (!create || !remove) return [];
-  return create.map((c) => {
+export async function pinJobTargets(caller: Caller): Promise<{ data: PinJobTarget[]; error?: LoadError }> {
+  let decided;
+  try {
+    decided = await Promise.all([decide("pin_create", caller), decide("pin_delete", caller)]);
+  } catch (error) {
+    return { data: [], error: toLoadError(error) }; // a refusal while a page renders shows in place; sending still throws
+  }
+  const [create, remove] = decided;
+  if (!create || !remove) return { data: [] };
+  const data = create.map((c) => {
     const r = remove.find((x) => x.ref === c.ref)!;
     const view = (d: typeof c.decision) => (d.allowed ? { allowed: true } : { allowed: false, reason: d.reason });
     return {
@@ -123,6 +129,7 @@ export async function pinJobTargets(caller: Caller): Promise<PinJobTarget[]> {
       opens: c.opens,
     };
   });
+  return { data };
 }
 
 export type PinJobResult =

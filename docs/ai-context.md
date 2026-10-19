@@ -76,6 +76,9 @@ are generated from the code into the Bobobox wiki, so they are not repeated here
 17. One Bridge per cabin, in the registry and in the database; a moved Bridge takes its linked managed devices along.
    - Guarded by: `tests/unit/device-registry.test.ts` › "the database also refuses a second Bridge in one cabin"; "a Bridge can't be moved into a cabin that already has one"; "moving a Bridge takes the managed devices linked to it along, and only those"
 
+18. An igloohome refusal while a page renders never crashes the page (the trial ended: every call answers 402, `ProviderError` code `subscription`). The use cases the pages call (`getTopology`, `getConnection`, `healthCheckOptions`, `remoteLockOptions`, `algoPinTargets`, `pinJobTargets`) resolve with `{ data, error? }`; the page shows `LoadError` and loads the rest, and `src/app/(dashboard)/error.tsx` is the safety net. `loadTargets` and the start actions still throw: a refusal must stop a job. Failures are not cached.
+   - Guarded by: `tests/unit/vendor-refusal.test.ts` › "health-check options resolve with the error and no options"; "emergency lock options resolve with the error and no options"; "algoPIN targets resolve with the error and no targets"; "PIN job targets resolve with the error and no targets"
+
 ## Open gaps
 
 | Item | Detail |

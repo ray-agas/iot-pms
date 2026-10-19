@@ -61,7 +61,8 @@ const accountProperties = ttlCache(LIST_TTL_MS, () => igloohome()!.listPropertie
 /** The account's device list, at most 60 s old; shared by the topology and health-check options. */
 export const listAllDevicesOnce = cache(async () => (await accountDevices()).devices);
 
-function toLoadError(error: unknown): LoadError {
+/** A refusal while a page renders becomes data the page shows in place (never a crash). */
+export function toLoadError(error: unknown): LoadError {
   if (error instanceof ProviderError) return { code: error.code, message: error.message };
   return { code: "unavailable", message: "Unexpected error while contacting igloohome" };
 }

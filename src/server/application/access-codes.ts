@@ -13,7 +13,7 @@ import { eventOf, pinFingerprint } from "../igloohome/webhooks";
 import { getDb, type Db } from "../storage/db";
 import { jobCompleteEvent } from "../storage/events";
 import { algopinRequests, providerJobs, webhookEvents } from "../storage/schema";
-import { getTopology, igloohome, igloohomeAs, placesOf } from "./dashboard";
+import { getTopology, igloohome, igloohomeAs, placesOf, toLoadError, type LoadError } from "./dashboard";
 import { managedAllowlist } from "./device-registry";
 import { storePin } from "./pin-vault";
 import { checkAlgoPinIssue } from "./safety";
@@ -66,10 +66,15 @@ async function context(caller: Caller) {
   };
 }
 
-export async function algoPinTargets(caller: Caller): Promise<AlgoPinTarget[]> {
-  const ctx = await context(caller);
-  if (!ctx) return [];
-  return ctx.targets.map(({ device, ref, view, tz }) => {
+export async function algoPinTargets(caller: Caller): Promise<{ data: AlgoPinTarget[]; error?: LoadError }> {
+  let ctx;
+  try {
+    ctx = await context(caller);
+  } catch (error) {
+    return { data: [], error: toLoadError(error) }; // a refusal while a page renders shows in place; issuing still throws
+  }
+  if (!ctx) return { data: [] };
+  const data = ctx.targets.map(({ device, ref, view, tz }) => {
     const base = {
       role: caller.role,
       enabled: ctx.config.enableAlgoPin,
@@ -99,6 +104,7 @@ export async function algoPinTargets(caller: Caller): Promise<AlgoPinTarget[]> {
       types,
     };
   });
+  return { data };
 }
 
 export type IssueResult =

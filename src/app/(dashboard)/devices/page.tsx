@@ -40,18 +40,21 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
   const cabinIds = (await listCabins()).map((s) => s.id);
   const watched = parseWatch(one(params.watch), cabinIds, max);
 
-  const [topology, options, jobs, latest] = await Promise.all([
+  const [topology, healthChecks, jobs, latest] = await Promise.all([
     getTopology(watched.join(",")),
     healthCheckOptions(caller),
     listJobs(1),
     latestEventByDevice(),
   ]);
+  const options = healthChecks.data;
   const canManage = atLeast(session?.user?.role, "super_admin");
   // Plan F4b: the Emergency panel exists only for super-admins, and only watched cabins show device details.
-  const emergency =
-    canManage && watched.length
-      ? { options: await remoteLockOptions(caller), run: remoteLockAction, findings: await experimentFindings() }
-      : undefined;
+  const lockOptions = canManage && watched.length ? await remoteLockOptions(caller) : undefined;
+  const emergency = lockOptions
+    ? { options: lockOptions.data, run: remoteLockAction, findings: await experimentFindings() }
+    : undefined;
+  // One notice for the page: a refusal usually hits all three reads alike, and the rest of the page still loads.
+  const loadError = topology.error ?? healthChecks.error ?? lockOptions?.error;
   const checks = {
     options,
     start: startHealthCheckAction,
@@ -133,7 +136,7 @@ export default async function DevicesPage({ searchParams }: { searchParams: Prom
         </div>
       </FadeIn>
 
-      {topology.error && <LoadError error={topology.error} />}
+      {loadError && <LoadError error={loadError} />}
 
       {topology.data && (
         <>
