@@ -29,7 +29,7 @@ Reset everything here: `docker compose down -v`, then step 3 again (this deletes
 ## Checks
 
 ```bash
-bun run check    # next typegen + tsc, eslint, bun test
+bun run check    # next typegen + tsc, prettier, eslint, knip, bun test
 bun run build
 ```
 
