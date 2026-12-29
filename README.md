@@ -33,7 +33,17 @@ bun run check    # next typegen + tsc, eslint, bun test
 bun run build
 ```
 
-Tests never call the igloohome API; they use PGlite and documented or captured examples (`tests/fixtures/igloohome/`).
+## Running the tests
+
+`bun test` reads `.env` by itself.
+
+- `IGLOOHOME_SCOPES` is needed; the value in `.env.example` works.
+- `AUTH_SECRET`: fill it as in "Run locally" step 2 (at least 32 characters). An empty value fails.
+- `TEST_DATABASE_URL` is optional: without it, the journal-order test (`tests/concurrency/`) is skipped. Its database name must end in `_test`, otherwise the test is skipped. Postgres must be running ("Run locally" step 3). **That database is wiped at every run.**
+- `.env.example` already fills in `TEST_DATABASE_URL`: replace `<password>`, or empty the value to skip the test.
+- `db.$client` undefined means the journal-order test could not set up its database. Read the error above it (for example a refused connection or a wrong password).
+
+Tests never call the igloohome API. They use PGlite and documented or captured examples (`tests/fixtures/igloohome/`); the journal-order test uses real Postgres.
 
 ## Safety
 
